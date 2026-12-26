@@ -47,7 +47,7 @@ export function SettingsSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   return (
     <div data-settings-search>
       <SearchField inputRef={input} autoFocus={autoFocus} label={C.boxLabel} placeholder={C.boxPlaceholder} value={query} clearLabel={C.clear}
-        onValueChange={setQuery} onKeyDown={onKeyDown} size="sm"
+        onValueChange={setQuery} onKeyDown={onKeyDown} className="border-border [&>svg]:size-icon-sm"
         listbox={{ combobox: true, expanded: open, controls: LIST_ID, activeId: open && activeId ? optionDomId(LIST_ID, activeId) : null }} />
     </div>
   );

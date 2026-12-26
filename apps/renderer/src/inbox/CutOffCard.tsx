@@ -1,63 +1,49 @@
-import { RESTART_RESUME } from '#config';
+import { RESTART_RESUME, WORDS } from '#config';
+import { X } from 'lucide-react';
 import { useState } from 'react';
-import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
-import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { RowMark } from '../sidebar/marks';
+import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, Card } from '../ui';
-import { CliMark } from '../ui/CliMark';
+import { Button } from '../ui';
 import { clockOf, type CutOffRow, outcomeText, taskLines, useCutOff } from './cutOff';
+import { GroupHead, InboxRow, Joined, RowLine, rowTitle, usePlace } from './InboxRow';
 
 const C = RESTART_RESUME.cutOff;
 
-function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
-  const actions = useActions();
+function CutOffLine({ row, at, selected, onDismiss, onPick }: { row: CutOffRow; at: number | null; selected: boolean; onDismiss(): void; onPick(sessionId: string, key: boolean): void }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   const session = useIdx((s) => s.sessions[row.sessionId]);
-  const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  const place = usePlace(session?.projectId ?? null);
   if (!session) return null;
-  const place = project ? (isQuickChat(project) ? '' : projectLabel(project)) : '';
   const canContinue = (row.outcome === 'held' || row.outcome === 'pending') && session.restartInterrupt !== undefined;
-  const tone = row.outcome === 'asking' ? 'text-attn-text' : row.outcome === 'carried' ? 'text-ok-text' : 'text-muted-foreground';
   return (
-    <li data-testid="cutoff-row" data-session={row.sessionId} data-outcome={row.outcome} className="flex min-w-0 flex-col rounded-md px-2 py-1.5 hover:bg-overlay-selected/60">
-      <div className="flex min-w-0 items-center gap-2">
-      <Button look="text" variant="quiet" data-testid="cutoff-open" onClick={() => { void actions.openChat(session.projectId, row.sessionId); }} className="min-w-0 max-w-[60%] shrink justify-start text-left">
-        {place ? <span className="type-meta shrink-0 text-muted-foreground">{place}</span> : null}
-        <span className="truncate font-medium">{sessionLabel(session)}</span>
-        <CliMark session={session} always surface="panel" />
-      </Button>
-      <span data-testid="cutoff-outcome" className={cn('min-w-0 flex-1 truncate type-meta', tone)}>{outcomeText(row)}</span>
-      {canContinue ? (
-        <Button size="sm" variant="quiet" data-testid="cutoff-continue" disabled={busy} onClick={() => { setBusy(true); void sa.continueAfterRestart(row.sessionId).finally(() => setBusy(false)); }}>{C.continue}</Button>
-      ) : null}
-      <Button size="sm" variant="quiet" data-testid="cutoff-dismiss" onClick={onDismiss}>{C.dismiss}</Button>
-      </div>
-      {taskLines(row.tasks).map((line) => <span key={line} data-testid="cutoff-tasks" className="min-w-0 truncate pl-1 type-meta text-muted-foreground">{line}</span>)}
+    <li data-testid="cutoff-row" data-session={row.sessionId} data-outcome={row.outcome}>
+      <InboxRow testId="cutoff-line" sessionId={row.sessionId} {...(row.outcome === 'carried' ? {} : { rail: 'needs' as const, mark: <RowMark kind="needs" label={WORDS.inbox.cutOffBy} /> })} title={rowTitle(session)} hover={[rowTitle(session), at !== null ? clockOf(at) : null].filter(Boolean).join(' · ')}
+        selected={selected} onPick={(key) => onPick(row.sessionId, key)} more own={[{ kind: 'item', id: 'cutoff-dismiss', label: C.dismiss, icon: X, onSelect: onDismiss }]}
+        answers={canContinue ? <Button size="sm" variant="secondary" look="card" data-testid="cutoff-continue" disabled={busy} onClick={() => { setBusy(true); void sa.continueAfterRestart(row.sessionId).finally(() => setBusy(false)); }}>{C.continue}</Button> : null}>
+        <RowLine testId="cutoff-outcome"><Joined parts={[place, row.outcome === 'pending' ? WORDS.inbox.cutOffBy : outcomeText(row)]} /></RowLine>
+        {taskLines(row.tasks).map((line) => <RowLine key={line} testId="cutoff-tasks">{line}</RowLine>)}
+      </InboxRow>
     </li>
   );
 }
 
 /**
- * ticket 1765: the top of Home after a restart cut chats off: one row per main chat that was working or waiting on the person, what happened to it, Continue where
- * it did not carry on, Dismiss per row and for all. Nothing renders when the list is empty (or dismissed); a later restart replaces it.
+ * ticket 1765, 2035: after a restart that cut chats off, the first group of the page: one row per main chat that was working or waiting on the person, what
+ * happened to it, Continue where it did not carry on; Dismiss in its menu and for all. Nothing is drawn when the list is empty; a later restart replaces it.
  */
-export function CutOffCard() {
+export function CutOffCard({ picked, onPick }: { picked: string | null; onPick(sessionId: string, key: boolean): void }) {
   const { at, rows, dismiss } = useCutOff();
   if (rows.length === 0) return null;
   const shown = rows.slice(0, C.maxRows);
   return (
-    <Card role="region" aria-label={C.title} data-testid="cutoff-card" className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 px-2">
-        <h2 className="card-title text-foreground">{C.title}</h2>
-        {at !== null ? <span data-testid="cutoff-time" className="type-caption text-muted-foreground">{clockOf(at)}</span> : null}
-        <Button size="sm" variant="quiet" data-testid="cutoff-dismiss-all" className="ml-auto" onClick={() => dismiss()}>{C.dismissAll}</Button>
-      </div>
-      <ul className="flex flex-col">
-        {shown.map((r) => <Row key={r.sessionId} row={r} onDismiss={() => dismiss(r.sessionId)} />)}
-      </ul>
-      {rows.length > shown.length ? <p className="px-2 type-meta text-muted-foreground">{C.more(rows.length - shown.length)}</p> : null}
-    </Card>
+    <section aria-label={WORDS.inbox.cutOffGroup} data-testid="cutoff-card" className="flex min-w-0 flex-col">
+      <GroupHead id="cutoff" label={WORDS.inbox.cutOffGroup} count={rows.length}>
+        <Button size="sm" variant="quiet" look="action" data-testid="cutoff-dismiss-all" onClick={() => dismiss()}>{C.dismissAll}</Button>
+      </GroupHead>
+      <ul className="flex flex-col">{shown.map((r) => <CutOffLine key={r.sessionId} row={r} at={at} selected={picked === r.sessionId} onDismiss={() => dismiss(r.sessionId)} onPick={onPick} />)}</ul>
+      {rows.length > shown.length ? <p className="px-2 pl-7 type-meta text-subtle-foreground">{C.more(rows.length - shown.length)}</p> : null}
+    </section>
   );
 }

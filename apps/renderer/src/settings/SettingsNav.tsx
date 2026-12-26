@@ -35,14 +35,14 @@ export function SettingsNav() {
     actions.openSettings(spec.section);
   };
   return (
-    <nav aria-label="Settings" data-testid="settings-nav" className="flex h-full w-full flex-col bg-transparent px-2 py-2 text-foreground">
+    <nav aria-label="Settings" data-testid="settings-nav" className="flex h-full w-full flex-col bg-transparent px-2 pt-1 pb-2 text-foreground">
       <div className="flex flex-col pb-1"><SettingsSearch /></div>
       {visibleLooks().map((item) => {
         const Icon = navIcon(item.icon);
         const on = item.id === current;
         return (
-          <Row key={item.id} variant="nav" size="sm" title={item.label} selected={on} onClick={() => open(item.id)} leading={<Icon aria-hidden />}
-            controlProps={{ 'data-testid': `settings-nav-${item.id}`, className: cn('min-h-6.5 pr-2 pl-6 [&_[data-row-leading]]:size-3 [&_[data-row-leading]_svg]:size-3 [&_[data-row-title]]:text-meta', !on && '[&_[data-row-title]]:text-muted-foreground') }} />
+          <Row key={item.id} variant="nav" size="sm" title={item.label} selected={on} onClick={() => open(item.id)} leading={<Icon aria-hidden className="size-icon-status" />}
+            controlProps={{ 'data-testid': `settings-nav-${item.id}`, className: cn('min-h-6.5 pr-2 pl-6 [&_[data-row-leading]]:size-3 [&_[data-row-title]]:text-meta', !on && '[&_[data-row-title]]:text-muted-foreground') }} />
         );
       })}
       <div className="flex-1" />

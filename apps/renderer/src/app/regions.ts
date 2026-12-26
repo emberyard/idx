@@ -85,7 +85,7 @@ export function focusMainSoon(): void {
       const main = document.querySelector<HTMLElement>('main');
       // One selector at a time: a comma list picks the first in the page, which was the header's "Allow all safe" (Enter then started it).
       // ticket 2002: never a button that makes something (Return made a new folder on Projects): there the search field takes the keyboard.
-      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"]')
+      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"] [data-row-open]')
         ?? main?.querySelector<HTMLElement>('input[data-browser-search]')
         ?? main?.querySelector<HTMLElement>('button:not([disabled]):not([data-testid="allow-all-safe"]):not([data-makes]), a[href], input:not([disabled]), [tabindex="0"]')
         ?? null;

@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, PageHeader, Segmented, toast, type MenuEntry } from '../ui';
 import { cn } from '../lib/cn';
 import { usePageColumn } from '../shell/pageFrame';
+import { useAppEntries, useNoTopBar } from '../shell/TopBar';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -45,6 +46,8 @@ export function ActivityPage() {
   const scroller = useRef<HTMLDivElement>(null);
   const [timeOpen, setTimeOpen] = useState(region === 'time');
   const { busy, run } = useRecheck();
+  const noBar = useNoTopBar();
+  const appEntries = useAppEntries();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
   const reload = (): void => { setAnchor(Date.now()); setNonce((n) => n + 1); };
@@ -132,11 +135,13 @@ export function ActivityPage() {
     { kind: 'item', id: 'time-json', icon: Download, label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },
     { kind: 'separator', id: 's2' },
     { kind: 'item', id: 'reads', icon: FileText, label: H.menu.reads, onSelect: () => setReads(true) },
+    // With no header over the page, the window's own rows are here.
+    ...(noBar ? withRule(appEntries()) : []),
   ];
 
   return (
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div data-page-column style={{ maxWidth: max }} className={cn('mx-auto min-w-0 px-page-gutter pt-8', fit)}>
+      <div data-page-column style={{ maxWidth: max }} className={cn('mx-auto min-w-0 px-page-gutter', noBar ? 'pt-4' : 'pt-8', fit)}>
        <PageHeader testId="activity-header" title={H.title} actions={<>
         {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
         <LimitsHead busy={busy !== null} onRecheck={refreshNow} />
@@ -146,7 +151,7 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" width="wide" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
        </>} />
       </div>
-      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className={cn('mx-auto flex min-w-0 flex-col gap-3 px-page-gutter pt-4 pb-12', fit)}>
+      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className={cn('mx-auto flex min-w-0 flex-col gap-3 px-page-gutter pt-3 pb-12', fit)}>
         <section aria-label={S.limits} data-testid="activity-section-limits" className="min-w-0">
           <LimitsTab nonce={nonce} />
         </section>
@@ -179,6 +184,9 @@ export function ActivityPage() {
     </div>
   );
 }
+
+/** Rows under a line of their own; nothing when there are none. */
+const withRule = (rows: MenuEntry[]): MenuEntry[] => (rows.length === 0 ? [] : rows[0]!.kind === 'separator' ? rows : [{ kind: 'separator', id: 'app-sep' }, ...rows]);
 
 /** Ticket 1526: what stands between the person and the Whole Mac figures right now: the switch is off, the reading is not done, a store could not be read. */
 function MacScope({ status }: { status: MacActivityStatus | null }) {

@@ -194,7 +194,7 @@ describe('IDX-1587 slice 2: the chat header', () => {
     mockMatchMedia((q) => q.includes('min-width'));
     renderWithIdx(<SessionHeader />, { client: createFakeHost({}), state: full('m1') });
     await waitFor(() => expect(document.querySelector('[data-master-title]')?.textContent).toContain('Team Lead'));
-    expect(document.querySelector('[data-master-title]')?.textContent).toContain('site');
+    expect(screen.getByRole('banner', { name: 'Chat' })).toHaveTextContent('site'); // ticket 2029: the project is on the header's second line
     expect(document.querySelector('[data-master-back]')).toBeNull();
   });
   it('a worker the master started shows "Team Lead › item" and Back to Team Lead, which opens the master chat', async () => {

@@ -290,6 +290,8 @@ export const APPROVAL_CARD = {
 export const APPROVAL_FLOW = {
   /** Low risk: how long Allow waits before it is sent. Undo inside this time sends nothing. */
   undoMs: PHONE_V2.undoMs,
+  /** IDX-2035: Review pressed on an Inbox row opens the card on its Review step, if the card is there within this time. */
+  openOnReviewMs: 3_000,
   /** After an answer is sent, how long the request may stay in the list before the card says it did not go through. */
   confirmMs: 3000,
   /** How long the quiet "Allowed" / "Denied" line stays if the request lingers. */

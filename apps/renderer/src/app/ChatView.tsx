@@ -1,3 +1,4 @@
+import { useLiveLineShown } from '../chat/LiveStatusLine';
 import { ReviewBar } from '../work/ReviewBar';
 import { useReviewLanding } from '../work/useReviewLanding';
 import { asideChunk, quoteChunk } from './lazySurfaces';
@@ -13,7 +14,6 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { SlotChat, slotChatKey, SlotItem, SlotLines } from '../chat/slot/Slot';
-import { LiveAboveBox } from '../chat/LiveStatusLine';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { IdleLine } from '../chat/IdleLine';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
@@ -90,8 +90,10 @@ export function ChatView() {
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
   const focused = useChatFocused();
-  const multi = (useChatScope()?.columns ?? 1) > 1;
-  const inViewWindow = useIdx((s) => s.windowKind === 'view');
+  const scope = useChatScope();
+  const multi = (scope?.columns ?? 1) > 1;
+  // A chat shown by a place with a header of its own (a popped-out window, the Inbox reader) draws none.
+  const headed = useIdx((s) => s.windowKind === 'view') || scope?.reader === true;
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
   const masterHere = useMasterHere(); // ticket 1587: this chat (or its draft) is the project's master chat
@@ -180,6 +182,7 @@ export function ChatView() {
   });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
+  const lineShown = useLiveLineShown(sessionId ?? '');
   const asideOpen = useAside((s) => sessionId !== null && sessionId !== undefined && s.chats[sessionId] !== undefined);
   // ticket 1949: the one slot above the message box, and its chat.
   const slot = slotChatKey(sessionId ?? null, projectId);
@@ -223,7 +226,7 @@ export function ChatView() {
     return (
       <SlotChat.Provider value={slot}>
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-          {inViewWindow ? null : <SessionHeader />}
+          {headed ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
           <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><AntigravityChat projectId={projectId} sessionId={sessionId} /></div>
         </div>
@@ -234,7 +237,7 @@ export function ChatView() {
     return (
       <SlotChat.Provider value={slot}>
         <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-          {inViewWindow ? null : <SessionHeader />}
+          {headed ? null : <SessionHeader />}
           {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
           <div data-flip-deep="left" className="flex min-h-0 flex-1 flex-col"><ChatTerminal projectId={projectId} tab={chatTerm} /></div>
           <SlotLines chat={slot} />
@@ -261,7 +264,7 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {/* ticket 2029: in columns every column has its header, a new chat too. */}
-      {inViewWindow || (centred && !sessionId && !multi) ? null : <SessionHeader />}
+      {headed || (centred && !sessionId && !multi) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
@@ -269,14 +272,14 @@ export function ChatView() {
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
-          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
-          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-6 h-6 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
+          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-4 equals it, and it is the space the thread keeps from the message box (ticket 2044), so the last line is never under it. */}
+          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-4 h-4 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
           </div>
           {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {/* ticket 1587 (hand-off): a Worker's question or approval, answered here by the person, labelled with the Worker and its work item. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Helper questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
-          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
+          {!centred && follow.showJump && !lineShown ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} sessionId={sessionId} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
@@ -297,12 +300,11 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0')}>
         {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
         {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} away={follow.away} /> : null}
-        {!centred && sessionId ? <LiveAboveBox key={`live-${sessionId}`} sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
@@ -325,7 +327,7 @@ export function ChatView() {
 function DraftOutgoing({ outKey }: { outKey: string }) {
   const width = useReadingWidth();
   return (
-    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-6 pt-6', width)}>
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript thread-x pb-4 pt-6', width)}>
       <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );

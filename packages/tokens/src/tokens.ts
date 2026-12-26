@@ -329,7 +329,7 @@ const dark: Table = {
   border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.06), input: n(0.97, 0.004, 0.16),
   /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
      carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
-  'popover-border': n(0.97, 0.004, 0.1),
+  'popover-border': n(0.97, 0.004, 0.12),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
@@ -612,7 +612,7 @@ export const size = {
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   /** IDX-1327: ⌘K is wide enough to read a line of a message: 60% of the window, at most 880 (it was a fixed 560 at every window size). */
-  palette: 'min(680px, calc(100vw - 48px))', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', 'chat-menu': '264px', /** A toast's max width (ticket 1899: it fits in the free space beside the reading column at 1440). */ toast: '320px', 'tooltip-max': '280px',
+  palette: 'min(760px, calc(100vw - 48px))', /** ticket 2043: the All chats page's one column. */ 'all-chats': '960px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', 'chat-menu': '264px', /** A toast's max width (ticket 1899: it fits in the free space beside the reading column at 1440). */ toast: '320px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** IDX-1259: a page's empty state (text beside a small example of the page in use). */
@@ -634,7 +634,7 @@ export const size = {
   /** IDX-1191: tallest resting field-plus-tools row. A min-height of this (or more) opens a dead band above the tools. */
   'composer-slab': '72px',
   'composer-max': '320px', attachment: '44px',
-  'empty-tile': '36px', 'palette-top': 'clamp(48px, 14vh, 200px)',
+  'empty-tile': '36px', 'palette-top': 'clamp(48px, 10.7vh, 200px)', 'dialog-top': 'clamp(48px, 14vh, 200px)',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
   /** IDX-624 Settings ▸ Phone: the pairing QR code (large enough for a phone camera at arm's length). */

@@ -47,7 +47,8 @@ const RUNNER_SWITCHES = ['-u', '-x', '--watch', '--no-warnings', '--enable-sourc
 /** ticket 2032: the file a line runs (`node scripts/recompress.mjs --all`), or null when it is not plain which word that is. */
 function scriptFile(words: readonly string[]): string | null {
   const own = words[0]!.startsWith('./') ? words[0]! : RUNNERS.includes(base(words[0]!)) ? words.slice(1).find((w) => !RUNNER_SWITCHES.includes(w)) : undefined;
-  const file = own === undefined ? '' : base(own);
+  // A switch may carry a path of its own (`--require=./log.js`, `-r./log.js`): that is not the script.
+  const file = own === undefined || own.startsWith('-') ? '' : base(own);
   return SCRIPT_FILE.test(file) && file.length <= APPROVAL_CARD.titleMaxChars ? file : null;
 }
 
@@ -209,19 +210,22 @@ export function titleInPlace(title: string, command: string, place: string | nul
   const plain = title.replace(/ and \d+ more steps?$/, '');
   // ticket 2023: a title that names two steps ("Run tests and build the project") stays in the folder only when both do.
   const segments = splitCommand(command).segments;
-  // ticket 2032: a named script stands in the folder it is started from (`inside` checks its path): the place says where it runs, not what it reaches.
+  // ticket 2032: a named script stands in the folder it is started from (`inside` checks its path, its runner and the values set for it): the place says where it runs, not what it reaches.
   const files = new Set(segments.filter((s) => !s.words.some((w) => PACKAGERS.includes(base(w)))).map((s) => segmentTitle(s, ctx)).filter((t) => t.startsWith(FILE_WORDS[0]!) && t.endsWith(FILE_WORDS[1]!) && SCRIPT_FILE.test(t.slice(FILE_WORDS[0]!.length, -FILE_WORDS[1]!.length))));
   const here = (t: string): boolean => FOLDER_LOCAL.has(t) || files.has(t);
   const stays = here(plain) || plain.split(' and ').every((part) => here(part.charAt(0).toUpperCase() + part.slice(1)));
   const local = (s: Segment): boolean => setupOnly(s) || (here(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));
   if (!stays || !segments.every(local)) return title;
   const inside = (word: string): boolean => {
+    // `NODE_OPTIONS="--require /tmp/hook.js"`, `PATH=/tmp/bin:$PATH`: a value may name several places, each one counts.
+    const value = /^-{0,2}[A-Za-z_][\w-]*=([\s\S]*)$/.exec(word)?.[1];
+    if (value !== undefined && /[\s:,=]/.test(value)) return value.split(/[\s:,=]+/).every(inside);
     const w = word.replace(/^[^=]*=/, '').replace(/^\d*>+/, '');
     if (w === '/dev/null') return true;
     if (/(^|\/)\.\.(\/|$)/.test(w) || w.startsWith('~') || w.startsWith('$')) return false;
     return !w.startsWith('/') || (!!ctx && (w === ctx.cwd || w.startsWith(`${ctx.cwd}/`)));
   };
-  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words.slice(1), ...s.redirects].every(inside));
+  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words, ...s.redirects].every(inside));
   return elsewhere ? title : T.inPlace(title, place);
 }
 

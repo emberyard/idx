@@ -47,10 +47,9 @@ export const WALKS = {
     await app.see('the waiting row in the Inbox', row);
     const waiting = await app.state(`${JSON.stringify([...APPROVALS, ...QUESTIONS].map((c) => c.id))}.filter((id) => s.sessions[id]?.status === 'needs_you')`);
     for (const id of waiting) await app.see(`the Inbox row of chat ${id}`, rowOf(id));
-    if (!(await app.eval(`!!document.querySelector(${JSON.stringify(`${row}[data-open]`)})`))) await app.click(`${row} [data-testid=home-answer]`);
-    await app.see('the answer card', '[data-testid=home-answer-card] [data-testid=approval-allow]');
+    await app.see('Allow on the row', `${row} [data-testid=approval-allow]`);
     await sleep(ARMED_MS);
-    await app.click('[data-testid=home-answer-card] [data-testid=approval-allow]');
+    await app.click(`${row} [data-testid=approval-allow]`);
     await answered(app, chat);
     await app.expect('the row to leave', `!document.querySelector(${JSON.stringify(row)})`, 15000);
   },

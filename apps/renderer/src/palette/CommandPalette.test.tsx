@@ -130,7 +130,7 @@ it('searches message text across sessions after a pause and opens the matching s
   expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
   await user.type(input, 'ackoff');
   // a hit in a chat is a row of the one Chats group: the chat's title, its project, then the matched line under it.
-  const group = await screen.findByRole('group', { name: 'Chats' });
+  const group = await screen.findByRole('group', { name: 'In messages' });
   const row = await within(group).findByRole('option', { name: /Write launch post/ });
   expect(row.querySelector('[data-option-title]')).toHaveTextContent('Write launch post');
   expect(row.querySelector('[data-option-second]')).toHaveTextContent('…use exponential backoff here…');
@@ -189,7 +189,7 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
   // the count says what it counts, and the list has a height cap that does not need the whole screen.
   expect(screen.getByTestId('palette-count')).toHaveTextContent(/^6 chats · 4 projects · 6 commands$/);
-  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(50vh');
+  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(56vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
   // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
@@ -323,19 +323,19 @@ it('ticket 1758: Copy chat reference is a command for the chat in front and copi
 });
 
 // ticket 1770: a calm ⌘K.
-it('is a fixed comfortable width from the token, with the project as a suffix in the title row', async () => {
+it('is a fixed comfortable width from the token, with the project and age in columns after the title', async () => {
   renderWithIdx(<CommandPalette />, { state });
   const dialog = screen.getByRole('dialog', { name: 'Search' });
   expect(dialog.className).toContain('max-w-palette');
   const tokens = await import('@idx/tokens');
-  expect(tokens.size.palette).toBe('min(680px, calc(100vw - 48px))');
+  expect(tokens.size.palette).toBe('min(760px, calc(100vw - 48px))');
   const row = within(screen.getByRole('group', { name: 'Recent chats' })).getAllByRole('option')[0]!;
   const title = row.querySelector('[data-option-title]')!;
   const project = row.querySelector('[data-palette-project]')!;
-  expect(title.className).not.toContain('flex-1'); // the title does not push the project to a far column
-  // the project sits right after the title in the same row, not in a far column; the age is the last cell.
-  expect(title.nextElementSibling).toContainElement(project as HTMLElement);
-  expect(row.querySelector('[data-palette-agent]')!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // title, then the project, the agent cell and the age, which is the last cell.
+  const after = (x: Element) => title.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING;
+  expect(after(project)).toBeTruthy();
+  expect(project.nextElementSibling).toBe(row.querySelector('[data-palette-agent]'));
   expect(row.lastElementChild).toBe(row.querySelector('[data-option-meta]'));
 });
 it('ticket 1941: no Needs you group; a typed search ends with All results, which opens All chats on the same words', async () => {

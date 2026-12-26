@@ -12,6 +12,7 @@ import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
 import { Button, Check, Dialog, Tooltip } from '../ui';
+import { WORDS } from '#config';
 import { CodeWell } from '../chat/CommandSteps';
 import { tildePath } from '../chat/paths';
 import { toast, useToasts } from '../ui/Toast';
@@ -315,8 +316,8 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   return (
     <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
-        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          <span data-testid="allow-all-safe-count" className="tabular-nums">{C.button(count)}</span>
+        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" look="card" aria-label={WORDS.inbox.allowAllSafe(count)} aria-expanded={phase === 'confirm'} onClick={open}>
+          <span data-testid="allow-all-safe-count" className="tabular-nums">{WORDS.inbox.allowAllSafe(count)}</span>
         </Button></Tooltip>
       ) : null}
       {/* ticket 2032: one row per request under the command it runs; the same command in several chats is shown once. */}

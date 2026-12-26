@@ -203,12 +203,12 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             )
           }
           trailing={
-            // ticket 2030: "3 more" keeps the right edge and never moves; the new chat and ⋯ show to its left on hover.
+            // ticket 2044, as drawn: "3 more" stands at the right edge at rest; while the row is pointed at it steps left of New chat and ⋯ (styles.css).
             <span className="flex items-center gap-1">
+              {more > 0 ? <MoreInProject projectId={project.id} name={projectLabel(project)} more={more} total={total} idle={sections.idle.length} /> : null}
               <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                 newChat={{ label: newChat.label, run: newChat.run }}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
-              {more > 0 ? <MoreInProject projectId={project.id} name={projectLabel(project)} more={more} total={total} idle={sections.idle.length} /> : null}
             </span>
           }
           controlProps={{

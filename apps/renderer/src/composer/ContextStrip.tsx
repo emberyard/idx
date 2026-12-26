@@ -15,7 +15,6 @@ import { homeTargetProject, isListedProject, isQuickChat, projectLabel } from '.
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { SurfaceSwitch } from './SurfaceSwitch';
 import { Button, DropdownMenu, Tooltip, Truncate, toast } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
 
@@ -89,10 +88,20 @@ function PlaceLine({ view }: { view: boolean }) {
       {view ? <SurfaceSwitch /> : null}
       <span className="ml-auto flex min-w-0 items-center gap-2">
         <ChatSuggestions />
-        {noProjectYet ? <Button size="sm" variant="secondary" className={CARD_BUTTON} data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
+        {noProjectYet ? <Button size="sm" variant="secondary" look="card" data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
       </span>
     </div>
   );
+}
+
+/** The branch a started chat's header names: the chat's own, else its project's (a chat in its own copy never shows the copy's internal name). Null: no git, or not known. */
+export function useShownBranch(sessionId: string): { visible: string; /** What the chat commits on. */ branchName: string | null; ownCopy: boolean; chip: string } | null {
+  const badge = useBranchBadge(sessionId);
+  const projectBranch = useIdx((s) => { const id = s.sessions[sessionId]?.projectId; const c = id ? s.projectCards[id] : undefined; return c?.git && c.branch ? shortBranch(c.branch) : null; });
+  const branchName = badge?.branch ?? null;
+  const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
+  const visible = ownCopy || !branchName ? projectBranch : branchName;
+  return visible ? { visible, branchName, ownCopy, chip: branchChipText(shortBranch(visible), ownCopy) } : null;
 }
 
 /**
@@ -102,14 +111,10 @@ function PlaceLine({ view }: { view: boolean }) {
 export function HeaderBranch({ sessionId, compact, tight = false, className, lead = null, line = false }: { sessionId: string; compact: boolean; tight?: boolean; className?: string | undefined; /** Drawn before the branch, only when there is one (the header's "·"). */ lead?: ReactNode; /** On the header's second line. */ line?: boolean }) {
   const client = useClient();
   useProjectCardsSync();
-  const badge = useBranchBadge(sessionId);
-  const projectBranch = useIdx((s) => { const id = s.sessions[sessionId]?.projectId; const c = id ? s.projectCards[id] : undefined; return c?.git && c.branch ? shortBranch(c.branch) : null; });
-  const branchName = badge?.branch ?? null;
-  const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
-  const visible = ownCopy || !branchName ? projectBranch : branchName;
+  const shown = useShownBranch(sessionId);
   // ticket 2008: with no room, only a chat in its own copy keeps the button (icon): it is the one way to bring its changes in.
-  if (!visible || (tight && !ownCopy)) return null;
-  const chip = branchChipText(shortBranch(visible), ownCopy);
+  if (!shown || (tight && !shown.ownCopy)) return null;
+  const { visible, branchName, ownCopy, chip } = shown;
   const commitsOn = branchName ?? visible;
   const copy = (): void => void copyText(commitsOn, 'Branch');
   const bring = (asUncommitted = false): void => {

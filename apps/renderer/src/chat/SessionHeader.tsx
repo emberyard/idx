@@ -1,4 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
+import { steadyWhileOpen } from './steadyEntries';
 import { TerminalConversationsDialog, useTerminalConversations } from './TerminalConversations';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
@@ -223,6 +224,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuAsOpened = useRef<readonly MenuEntry[] | null>(null);
   // ticket 1977: the repair entry shows only when the host says it can help.
   const terminalFound = useTerminalConversations(sessionId ?? '', menuOpen && session?.kind === 'claude');
   const [findOpen, setFindOpen] = useState(false);
@@ -341,7 +343,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   if (!session || !sessionId) return null;
 
   const noDrag = embedded || inBar ? 'app-no-drag' : undefined;
-  const Row = embedded || inBar ? 'div' : 'header';
+  const Head = embedded || inBar ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
@@ -468,7 +470,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 1259: in the bar the ⋯ menu draws at the far end, after the panel buttons (TopBar's more slot).
   const moreSpan = (
     <span ref={moreRef} className="inline-flex shrink-0">
-      <DropdownMenu label="Chat" shape="chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+      <DropdownMenu label="Chat" shape="chat" align="end" openOn="first" descriptions="tooltip" entries={steadyWhileOpen(menuAsOpened, menuOpen, buildEntries)} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && (inBar || appHere)) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
         trigger={(p) => <IconButton {...p} label={WORDS.mac.chatMenu} size="sm" variant="quiet" className={cn('aria-expanded:bg-overlay-selected aria-expanded:text-foreground', noDrag)}><Ellipsis /></IconButton>} />
     </span>
   );
@@ -515,7 +517,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
-          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" look="well" iconOnly={narrow}
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" iconOnly={narrow}
             options={[
               { value: 'chat', icon: MessageSquare, label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
               { value: 'terminal', icon: SquareTerminal, label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
@@ -526,7 +528,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   );
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
-    <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
+    <Head ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
       data-chat-state={state} data-column-head={multi || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
         : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
@@ -541,7 +543,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         <div className="flex min-w-0 items-center gap-1">
           {crumb ? (
             <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
-              <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
+              <Button size="sm" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
               {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
               {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate chat-title text-foreground">{crumb.itemTitle}</span> : null}
             </span>
@@ -624,7 +626,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <McpServers sessionId={sessionId} />
         </Dialog>
       ) : null}
-    </Row>
+    </Head>
   );
   return inBar ? createPortal(<><SlotClaim />{row}</>, slotEl) : row;
 });

@@ -381,7 +381,9 @@ export const WORDS = {
     returnAfterAnswer: '↵ sends this after your answer. Deny sends it with the refusal',
     /** The same line when the card's own button does not take the words: an answer is already picked. */
     returnAfterPick: '↵ sends this after your answer',
-    returnAddsToTurn: '↵ adds this to the running turn, read at the next pause',
+    /** With "Other" picked: an answer is words, so pictures and files do not go with it. */
+    filesStay: 'Only your words go with the answer. Pictures and files stay here',
+    returnAddsToTurn: '↵ adds this to the running reply, read at the next pause',
     sendingWaits: 'Sending waits',
   },
 
@@ -409,7 +411,9 @@ export const WORDS = {
     unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
     restartNow: 'Restart now',
     reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
-    waits: 'Sending waits. You can read and type.',
+    waits: 'Sending, Commit and Undo wait. You can read and type.',
+    /** Hover on Commit and Undo meanwhile. */
+    actionWaits: 'Waits until the engine answers',
     tryNow: 'Try now',
     showDetails: 'Show the details',
     statesAsOf: (clock: string): string => `States as of ${clock}`,
@@ -442,6 +446,8 @@ export const WORDS = {
     inBackground: 'In the background',
     showCommand: 'Show command',
     hideCommand: 'Hide command',
+    /** The line above the message box while only a background task runs. */
+    running: (what: string): string => `Running: ${what}`,
     /** The task's own name when it is short enough ("Stop tests"). */
     stopTask: (what: string): string => `Stop ${what}`,
     stopTaskHelp: 'Stops this background task only',
@@ -3294,7 +3300,7 @@ export const GLOSSARY = {
     /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, /Edits only/, /Claude logins/, // the mode is Allow edits
     // ticket 1945: one word per idea (Inbox, To review, Helper, Background task, Later, Undo, Terminal, Usage, Scratch folder)
     /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
-    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode/,
+    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Shell mode/,
     // ticket 2026: the words the new look replaced (`WORDS`).
     /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)|['"`]Background service(?!', args)/, // the launchctl line in email/facts.ts is about other apps' services
     /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,
@@ -4208,11 +4214,13 @@ export const LAYOUT = {
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
-  paletteListVh: 50,
+  paletteListVh: 56,
   /** IDX-1538: and never taller than this (rem, so it follows Display size): on a tall screen the palette stays a palette, not a page. */
-  paletteListMaxRem: 28,
+  paletteListMaxRem: 32,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
+  /** ticket 2044: a settings row with three choice buttons keeps them beside its words from this width (px); under it they go below. */
+  settingsChoicesWidth: 800,
   /**
    * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-2036: 960, the new look's drawing). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
@@ -5155,6 +5163,8 @@ export const RENDERER = {
   followLatestPx: 48,
   /** IDX-1606: while the reader's wheel, touch, key or pointer moved the transcript this recently (ms), the pin waits instead of writing scrollTop against them. */
   pinQuietMs: 140,
+  /** ticket 2023: a scroll this long after a wheel, touch, key or press is still the reader's (a flick runs on by itself). */
+  readerInputMs: 1_000,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** ticket 1975: the Latest button on an old part of a long chat asks the thread for its newest rows. */
@@ -5700,14 +5710,9 @@ export const ALL_CHATS = {
   settleMergedQuietMs: 60 * 60_000,
   sorts: ['recent', 'name', 'project'] as const,
   /** Row height (px) of the list: one line (ticket 1790: the title with what it did after it). */
-  rowPx: 36,
+  rowPx: 40,
   /** ticket 1790: the preview pane beside the list shows from this page width (px); narrower pages show the list alone. */
   previewMinPx: 1600,
-  /** ticket 1790: the list is grouped by when the chat last had activity, newest group first. A chat is in the first group it fits. `weekDays` = days back that still count as this week. */
-  groups: ['today', 'yesterday', 'week', 'older'] as const,
-  /** ticket 1946: the archived chats come after every day group. */
-  archivedGroup: 'Archived',
-  weekDays: 7,
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
   previewDelayMs: 120,
@@ -5728,7 +5733,6 @@ export const ALL_CHATS = {
     restoreSelected: (n: number): string => `Restore ${n === 1 ? 'selected' : `${n} selected`}`,
     select: (title: string): string => `Select ${title}`,
     archivedNote: (why: string, when: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)} \u00b7 ${when}`,
-    archivedScope: (n: number): string => `${n.toLocaleString('en-US')} archived`,
     archivedProjects: (n: number): string => (n === 1 ? '1 archived project' : `${n.toLocaleString('en-US')} archived projects`),
     archivedLoading: 'Reading archived chats\u2026',
     archivedFailed: 'Archived chats didn\u2019t load.',
@@ -5750,9 +5754,7 @@ export const ALL_CHATS = {
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
-    /** ticket 1790: the group headings of the list (by last activity) and the preview pane beside it. */
-    groupCount: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
-    groupTitles: { today: 'Today', yesterday: 'Yesterday', week: 'This week', older: 'Older' } as Readonly<Record<'today' | 'yesterday' | 'week' | 'older', string>>,
+    /** ticket 1790: the preview pane beside the list. */
     preview: {
       label: 'Chat preview',
       now: 'What it did',
@@ -5761,13 +5763,15 @@ export const ALL_CHATS = {
       empty: 'Pick a chat to see it here.',
     },
     outsideHint: 'Started directly in an agent\u2019s own tool',
+    /** ticket 2043: the project column of a chat started outside the app, before its folder. */
+    outsideApp: `Outside ${PRODUCT_NAME}`,
+    /** ticket 2043: a filter and how many chats are behind it ("Archived 3"). */
+    counted: (filter: string, n: number): string => `${filter} ${n.toLocaleString('en-US')}`,
     pinToSidebar: 'Pin to sidebar',
     unpinFromSidebar: 'Unpin from sidebar',
-    scopeLine: (scope: string, n: number): string => `${scope} \u00b7 ${n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`}`,
     allScope: 'Every project',
     /** IDX-1580: the scope of the page opened from the Chats side of the sidebar. */
     noProjectScope: 'Chats with no project',
-    showing: (shown: number, total: number): string => `Showing ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} \u00b7 newest first`,
     moreOutside: 'Show older chats from outside the app',
     outsideLoading: 'Reading the chats saved outside the app\u2026',
     /** Shown when the whole-Mac list is off: the page then lists the app\u2019s own chats. */
@@ -5777,7 +5781,7 @@ export const ALL_CHATS = {
     sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
-    search: 'Search chats and what was said',
+    search: 'Search titles and messages',
     /** ticket 1941: the host did not answer the message search: only titles and summaries were matched. */
     searchFailed: 'Message text was not searched. Only titles and summaries were.',
     anyProject: 'Every project',
@@ -12192,7 +12196,7 @@ export const CONTEXT_RING = {
    * writes no file. Measured on 2.1.357: applyFlagSettings does not move a running CLI, so the host restarts an idle one first.
    */
   summarise: {
-    label: 'Summarise older messages at',
+    label: 'Summarise at',
     agentDefault: 'Agent\u2019s default',
     steps: [
       { id: '100k', label: '100K', tokens: 100_000 },
@@ -13942,6 +13946,10 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'acp-home': { provider: 'acp', agent: 'acp', label: 'Added agent account', description: 'Another account of an added agent, in its own home folder.', metered: false, signIn: false, addable: false },
 };
 
+/** ticket 2044: the one sentence that says how to sign in to an agent the app cannot sign in to itself ("Sign in with codex login in a terminal."). */
+export const signInStep = (kind: AccountKindId): string | undefined =>
+  ACCOUNT_KIND_INFO[kind].signIn ? undefined : ACCOUNT_KIND_INFO[kind].description.split(/(?<=\.)\s+/).find((s) => /\bsign in\b.*terminal|terminal to sign in/i.test(s))?.replaceAll('`', '');
+
 // ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
 
 /** The account-dependent features IDX shows or gates. Add one here, never as a check in a component. */
@@ -14520,6 +14528,8 @@ export const ACCOUNTS = {
     healthNames: { five_hour: '5-hour', seven_day: 'week', weekly: 'week' } as Readonly<Record<string, string>>,
     healthAfterSignIn: 'Limits appear after you sign in',
     howToSignIn: 'How to sign in',
+    /** Antigravity does not say whether it is signed in until it is started. */
+    signInNotKnown: 'Sign-in not known',
     updateNamed: (name: string): string => `Update ${name}`,
     updateNames: { claude: 'Claude Code' } as Readonly<Record<string, string>>,
     checkedAt: (clock: string): string => `Checked ${clock}`,

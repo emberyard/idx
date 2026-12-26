@@ -94,10 +94,12 @@ describe('ticket 68: account on Home and on a usage limit', () => {
       client, state: { sessions: { s1: s }, profiles: [personal, work, bedrock, gem], messages: { s1: [limitMsg()] } },
     });
     const banner = await screen.findByTestId('limit-banner');
-    await user.click(within(banner).getByRole('button', { name: new RegExp(LIMIT_REACHED.copy.switchAccount) }));
+    // ticket 2032: one button names the account to go on with; every other way is in the card's menu.
+    await user.click(within(banner).getByRole('button', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: /^G\b/ })).toBeNull(); // another CLI
     expect(screen.queryByRole('menuitem', { name: /AWS/ })).toBeNull(); // a metered key is never offered here: sign-ins only
-    await user.click(screen.getByRole('menuitem', { name: /Work/ }));
+    await user.keyboard('{Escape}');
+    await user.click(within(banner).getByRole('button', { name: /Continue with Work/ }));
     await user.click(await screen.findByRole('button', { name: CAPABILITY_COPY.switch.confirm })); // IDX-278: the switch asks first
     expect(client.calls).toContainEqual({ method: 'session.setAccount', params: { sessionId: 's1', profileId: 'work' } });
     await waitFor(() => expect(store.getState().sessions.s1?.profileId).toBe('work'));

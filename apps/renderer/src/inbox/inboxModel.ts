@@ -1,8 +1,6 @@
 import { formatAge } from '../lib/format';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
 import type { AttentionItem, ChatAgentProc, Permission, Project, ProjectCard, Session } from '../host/rpc';
 import { runningChatAgents } from '../chat/chatAgents';
@@ -33,11 +31,6 @@ export function startOfLocalDay(now: number): number {
   return d.getTime();
 }
 
-/** How many columns a main area of `width` CSS px holds; unknown (not measured yet) is treated as roomy. */
-export function columnsFor(_width: number | null): 1 {
-  return 1; // ticket 1183: one 960 px column at every width (Needs you, then Working, then Done today); three unequal columns left most of the page empty.
-}
-
 /* ── risk ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export type RiskTier = 'low' | 'medium' | 'high';
@@ -49,14 +42,6 @@ export type RiskTier = 'low' | 'medium' | 'high';
 export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>): RiskTier {
   return commandTier(p);
 }
-export const riskWord = (tier: RiskTier): string => PHONE_V2.copy.risk[tier];
-
-/** The consequence in plain words: the judge's reason, or the Bypass held line (which counts as High). */
-export function consequence(p: Pick<Permission, 'risk' | 'held'>): string | null {
-  if (p.held) return BYPASS_HELD.copy.heldLine(p.held.reason);
-  return p.risk?.reason ?? null;
-}
-
 /* ── what a waiting chat asks ───────────────────────────────────────────────────────────────────────────────── */
 
 /**
@@ -71,9 +56,15 @@ export type NeedsKind = 'tool' | 'edit' | 'question' | 'questions' | 'plan' | 'f
 
 export const isQuestionRequest = (p: Pick<Permission, 'tool' | 'isQuestion'>): boolean => p.isQuestion === true || p.tool === 'AskUserQuestion';
 
+/**
+ * ticket 2035: the request a waiting chat's row is about: the one asked first, which is the one its chat shows (chat/slot: the first registered). So the
+ * row, its risk word and the card that opens are the same request, and a newer one never takes the row from under the pointer.
+ */
+export const firstAsked = (requests: readonly Permission[]): Permission | undefined => requests.reduce<Permission | undefined>((a, b) => (a === undefined || b.ts < a.ts ? b : a), undefined);
+
 /** `fetched`: chat ids whose pending request was already asked for (so an empty answer means a terminal prompt, not "still loading"). */
 export function needsKind(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, fetched: ReadonlySet<string>): NeedsKind {
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p) {
     if (p.elicitation !== undefined) return 'form';
     if (p.tool === 'ExitPlanMode') return 'plan';
@@ -253,21 +244,6 @@ export function walkOrder(needs: readonly string[], review: readonly string[], w
   return [...needs.map((id) => `n:${id}`), ...review.map((id) => `d:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
 }
 
-/**
- * ticket 1259: the one order of Needs you, used by the Inbox and the sidebar's Needs you group alike. By urgency (a dangerous request first, then one
- * that needs care, then questions, plans and forms, then low-risk requests that "Allow all safe" can clear at once, then failed chats), then by age (the one
- * that has waited longest first). `fetched` is the Inbox's set of chats whose request was asked for; the sidebar passes none.
- */
-export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; since: number; sessionId: string }>(list: readonly T[], fetched: ReadonlySet<string> = new Set()): T[] {
-  const rank = (e: T): number => {
-    const k = needsKind(e.waiting, fetched);
-    const r = e.waiting.requests[0];
-    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
-    return k === 'error' ? 4 : 2;
-  };
-  return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
-}
-
 /* ── ticket 1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */
 
 /**
@@ -276,7 +252,7 @@ export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; 
  */
 export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId' | 'since'>, kind: NeedsKind, stated: string | null): string {
   const L = HOME_PAGE.copy.list;
-  const p = w.requests[0];
+  const p = firstAsked(w.requests);
   if (p && (kind === 'tool' || kind === 'edit')) return askText(p).split('\n')[0]!.slice(0, HOME_PAGE.summaryChars);
   if (p && kind === 'question') return singleQuestion(p)?.question ?? L.askQuestions;
   if (p && kind === 'questions') return parseQuestions(p.input)[0]?.question ?? L.askQuestions;

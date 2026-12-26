@@ -122,7 +122,7 @@ export function StatePill({ state, iconOnly = false, className }: { state: State
   const { icon, ink, pill } = STATE_MARK[state];
   return (
     <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} data-state-pill={state} {...(iconOnly ? { role: 'img', 'aria-label': word } : {})}
-      className={cn('inline-flex h-state-pill shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full border type-caption font-semibold', iconOnly ? 'px-1.5' : 'px-2', className)}
+      className={cn('inline-flex h-state-pill shrink-0 select-none items-center gap-1.5 rounded-full border sidebar-state', iconOnly ? 'px-1.5' : 'px-2', className)}
       style={{ color: role(ink), borderColor: role(pill.border), ...(pill.fill ? { background: role(pill.fill) } : {}) }}>
       {icon === 'triangle' ? <ApprovalShape kind="approval" />
         : icon === 'x' ? <X aria-hidden strokeWidth={2} className="size-icon-status" />

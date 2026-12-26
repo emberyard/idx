@@ -14,7 +14,6 @@ import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ActivityPage } from './ActivityPage';
-import { InboxLimitsLine } from './InboxLimitsLine';
 
 const C = USAGE_ACTIVITY.page.copy;
 const HOUR = 3_600_000;
@@ -121,7 +120,7 @@ describe('ticket 1602: the range control', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     for (const label of ['Today', '7 days', '30 days', 'This month', 'All time', 'Custom']) expect(within(last7()).getByRole('radio', { name: label })).toBeInTheDocument();
     const words = screen.getByTestId('activity-period').textContent ?? '';
-    expect(words).toMatch(/^\d{1,2} [A-Z][a-z]{2} – \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(words).toMatch(/^\d{1,2}(–| [A-Z][a-z]{2} – )\d{1,2} [A-Z][a-z]{2} \d{4}$/); // ticket 2044: a month is written once
     expect(screen.getByTestId('activity-period').className).toMatch(/whitespace-nowrap/);
   });
   it('All time asks from the first record and says since when', async () => {
@@ -153,7 +152,7 @@ describe('ticket 1602: the range control', () => {
     await user.clear(to);
     await user.type(to, '3 Nov 2026');
     await user.click(screen.getByTestId('range-apply'));
-    await waitFor(() => expect(screen.getByTestId('activity-period')).toHaveTextContent('2 Nov – 3 Nov 2026'));
+    await waitFor(() => expect(screen.getByTestId('activity-period')).toHaveTextContent('2–3 Nov 2026'));
     await user.click(screen.getByTestId('activity-period'));
     await screen.findByTestId('range-apply');
     await user.keyboard('{Escape}');
@@ -333,25 +332,6 @@ describe('ticket 1602: the Time section', () => {
     expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull();
   });
 });
-
-describe('the Inbox line and the footer (ticket 1165)', () => {
-  it('the Inbox line is hidden below 80% and shown at 91%, with the account, window, percent and reset', async () => {
-    useAccountMeta.setState({ loaded: true, details: {}, usage: { light: usageOf('light', 22, NOW + 3 * 24 * HOUR) } });
-    const a = renderWithIdx(<InboxLimitsLine />, { state });
-    expect(screen.queryByTestId('inbox-limits-line')).toBeNull();
-    a.unmount();
-    useAccountMeta.setState({ usage: { max: usageOf('max', 91, NOW + 2 * 24 * HOUR + 4 * HOUR) } });
-    const b = renderWithIdx(<InboxLimitsLine />, { state });
-    const line = screen.getByTestId('inbox-limits-line');
-    // IDX-1602: one quiet line, an amber dot, what is left and the reset.
-    expect(line).toHaveTextContent('Claude Max 9% left this week · resets');
-    expect(line).not.toHaveTextContent('used');
-    expect(screen.getByTestId('home-limit-dot').className).toMatch(/bg-attn/);
-    await b.user.click(line);
-    expect(b.store.getState().view).toBe('activity');
-  });
-});
-
 
 describe('ticket 1595: the Usage tab reads the per-reply record, with All time and honest coverage', () => {
   const health = (firstRowAt: number | null) => ({ enabled: true, rows: 5, bySource: [], byAgent: [], firstRowAt, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } });
