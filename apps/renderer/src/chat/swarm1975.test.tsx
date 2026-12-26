@@ -102,7 +102,7 @@ describe('ticket 1975', () => {
 
   it('a waiting question never opens its own step', () => {
     const run: Message[] = [msg(0), { id: 'a', sessionId: 's1', role: 'assistant', ts: 2000, parts: [
-      { type: 'tool_use', id: 'r1', name: 'Read', input: {} }, { type: 'tool_result', toolUseId: 'r1', output: 'ok', isError: false },
+      { type: 'tool_use', id: 'r1', name: 'Read', input: {} }, { type: 'tool_result', id: 'r1', output: 'ok', isError: false },
       { type: 'tool_use', id: 'q1', name: 'AskUserQuestion', input: { questions: [] } },
     ] }];
     expect(followTarget(buildTimeline(run, true))?.openId).toBe('r1');

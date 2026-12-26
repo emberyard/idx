@@ -12,7 +12,7 @@ describe('resume of a paused message from a phone', () => {
     env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
     await env.sessions.send(s.id, { text: '!hold build it' });
-    const picture = join(env.projectDir ?? process.env.TMPDIR ?? '.', 'ticket1920.png');
+    const picture = join(process.env.TMPDIR ?? '.', 'ticket1920.png');
     writeFileSync(picture, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
     await env.sessions.send(s.id, { text: 'look at this', images: [picture] });
     await env.sessions.interrupt(s.id);

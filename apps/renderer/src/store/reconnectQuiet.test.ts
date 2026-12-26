@@ -20,7 +20,7 @@ it('ticket 1965: a reconnect reads the front and working chats and drops the qui
   const each = <T,>(v: (id: string) => T) => Object.fromEntries(sessions.map((s) => [s.id, v(s.id)]));
   store.setState({
     activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'front' }, sessions: each((id) => sessions.find((s) => s.id === id)!),
-    messages: each(rows), messagesLoad: each(() => ({ status: 'ready' as const })), permissions: each(() => []),
+    messages: each(rows), messagesLoad: each(() => ({ status: 'ready' as const, error: null })), permissions: each(() => []),
   });
   const offs = storeSources(host, store);
   await runResync();

@@ -32,7 +32,7 @@ function seed() {
   const past = Number(chat.run('past', 'n-past', 'Past', 0).lastInsertRowid);
   const sub = Number(chat.run('sub', 'n-sub', 'Helper', 1).lastInsertRowid);
   for (let i = 0; i < 30; i++) { line.run(past, i, 'user', i, 'pricing table again'); line.run(sub, i, 'assistant', i, 'pricing table pricing table'); }
-  const index = new ChatSearchIndex(db, () => undefined);
+  const index = new ChatSearchIndex(db);
   const outputs = new OutputsService({ db, dataDir: root, now: () => 1_000, log: () => undefined });
   const library = new LibrarySearch({
     db, recall: { enabled: () => true, searchLines: (p) => recall.searchLines(p) }, outputs, outside: null, log: () => undefined,

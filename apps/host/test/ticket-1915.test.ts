@@ -75,7 +75,7 @@ describe('a promised carry-on', () => {
     vi.useFakeTimers();
     let kept: string | undefined;
     const carried: string[] = [];
-    const deps: PassingRetryDeps = { now: () => Date.now(), log: () => undefined, stillWanted: () => true, carryOn: async (id) => { carried.push(id); }, changed: () => undefined, read: () => kept, write: (v) => { kept = v; } };
+    const deps: PassingRetryDeps = { now: () => Date.now(), log: () => undefined, stillWanted: () => true, carryOn: async (id) => { carried.push(id); }, changed: () => undefined, gaveUp: () => undefined, read: () => kept, write: (v) => { kept = v; } };
     const first = new PassingRetry(deps);
     first.failed('a', 'overloaded');
     first.dispose(); // the engine goes

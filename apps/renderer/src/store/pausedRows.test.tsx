@@ -31,7 +31,7 @@ describe('a paused message', () => {
     const rows = screen.getAllByTestId('paused-message');
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('first words'), expect.stringContaining('second words')]);
     expect(rows[1]!.compareDocumentPosition(screen.getByText('answered something else')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(queuedCount(state.messages.s1)).toBe(0);
+    expect(queuedCount(state.messages.s1, 'claude')).toBe(0);
     expect(screen.getAllByTestId('paused-resume-all')).toHaveLength(1);
     expect(sent(host)).toEqual([]);
   });
