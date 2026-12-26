@@ -147,6 +147,7 @@ import { shipHoldReason } from './git/ship-hold.js';
 import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
+import { ModelPicksService } from './settings/model-picks.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { CliBridge } from './cli-bridge/cli-bridge-service.js';
@@ -677,6 +678,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     return runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`), askProbes });
   }, now, log });
   if (!options.noSmokeScheduler) smokeScheduler.start();
+  const modelPicks = new ModelPicksService({ db, log, changed: (picks) => deps.broadcast('modelPicks.changed', picks) });
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Chats ▸ Beta features. The test row exists only when a test asks for it (never in a shipped registry).
   // IDX-742: first run of a brand-new data folder: Autonomous (Bypass + the held list). An existing install is never changed here (it gets the one-time offer).
@@ -1610,7 +1612,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     const s = snoozeStore.getSession(id);
     // Asked for, not finished: a notice still owed for this chat is not paid because of the mark.
     if (s && !s.archived && attention.markUnread(s)) finishNotices.forget(id);
-  }, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, incidents, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  }, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, incidents, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, modelPicks, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }

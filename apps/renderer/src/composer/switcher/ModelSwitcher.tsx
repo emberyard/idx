@@ -37,7 +37,7 @@ import { useChatOptionsState } from '../ChatOptionsPickers';
 import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, limitShort, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, isCurrentRow, isUncensoredRow, describedRow, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { startFork } from '../../chat/ForkToCli';
 import { markKey, migratedStars, saveMigratedStars, setModelMark, starsOf, toggleStar as toggleStarOf, useLegacyStars, useModelMarks, useStars } from './stars';
-import { costOf, placeOf, providerParts, sortPlaces, uncensoredSource } from './places';
+import { costOf, placeOf, placeSections as sharedPlaceSections, placesOf, providerParts, uncensoredSource } from './places';
 import { isContextMenuKey } from '../../lib/dom';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
@@ -441,19 +441,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const placedRows: PickRow[] = !byPlace ? [] : listed.flatMap((a) => rowsBy.get(a.id) ?? []).filter((r) => !r.auto && kept(r));
   const matched = searching ? searchResult.shown.filter((r) => !r.auto && keyOfRow(r) === view) : placedRows;
   const inSwitch = uncensoredOnly ? matched.filter(isUncensoredRow) : matched;
-  const places = byPlace ? sortPlaces([...new Map(placedRows.map((r) => { const p = placeOf(r, custom); return [p.id, p] as const; })).values()]) : [];
+  const places = byPlace ? placesOf(placedRows, custom) : [];
   const countAt = (id: string): number => (id === 'all' ? inSwitch.length : inSwitch.filter((r) => placeOf(r, custom).id === id).length);
 
-  const placeSections = (): RowSection[] => places.flatMap((pl): RowSection[] => {
-    if (place !== 'all' && place !== pl.id) return [];
-    const rows = inSwitch.filter((r) => placeOf(r, custom).id === pl.id);
-    const first = rows[0];
-    if (!first) return [];
-    const cost = rows.every((r) => costOf(r, pl) === 'free') ? PL.costFree : pl.kind === 'venice' ? PL.costPaid : null;
-    const short = place === 'all' && !searching && !wholePlaces.has(pl.id) && rows.length > PL.shortGroup;
-    const head = short ? rows.filter((r, i) => i < PL.shortGroup || isCur(r)) : rows;
-    const more: PickRow[] = short ? [{ key: `more:${pl.id}`, accountId: first.accountId, agent: first.agent, cliName: first.cliName, accountLabel: first.accountLabel, value: '', label: pl.label, tags: [], auto: false, custom: false, billed: false, header: { provider: pl.label, count: rows.length, open: false, place: pl.id } }] : [];
-    return [{ id: `place:${pl.id}`, label: cost ? `${pl.label} \u00b7 ${cost}` : pl.label, rows: [...head, ...more] }];
+  const placeSections = (): RowSection[] => sharedPlaceSections(inSwitch, places, { place, searching, open: wholePlaces, inUse: isCur, custom }).map(({ place: pl, cost, rows, total }) => {
+    const first = rows[0]!;
+    const more: PickRow[] = total !== undefined ? [{ key: `more:${pl.id}`, accountId: first.accountId, agent: first.agent, cliName: first.cliName, accountLabel: first.accountLabel, value: '', label: pl.label, tags: [], auto: false, custom: false, billed: false, header: { provider: pl.label, count: total, open: false, place: pl.id } }] : [];
+    return { id: `place:${pl.id}`, label: cost ? `${pl.label} \u00b7 ${cost}` : pl.label, rows: [...rows, ...more] };
   });
 
   // The viewed agent's own sections (price groups, "All N models", provider lines), under its name.

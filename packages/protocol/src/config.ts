@@ -2317,11 +2317,14 @@ export const PHONE_REMOTE = {
     'session.toolOutput',
     // IDX-1335: a step-up challenge for Run without asking (device scoped; refused unless the Mac's switch is on).
     'phone.stepUp.start',
+    // IDX-2057: the starred models and uncensored marks, which the owner agreed a paired phone may read and change. Only these three; the
+    // guard forwards the named fields only. `modelPicks.import` stays with the Mac's windows, and settings stay closed.
+    'modelPicks.get', 'modelPicks.setStar', 'modelPicks.setMark',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.forgetSelf', 'phone.attachment.put', 'phone.stepUp.start'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'modelPicks.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
   kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
   /** Modes a phone may name. IDX-1185: Bypass needs the phone's own confirmation (`bypassFromPhone`). Don't ask and Auto stay on the Mac. */
@@ -4518,6 +4521,7 @@ export const MODEL_MENU = {
     replyCount: (n: number) => (n === 1 ? '1 reply' : `${n} replies`),
     lastUsed: (when: string) => `Last used ${when}`,
     recentMax: 8,
+    /** IDX-2057: the host's `MODEL_PICKS.starsPerAgent` (this file has no relative imports; a test holds them equal). */
     pinnedMax: 24,
     /** The last row, naming the effort the chat is on. */
     effort: (level: string) => `Effort: ${level}`,
@@ -5189,7 +5193,7 @@ export const RENDERER = {
   },
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen', picksImported: 'idx.modelPicks.imported', picksPending: 'idx.modelPicks.pending' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.

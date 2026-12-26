@@ -1,4 +1,5 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { isCompactNotice, readContext, usableContext } from '@idx/protocol/context-read';
 import { chatOutputs } from '../info/outputs';
 import { runsFromRows } from '@idx/protocol/check-runs';
 import { turnChecks } from '@idx/protocol/spoken';
@@ -1203,15 +1204,9 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
 type ContextPart = Extract<Part, { type: 'context' }>;
 interface ContextRead { ctx: ContextPart | null; updating: boolean }
 const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
-const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-// ticket 1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
-const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined || p.cleared === true);
 const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
-/**
- * The one reading of how full the window is. A reading older than the newest compaction describes a window that no longer exists, so it is
- * dropped: `ctx` is null and `updating` is true until the CLI reports a reading after the compaction. Never the old figure, never 0.
- */
+/** The shared reading (`@idx/protocol/context-read`), remembered per message list so a streaming reply does not rescan it. */
 function contextRead(messages: readonly Message[]): ContextRead {
   const head = messages[0];
   const last = messages[messages.length - 1];
@@ -1223,14 +1218,7 @@ function contextRead(messages: readonly Message[]): ContextRead {
     if (hit.last !== last) contextHit.set(head, { len, prev, last, read: hit.read });
     return hit.read;
   }
-  let read: ContextRead = { ctx: null, updating: false };
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const parts = messages[i]?.parts ?? [];
-    // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = parts.find(usableContext);
-    if (c) { read = { ctx: c, updating: false }; break; }
-    if (parts.some(isCompactNotice)) { read = { ctx: null, updating: true }; break; }
-  }
+  const read: ContextRead = readContext(messages);
   if (head && last) contextHit.set(head, { len, prev, last, read });
   return read;
 }

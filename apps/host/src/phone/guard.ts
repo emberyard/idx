@@ -2,6 +2,7 @@ import type { TakeResult } from './attachments.js';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
 import { terminalSendRefusal, type TerminalFacts } from './terminal-send.js';
+import { ModelPicksSetMark, ModelPicksSetStar } from '@idx/protocol/schemas';
 import { cursorModelBilled, phoneModelRefusal, type PhoneModelRow, type PhoneModelWhy } from '@idx/protocol/phone-model';
 import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
@@ -32,6 +33,8 @@ export const GUARD_COPY = {
   /** IDX-1592: a chat name must have words and fit `PHONE_REMOTE.titleMaxChars`. */
   title: `A chat name needs 1 to ${PHONE_REMOTE.titleMaxChars} characters.`,
   account: 'This account cannot start this kind of chat from a phone.',
+  /** IDX-2057: a favourite or mark that is not one a phone may set. */
+  picks: 'That model cannot be marked from a phone.',
   /** IDX-1689: switching the model of a started chat. One sentence per refusal; moving a chat to another account stays on the Mac. */
   model: {
     kind: 'This kind of chat cannot change its model from a phone.',
@@ -259,6 +262,15 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
           ...(typeof p.firstPrompt === 'string' ? { firstPrompt: nameHintOf(p.firstPrompt) } : {}),
         },
       };
+    }
+    // IDX-2057: the favourites and uncensored marks, for the agents a phone can start only. The schema is strict and the params are rebuilt
+    // from the named fields, so nothing else reaches the host.
+    case 'modelPicks.get': return { ok: true, params: {} };
+    case 'modelPicks.setStar':
+    case 'modelPicks.setMark': {
+      const schema = method === 'modelPicks.setStar' ? ModelPicksSetStar : ModelPicksSetMark;
+      const got = schema.safeParse({ agent: p.agent, model: p.model, ...(method === 'modelPicks.setStar' ? { on: p.on } : { mark: p.mark }) });
+      return got.success && KINDS.has(got.data.agent) ? { ok: true, params: got.data } : refuse(GUARD_COPY.picks);
     }
     // IDX-1592: the chat menu. Each case keeps only the named, typed fields, so nothing else can ride along.
     case 'session.rename': {

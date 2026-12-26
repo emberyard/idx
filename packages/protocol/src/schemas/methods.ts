@@ -38,6 +38,7 @@ import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
+import { ModelPicks, ModelPicksImport, ModelPicksSetMark, ModelPicksSetStar } from './model-picks.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
@@ -1435,6 +1436,14 @@ export const methods = {
   'mcp.memory.decide': { params: MemoryDecideParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
+  /** IDX-2057: the starred models and the person's uncensored marks, owned by the host so the Mac and the phones show one list. */
+  'modelPicks.get': { params: z.strictObject({}), result: ModelPicks },
+  /** IDX-2057: star or unstar one model. Every window and phone gets `modelPicks.changed`. */
+  'modelPicks.setStar': { params: ModelPicksSetStar, result: ModelPicks },
+  /** IDX-2057: the person's own uncensored mark; `mark: null` = back to automatic. */
+  'modelPicks.setMark': { params: ModelPicksSetMark, result: ModelPicks },
+  /** IDX-2057: a Mac window hands over what it kept before; a union, so nothing is ever removed. Not for phones. */
+  'modelPicks.import': { params: ModelPicksImport, result: ModelPicks },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
   /** IDX-412: change some of them, key by key; returns the full answer. Other windows get `safety.changed`. */
   'safety.set': { params: SafetyPrefsPatch, result: SafetyPrefsSnapshot },
