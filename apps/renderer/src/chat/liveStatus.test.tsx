@@ -401,7 +401,7 @@ describe('ticket 1656: a running command is told apart from a silent agent', () 
     const line = screen.getByTestId('live-status');
     expect(line.querySelector('[data-live-text]')?.textContent).toBe('Working');
     expect(document.querySelector('[data-running-command] [data-command-name]')).toHaveTextContent(CMD.slice(0, 20));
-    expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 33s');
+    expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 34s'); // the reply's clock
     expect(line).not.toHaveAttribute('data-stalled');
     expect(line.textContent).not.toMatch(/No activity|has not reported|curl|Bash/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.keepWaiting })).toBeNull();

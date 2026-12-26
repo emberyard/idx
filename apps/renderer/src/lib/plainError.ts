@@ -105,7 +105,8 @@ export function plainStop(text: string | null | undefined): string {
 /** ticket 2047: the first error line a stopped agent printed, as a person may read it. Empty when it printed none, or only program talk (that stays behind Details). */
 export function errorLineOf(raw: string): string {
   const line = firstErrorLine(redactCliOutput(raw));
-  const said = line === null ? '' : plainError(line, '');
+  // The label in front is dropped as "Error: " is everywhere: the card already says that it failed.
+  const said = line === null ? '' : plainError(line.replace(/^\[?(?:error|fatal|panic)\]?:?\s+/i, ''), '');
   if (said === '') return '';
   const cut = said.length > ERROR_LINE_MAX ? `${said.slice(0, ERROR_LINE_MAX - 1).trimEnd()}\u2026` : said;
   return /[.!?\u2026]$/.test(cut) ? cut : `${cut}.`;

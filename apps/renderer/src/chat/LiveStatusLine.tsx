@@ -438,8 +438,13 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
   // ticket 755: the parent drops a wait and a finished turn, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return <>{steps}</>;
-  // The head's time is the turn's when the step is named beside it (that keeps its own clock); else it is the clock of the word itself.
-  const turnSince = (level === 'summary' ? s.stepShort ?? s.step : s.step) ? lastUserAt(messages) || s.since : s.since;
+  // ticket 2047: a command that takes a while stands in its own row; the head then says only "Working".
+  const command = s.command && s.since !== null && now - s.since >= CALM_SCREEN.commandRowAfterMs ? s.command : null;
+  // The head's time is the reply's whenever its word is about the reply ("Working", or a step named beside it that keeps its own clock); else it is
+  // the clock of the word itself. A reply the agent began on its own has no message of yours: its row says when it began.
+  const aboutReply = command !== null || s.kind === 'agents' || Boolean(level === 'summary' ? s.stepShort ?? s.step : s.step);
+  const replyAt = aboutReply ? input.items.findLast((i) => i.kind === 'work' && i.live) : undefined;
+  const turnSince = aboutReply ? (replyAt?.kind === 'work' ? replyAt.startedAt : lastUserAt(messages)) || s.since : s.since;
   const quiet = quietLevel(s);
   // ticket 1161: the step's own clock is on the line (the header clock is the whole chat's).
   const age = quiet === 'age' && s.quietMs !== null ? LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs)) : null;
@@ -488,8 +493,6 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const stepClock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   const detail = step ? (stepClock !== null && stepClock !== turnClock ? `${step} ${stepClock}` : step) : '';
   const onHover = s.kind === 'tool' || s.kind === 'agents';
-  // ticket 2047: a command that takes a while stands in its own row; the head then says only "Working".
-  const command = s.command && s.since !== null && now - s.since >= CALM_SCREEN.commandRowAfterMs ? s.command : null;
   const head = (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className={HEAD}>
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
