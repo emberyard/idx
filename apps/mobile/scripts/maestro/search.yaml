@@ -5,7 +5,8 @@ appId: dev.emberyard.idx.phone
     id: "tab-chats"
 - assertVisible:
     id: "screen-chats"
-- tapOn: "Search chats, projects, messages"
+- tapOn:
+    id: "chats-search"
 - inputText: "nothing-matches-xyz"
 - assertVisible:
     id: "screen-chats"

@@ -27,7 +27,7 @@ import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
 import { Under, WORK_SCENES } from './shots-work';
-import { largeOptions, chatsOptions, pushedOptions, workOptions } from './nav';
+import { bareOptions, chatsOptions, pushedOptions, workOptions } from './nav';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -345,7 +345,7 @@ type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
 type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
-const projectPage = (node: React.ReactNode) => <Under options={largeOptions('idx')} pushed>{node}</Under>;
+const projectPage = (node: React.ReactNode) => <Under options={bareOptions()} pushed>{node}</Under>;
 const chatsPage = (node: React.ReactNode) => <Under options={chatsOptions()}>{node}</Under>;
 const page = (title: string, node: React.ReactNode) => <Under options={pushedOptions(title)} pushed>{node}</Under>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;

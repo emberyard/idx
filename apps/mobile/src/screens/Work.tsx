@@ -1,5 +1,5 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, type Connection } from '@idx/phone-core';
@@ -25,15 +25,16 @@ import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sen
 import { allowSentHaptic } from '../haptic';
 import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
-import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
+import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
-import { TabBar } from '../TabBar';
+import { HeadButton, RootTitle } from '../RootHead';
 import { useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
 import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, UndoToast } from '../safeAllow';
 import { useNoteFades, useTidy } from '../chatTidy';
 import { Swipe } from '../Swipe';
 import { usePr } from '../ship';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { go, useApp } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, useLate } from '../ui';
@@ -430,8 +431,18 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   // A first-time person (the Mac answered and has no chats at all, archived ones aside): a welcome with New chat in the middle, and no field at the foot.
   const firstRun = loaded && online && !hasChats;
+  const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const title = (
+    <RootTitle title={PHONE_WORK.copy.title} right={(
+      <>
+        <HeadButton icon="search" label={PHONE_V2.copy.search.title} testID="inbox-search" onPress={() => { useApp.setState({ chatsSearching: true }); go({ name: 'chats' }); }} />
+        <HeadButton icon="gear" label={PHONE_REMOTE.v2.settings.title} testID="tab-settings" onPress={() => go({ name: 'settings' })} />
+      </>
+    )} />
+  );
   const top = (
     <>
+      {firstRun ? null : title}
       <MacLine />
       {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={again} onOpen={() => go({ name: 'settings' })} />}
       {!loaded
@@ -444,14 +455,13 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     </>
   );
 
-  const away = useMacAway();
-  const showBar = !firstRun && state !== 'unpaired' && !away;
-  // The tab bar takes the home indicator's room.
-  const dock = useDockRoom(showBar, 0);
+  // The dock is the way to Chats, so it is always there.
+  const dock = useDockRoom(true, inset);
   return (
-    <Screen testID="screen-inbox" edges={['left', 'right']}>
+    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <View style={s.grow}>
-      <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
+      {firstRun ? title : null}
+      <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="never"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top}
         contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: dock.listEnd }]}
@@ -465,9 +475,8 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
-      {showBar || away ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
+      <NewChatDock other="chats" onHeight={dock.onHeight} />
       </View>
-      <TabBar on="inbox" />
     </Screen>
   );
 }

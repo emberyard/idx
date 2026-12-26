@@ -39,9 +39,17 @@ export const PHONE_ATTN_BADGE = { fill: { theme: 'dark', role: 'attn' }, text: {
  * Ticket 2026: the iPhone's one grid, in points. The rail stands at `edge`, everything written starts at `text`, text inside a well at `well`.
  * `row` is the least height of a list row, `button` a card's button and `buttonTall` a sheet's, `target` the least size of anything pressed.
  */
-export const PHONE_GRID = { edge: 16, text: 28, well: 40, rail: 4, row: 58, button: 44, buttonTall: 48, target: 44, card: 16, gap: 8, limitChip: { width: 28, height: 4 } } as const;
+export const PHONE_GRID = { edge: 16, text: 28, well: 40, rail: 4, row: 58, button: 44, buttonTall: 48, target: 44, card: 16, gap: 8, limitChip: { width: 28, height: 4 },
+  /** The large title of a root page: its mark and its icons, and how far it grows with the iPhone's text size (44 over 28). */
+  mark: 22, icon: 22, titleRow: 52, titleScale: 44 / 28 } as const;
 /** The dock at the foot of Chats and Inbox: the other page, New chat, speak. A list runs under it, under a soft fade. */
-export const PHONE_DOCK = { height: 56, radius: 28, side: 124, sideSmall: 112, fade: 24 } as const;
+export const PHONE_DOCK = {
+  height: 56, radius: 28, side: 124, sideSmall: 112, fade: 24, top: 12, bottom: 8, badge: 24,
+  /** At large text: taller, the two named buttons lose their icons, and the words grow to 28 over 17. */
+  heightLarge: 72, padLarge: 18, maxScale: 28 / 17, minScale: 0.75,
+  /** Screens this narrow have the smaller side button. */
+  narrow: 375,
+} as const;
 
 /** Text on the solid red Hold to allow button: the light theme's near-white ink in both themes (dark ink on red read 3.4:1). */
 export const PHONE_ON_DANGER = { theme: 'light', role: 'primary-foreground' } as const satisfies { theme: ThemeName; role: ColorRole };

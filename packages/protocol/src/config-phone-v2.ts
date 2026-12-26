@@ -1,5 +1,5 @@
 /**
- * IDX-746 P4/P5: the words and numbers of the phone app's v2 shell (tab bar, Inbox with Running and Done, swipe actions, Activity,
+ * IDX-746 P4/P5: the words and numbers of the phone app's v2 shell (the dock, Inbox with Running and Done, swipe actions, Activity,
  * Projects, Search). The four phone Labs are finished (`FINISHED_LABS`): a current Mac omits them from `labs.get`, and that omission
  * means On. An older Mac that still lists a row uses that row. A Mac that cannot answer `labs.get` is Off, so the older screens stay
  * and nothing throws. One file (not config.ts) so parallel work does not collide. Browser-safe.
@@ -36,18 +36,14 @@ export function phoneLabFromSnapshot(
 export const PHONE_V2 = {
   /** The Labs id of the v2 shell. Finished: omitted from `labs.get` means On (`phoneLabFromSnapshot`). */
   labId: 'phone.v2' as const satisfies PhoneLabShipped,
-  /** Bottom tabs, in order. `testID` is `tab-<id>` (Maestro flows rely on it). */
+  /** The two root pages, the first one opened first. The dock's button to the other one is `tab-<id>` (Maestro flows rely on it). */
   tabs: [
     { id: 'chats', label: 'Chats' },
     { id: 'inbox', label: 'Inbox' },
-    { id: 'settings', label: 'Settings' },
   ] as const,
-  /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
-  tabBarPt: 49,
   /** How long a `route -n get default` answer is reused, and how long the command may run. */
   routeCacheMs: 30_000,
   routeTimeoutMs: 500,
-  tabIconPt: 25,
   /** A large title collapses to the inline bar once the list has moved this far. */
   titleCollapsePt: 36,
   /** Bottom sheet: a short detent, a tall detent (share of the screen), and how far a drag down must go to close. */
@@ -72,6 +68,9 @@ export const PHONE_V2 = {
   doneWindowMs: 24 * 60 * 60_000,
   /** Ticket 1942: chats under Recent on the Chats tab. */
   recentMax: 8,
+  /** A screen this short (the small iPhone) shows this many under Recent and folds the rest; a chat that waits for him is never folded. */
+  smallHeight: 700,
+  recentSmall: 4,
   /** Activity: events listed, newest first. */
   activityMax: 60,
   /** Search: the host searches message TEXT (an FTS index of user and assistant messages; never tool output). Chat titles and project names are matched on the phone from the lists it already holds. */
@@ -123,17 +122,18 @@ export const PHONE_V2 = {
     settingsSections: { mac: 'Mac', notifications: 'Notifications' },
     soon: 'This tab is coming in the next update.',
     /** The Chats tab's two groups. */
-    chats: { recent: 'Recent', projects: 'Projects' },
+    chats: { recent: 'Recent', projects: 'Projects', showMore: (n: number): string => `Show ${n} more` },
     projects: {
       filterPlaceholder: 'Filter projects', empty: 'No projects yet.', noMatch: 'No project matches.',
       needs: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`), newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      running: (n: number): string => `${n} running`, noProjectSub: 'Chats with no folder',
       branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
         dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
       worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', resultsEmpty: 'Finished chats appear here.', back: 'Projects',
     },
     search: {
       title: 'Search', placeholder: 'Search chats, projects, messages', hint: 'Type at least 2 letters.', searching: 'Searching messages.', chats: 'Chats', messages: 'Messages', projects: 'Projects', none: 'Nothing found.',
-      cli: 'Agent', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel',
+      cli: 'Agent', state: 'State', date: 'Date', project: 'Project', clear: 'Clear filters', filters: 'Filters', cancel: 'Cancel', clearText: 'Clear',
       stateLabel: { needs: 'Needs you', running: 'Running', done: 'Done', stopped: 'Stopped' } as Readonly<Record<'needs' | 'running' | 'done' | 'stopped', string>>,
       dateLabel: { today: 'Today', week: '7 days', month: '30 days' } as Readonly<Record<'today' | 'week' | 'month', string>>,
       /** A day count that is not one of the chips above. */
@@ -144,6 +144,7 @@ export const PHONE_V2 = {
       indexOff: 'Message search is off on the Mac (Settings ▸ Data and about). Chats and projects still work.',
       indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
       failed: 'Message search did not answer. Chats and projects still work.',
+      chatsAndMessages: 'Chats and messages',
       chatsCount: (n: number) => `Chats · ${n}`, messagesCount: (n: number) => `Messages · ${n}`, projectsCount: (n: number) => `Projects · ${n}`,
       projectChats: (n: number) => `${n} chat${n === 1 ? '' : 's'}`,
     },

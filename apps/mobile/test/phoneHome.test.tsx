@@ -179,22 +179,23 @@ describe('a failed run', () => {
   });
 });
 
-describe('the New chat band', () => {
-  it('stands under the list, never over it, and steps aside while the Mac is away', async () => {
+describe('the dock', () => {
+  it('floats over the list; with the Mac away New chat is off and the way to Chats stays', async () => {
     await render(wrap(<InboxV2 />));
     const dock = ([] as Array<Record<string, unknown>>).concat(screen.getByTestId('inbox-dock').props.style).flat();
-    expect(dock.some((x) => x?.position === 'absolute')).toBe(false);
+    expect(dock.some((x) => x?.position === 'absolute')).toBe(true);
     await act(async () => { useApp.setState({ conn: 'offline' }); });
-    expect(screen.queryByTestId('inbox-dock')).toBeNull();
+    expect(screen.getByTestId('new-chat').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId('tab-chats')).toBeTruthy();
   });
 });
 
 describe('first run', () => {
-  it('no chats at all: a welcome with New chat in the middle, and no bar at the foot', async () => {
+  it('no chats at all: a welcome with New chat in the middle, over the dock', async () => {
     useApp.setState({ sessions: {}, attention: [], waiting: {}, projects: [] });
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('inbox-welcome')).toHaveTextContent(I.welcomeTitle, { exact: false });
-    expect(screen.queryByTestId('new-chat')).toBeNull();
+    expect(screen.getByTestId('new-chat')).toBeTruthy();
     fireEvent.press(screen.getByTestId('inbox-welcome-action'));
     expect(useApp.getState().route).toEqual({ name: 'new-chat' });
   });

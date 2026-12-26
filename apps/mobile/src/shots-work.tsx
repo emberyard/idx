@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useApp } from './store';
 import { View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
-import { largeOptions, chatsOptions, useNavTheme, workOptions } from './nav';
+import { bareOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
@@ -95,7 +96,7 @@ const connOf = (data: () => Data): Connection => ({
 
 const Stack = createNativeStackNavigator<{ root: undefined; page: undefined }>();
 /** The system header as `PhoneNav` sets it, with one screen (or that screen on top of another, for its Back). */
-export function Under({ options, pushed, children }: { options: ReturnType<typeof largeOptions>; pushed?: boolean; children: ReactNode }) {
+export function Under({ options, pushed, children }: { options: ReturnType<typeof bareOptions>; pushed?: boolean; children: ReactNode }) {
   const { c } = useTheme();
   const theme = useNavTheme();
   const page = () => <>{children}</>;
@@ -112,7 +113,71 @@ const work = (data: () => Data) => { const conn = connOf(data); return () => <Un
 const conn = connOf(queue);
 
 type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };
+/** Ticket 2037: the drawing's own data (same rows, same lengths of names), so the screens can be laid over it. */
+const DRAWN: Array<[string, string, string, string, string, number]> = [
+  ['a1', 'p', 'claude', 'Update the changelog', 'idle', 20_000], ['a2', 'p3', 'claude', 'Audit the billing export', 'working', min],
+  ['a3', 'p', 'claude', 'Clean the release branch', 'needs_you', min], ['a4', 'p', 'claude', 'Run the mobile tests after the tab bar fix', 'needs_you', 2 * min],
+  ['a5', 'p2', 'claude', 'Resize the hero images for the new landing page', 'needs_you', 4 * min], ['a6', 'p2', 'cursor', 'Rewrite the footer', 'working', 4 * min],
+  ['a7', 'p2', 'claude', 'Update the changelog', 'idle', 6 * min], ['a8', 'p', 'claude', 'Crop the OG image to match', 'needs_you', 6 * min],
+];
+const DRAWN_PROJECTS = [project('p', 'idx'), project('p2', 'marketing-site'), project('p3', 'billing-service'), { ...project('q', 'quick'), quick: true } as Project];
+const drawn = (): Data => ({
+  projects: DRAWN_PROJECTS,
+  snoozes: ['z1', 'z2'].map((id) => ({ sessionId: id, projectId: 'p2', wakeAt: null, since: now - hour }) as Snooze),
+  sessions: [
+    chat('pin', 'p', 'claude', 'Release notes for this week', 'idle', 25 * hour, { pinned: true }),
+    ...DRAWN.map(([id, p, kind, title, status, ago]) => chat(id, p, kind, title, status, ago)),
+    chat('loose', 'q', 'claude', 'A question with no folder', 'idle', hour),
+    chat('z1', 'p2', 'claude', 'Later one', 'idle', 30 * hour), chat('z2', 'p2', 'claude', 'Later two', 'idle', 31 * hour),
+  ],
+  attention: [...['a3', 'a4', 'a8'].map((id, i) => mark(id, 'p', 'permission', (i + 1) * min, 'Run it')), mark('a5', 'p2', 'permission', 4 * min, 'Run it'), mark('a7', 'p2', 'done', 6 * min, 'Finished')],
+  waiting: Object.fromEntries(['a3', 'a4', 'a5', 'a8'].map((id) => [id, asks(id, 'Run it', 'pnpm build', 'safe')])),
+});
+const PAGE_ROWS: Array<[string, string, number, string, number?]> = [
+  ['Clean the release branch', 'needs_you', min, ''], ['Run the mobile tests after the tab bar fix', 'needs_you', 2 * min, ''], ['Update the changelog', 'idle', 20_000, 'Add the 0.174 notes to the changelog'],
+  ['Hero image crop', 'done', 9 * min, ''], ['Add an is_sorted helper', 'done', 31 * min, ''], ['Move the approval rules into one place', 'done', hour, ''],
+  ['Wire the usage meter into the header', 'idle', 4 * hour, 'Put the usage meter in the header please'], ['Release notes for this week', 'idle', 25 * hour, 'Write the release notes for this week'], ['Wire the usage meter into the header', 'idle', 73 * hour, 'Can the usage meter go under the title?'],
+];
+const drawnPage = (): Data => ({
+  projects: DRAWN_PROJECTS,
+  snoozes: [{ sessionId: 'z1', projectId: 'p', wakeAt: null, since: now - hour } as Snooze],
+  sessions: [...PAGE_ROWS.map(([title, status, ago, preview], i) => chat(`g${i}`, 'p', 'claude', title, status === 'done' ? 'idle' : status, ago, preview ? { preview } : {})), chat('z1', 'p', 'claude', 'Later one', 'idle', 90 * hour)],
+  attention: PAGE_ROWS.flatMap(([, status, ago], i) => (status === 'needs_you' ? [mark(`g${i}`, 'p', 'permission', ago, 'Run it')] : status === 'done' ? [mark(`g${i}`, 'p', 'done', ago, 'Finished')] : [])),
+  waiting: Object.fromEntries(['g0', 'g1'].map((id) => [id, asks(id, 'Run it', 'pnpm build', 'safe')])),
+});
+const drawnSearch = (): Data => ({
+  projects: [...DRAWN_PROJECTS, { ...project('ic', 'image-crop'), lastOpenedAt: now - 48 * hour } as Project],
+  sessions: [chat('s1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min), chat('s2', 'p', 'claude', 'Move the approval rules into one place', 'idle', hour)],
+  attention: [mark('s1', 'p', 'done', 9 * min, 'Finished'), mark('s2', 'p', 'done', hour, 'Finished')],
+  waiting: {},
+});
+const searchConn = {
+  ...connOf(drawnSearch),
+  call: async (method: string) => (method === 'session.search' ? [
+    { sessionId: 's1', projectId: 'p', messageId: 'm1', role: 'user', ts: now - 9 * min, snippet: 'keep the face in frame when you crop', cli: 'claude', matches: [] },
+    { sessionId: 's2', projectId: 'p', messageId: 'm2', role: 'assistant', ts: now - hour, snippet: 'the same crop of the rules table goes in', cli: 'claude', matches: [] },
+  ] : method === 'project.cards' ? { cards: [{ projectId: 'ic', branch: 'main' }] } : { state: 'ready' }),
+} as unknown as Connection;
+const drawnCards = { ...connOf(drawn), call: async (method: string) => (method === 'project.cards' ? { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }, { projectId: 'p2', branch: 'main' }, { projectId: 'p3', branch: 'main' }] } : {}) } as unknown as Connection;
+/** What the Mac answers for the project page's chats: files changed by the new replies, what the two same-titled chats did. */
+const PAGE_RESULTS: Record<string, [number, string]> = { g3: [2, 'Cropped the hero.'], g4: [2, 'Added is_sorted.'], g5: [5, 'Moved the rules.'], g6: [1, 'Added the meter to the header'], g8: [1, 'Moved it under the title'] };
+const pageConn = {
+  ...drawnCards,
+  call: async (method: string, params: { id?: string } = {}) => {
+    if (method !== 'session.result') return drawnCards.call(method as 'project.cards', {} as never);
+    const [files, said] = PAGE_RESULTS[params.id ?? ''] ?? [0, ''];
+    return { spokenSummary: said, files: { count: files }, detail: { checks: [] } };
+  },
+} as unknown as Connection;
+function Searching({ children }: { children: ReactNode }) {
+  useEffect(() => { useApp.setState({ chatsQuery: 'crop', chatsSearching: true }); }, []);
+  return <>{children}</>;
+}
+
 export const WORK_SCENES: Record<string, Scene> = {
+  'draw-chats': { data: drawn, screen: () => <Under options={chatsOptions()}><ChatsScreen conn={drawnCards} /></Under> },
+  'draw-project': { data: drawnPage, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={pageConn} projectId="p" /></Under> },
+  'draw-search': { data: drawnSearch, screen: () => <Under options={chatsOptions()}><Searching><ChatsScreen conn={searchConn} /></Searching></Under> },
   inbox: { data: queue, screen: work(queue) },
   'work-review': { data: review, screen: work(review) },
   'work-calm': { data: calm, screen: work(calm) },
@@ -121,7 +186,7 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
-  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
+  project: { data: queue, screen: () => <Under options={bareOptions()} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
   /** Few chats, so the Later fold at the foot is on the first screen. */
   'chats-later': { data: few, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
   chats: { data: queue, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },

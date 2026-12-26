@@ -83,7 +83,8 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginHorizontal: SPACE.lg },
+  // Its button keeps 8 pt clear of the round buttons of a head above it.
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginTop: SPACE.xs, marginHorizontal: SPACE.lg },
   action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },

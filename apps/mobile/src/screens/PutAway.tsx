@@ -7,8 +7,9 @@ import type { Profile, Project, Session, Snooze } from '@idx/protocol/schemas';
 import { wakeFromInbox } from '../net';
 import { go } from '../store';
 import { SPACE } from '../theme';
-import { Row, Section, TextButton } from '../kit';
+import { Row, TextButton } from '../kit';
 import { macLineOf } from '../macOnly';
+import { FoldLine } from '../RootHead';
 
 /** IDX-698 (as on the web phone): when a chat put off for later comes back, in words. */
 export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()): string {
@@ -33,9 +34,8 @@ export function LaterFold({ items, conn, online, profiles, projectName, onShow }
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
   return (
-    <Section testID="putaway">
-      <Row variant="nav" first title={PHONE_WORDS.later.row(items.length)} testID="putaway-fold" role="button" accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((v) => !v)} />
+    <View testID="putaway">
+      <FoldLine label={PHONE_WORDS.later.row(items.length)} open={open} testID="putaway-fold" onPress={() => setOpen((v) => !v)} />
       {open ? items.map((r, i) => {
         const id = r.session.id;
         const mac = macLineOf(r.session, profiles);
@@ -49,6 +49,6 @@ export function LaterFold({ items, conn, online, profiles, projectName, onShow }
           </View>
         );
       }) : null}
-    </Section>
+    </View>
   );
 }
