@@ -129,6 +129,9 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom - lift, floating ? SPACE.md : SPACE.lg);
   const probe = useProbe('chrome', testID, title, { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
+  // A filled body is a list: pictures measure a row in it only when the list shows all of it.
+  const listId = `${testID}-list`;
+  const list = useProbe('viewport', listId, title);
   const [footH, setFootH] = useState(0);
   const [headH, setHeadH] = useState(SHEET_HEAD_H);
   const grab = SPACE.md * 2 + SPACE.xs;
@@ -173,8 +176,8 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           </View>
           {/* As tall as what is on it, laid out and not measured: a height read back from an earlier content left a request's command below the fold (ticket 2051). */}
           {header ? <View onLayout={(e) => setFixedH(e.nativeEvent.layout.height)} style={{ paddingBottom: SPACE.sm }} testID={`${testID}-fixed`}><ProbeLayer.Provider value={layer}>{header}</ProbeLayer.Provider></View> : null}
-          <ScrollView style={{ ...(fill ? { height: bodyH } : { maxHeight: bodyH }), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
-            <View style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
+          <ScrollView ref={fill ? list : undefined} style={{ ...(fill ? { height: bodyH } : { maxHeight: bodyH }), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
+            <View style={{ gap: SPACE.md }}><ProbeLayer.Provider value={fill ? layerIn(layer, listId) : layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
           {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}
         </Animated.View>

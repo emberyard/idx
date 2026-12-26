@@ -141,7 +141,7 @@ export const PHONE_NATIVE = {
     favouritesOldMac: 'Favourites need IDX 0.1.103 on your Mac.',
     starFailed: 'The Mac did not save that. Try again.',
     addStar: (model: string): string => `Add ${model} to favourites`,
-    removeStar: (model: string): string => `Remove ${model} from favourites`,
+    removeStar: (model: string): string => `${model}: remove from favourites`,
     contextHeading: 'This chat\u2019s context',
     contextUsed: (pct: number): string => `${pct}% used`,
     contextSpoken: (pct: number): string => `Context ${pct}% used`,

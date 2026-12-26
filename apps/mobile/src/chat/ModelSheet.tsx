@@ -194,7 +194,7 @@ const st = StyleSheet.create({
   /** A chip is drawn 32 pt and answers 44: the padding keeps that reach inside the row. */
   strip: { gap: PHONE_GRID.gap, paddingHorizontal: PHONE_GRID.text, paddingVertical: SPACE.sm - SPACE.xs / 2 },
   body: { marginHorizontal: -PHONE_GRID.edge },
-  row: { flexDirection: 'row', alignItems: 'center', paddingRight: PHONE_GRID.edge / 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingRight: PHONE_GRID.edge / 2 },
   pick: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.sm, paddingLeft: PHONE_GRID.text, paddingVertical: SPACE.sm - SPACE.xs / 2 },
   words: { flex: 1, minWidth: 0 },
   check: { width: SPACE.lg },
