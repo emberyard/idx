@@ -2,7 +2,7 @@ import { GROUPS, PANES } from '#config';
 import { describe, expect, it } from 'vitest';
 import { dragGroupWeights, minOf, planRow, shareWidths, splitGroup } from './groupBudget';
 
-const o = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
+const o = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsRowWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
 const full = { details: true, panes: true };
 const panesOnly = { details: false, panes: true };
 const detailsOnly = { details: true, panes: false };
@@ -13,7 +13,7 @@ const ROW = { w2560: 2560 - 320, w2226: 2226 - 320, w1440: 1440 - 280, min: 720 
 
 describe('chat group minimums', () => {
   it('the minimums are the owner\'s: chat 480, Details 300, pane area 360; a group\'s minimum is the sum of what it has open', () => {
-    expect([GROUPS.chatMin, PANES.detailsWidth, GROUPS.paneMin]).toEqual([480, 300, 360]);
+    expect([GROUPS.chatMin, PANES.detailsRowWidth, GROUPS.paneMin]).toEqual([480, 300, 360]);
     expect(minOf(none, o)).toBe(480);
     expect(minOf(detailsOnly, o)).toBe(780);
     expect(minOf(panesOnly, o)).toBe(841);

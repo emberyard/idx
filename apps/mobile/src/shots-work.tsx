@@ -166,7 +166,7 @@ const DRAWN_PR = { k: { pr: { number: 41, state: 'OPEN', checks: 'failing', draf
 /** A message the Mac did not take, held by the phone's own queue while the scene stands. */
 function Unsent({ age, children }: { age: number; children: ReactNode }) {
   useState(() => {
-    const held = JSON.stringify([{ clientId: 'c1', chatId: 'u', text: 'Also update the sitemap.', pictures: [], at: now - ago2(age), state: 'failed', error: 'session.send timed out' }]);
+    const held = JSON.stringify([{ clientId: 'c1', chatId: 'u', text: 'Also update the sitemap.', pictures: [], at: now - ago2(age), state: 'failed', error: 'send timed out' }]);
     sendQueue.open({ getItem: () => held, setItem: () => undefined, removeItem: () => undefined } as never);
     return null;
   });

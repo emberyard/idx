@@ -84,7 +84,9 @@ describe('IDX-1183: the places that can answer a request', () => {
 
   it('the native phone’s sender is called only from the reviewed press paths', () => {
     // Every one is a press (Deny, confirm, hold, a question's Send, swipe + Undo window); safeAllow also resends a pressed answer the Mac never got.
-    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx', 'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
+    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx',
+      'apps/mobile/src/chat/boxAnswer.ts', // Send pressed on words typed under a request: they refuse it, send a plan back or answer a question; never allow a tool
+      'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
     const users = [...files(join(root, 'apps/mobile/src'))].filter((f) => !f.endsWith('/net.ts') && /\b(sendAnswer|answerRequest)\(/.test(readFileSync(f, 'utf8')));
     expect(users.map((f) => relative(root, f)).sort()).toEqual(PRESSES);
   });

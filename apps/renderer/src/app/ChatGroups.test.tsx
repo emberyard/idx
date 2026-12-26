@@ -116,7 +116,7 @@ describe('chat groups', () => {
     expect(row).toHaveAttribute('data-overflow');
     expect(row.className).toContain('overflow-x-auto');
     for (const el of document.querySelectorAll<HTMLElement>('[data-chat-column]')) {
-      expect(Number.parseFloat(el.style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin + PANES.detailsWidth + GROUPS.paneMin);
+      expect(Number.parseFloat(el.style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin + PANES.detailsRowWidth + GROUPS.paneMin);
       expect(Number.parseFloat((el.querySelector('[data-group-chat]') as HTMLElement).style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin);
       expect(el.className).toContain('shrink-0');
     }

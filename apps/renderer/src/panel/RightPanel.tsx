@@ -113,7 +113,7 @@ export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
 export function DetailsColumn({ views, alone = false }: { views: Partial<Record<PanelTab, ReactNode>>; alone?: boolean }) {
   const fit = useDetailsFit();
   const resizable = !alone && fit !== null;
-  const width = fit?.width ?? PANES.detailsWidth;
+  const width = fit?.width ?? PANES.detailsRowWidth;
   const actions = useActions();
   const cmd = usePaneCommands();
   const closeLabel = PANES.copy.close(PANEL_MENU.tabLabel.info);

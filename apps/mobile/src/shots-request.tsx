@@ -85,7 +85,7 @@ function Seeded({ o, conn, children }: { o: Shot; conn: Connection; children: Re
     }));
     useReview.setState({ held: null, pass: 0, links: [] });
     useShotSheet.setState({ always: o.sheet === 'always' });
-    const kept = o.unsent ? JSON.stringify([{ clientId: 'c1', chatId: 'v1', text: o.unsent, pictures: [], at: Date.now(), state: 'failed', error: 'session.send timed out' }]) : null;
+    const kept = o.unsent ? JSON.stringify([{ clientId: 'c1', chatId: 'v1', text: o.unsent, pictures: [], at: Date.now(), state: 'failed', error: 'send timed out' }]) : null;
     sendQueue.open({ getItem: () => kept, setItem: () => undefined, removeItem: () => undefined } as never);
     setDraft('v1', o.typed ?? '');
     if (o.ask) setQuestion(questionKey(o.ask), () => o.at ?? { step: 0, picked: {} });

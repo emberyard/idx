@@ -3430,6 +3430,8 @@ export const PANES = {
   groupMinH: 160,
   /** Details is a column beside the chat, this wide until the person drags its left edge (IDX-1403: the owner could not widen it). */
   detailsWidth: 400,
+  /** In a row of several chats (and inside the panel) Details keeps the owner's smaller width, so the chats keep their room. */
+  detailsRowWidth: 300,
   /** The dragged Details width stays inside these (CSS px), on this Mac, for every chat. Double-click the edge for the default. */
   detailsMin: 260,
   detailsMax: 520,

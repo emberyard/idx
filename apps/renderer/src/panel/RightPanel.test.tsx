@@ -199,7 +199,7 @@ it('the Details column is its own region with its own scroll, and the panel show
   renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   expect(col).toHaveAttribute('data-details-column');
-  expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
+  expect(col.style.width).toBe(`${PANES.detailsRowWidth}px`);
   expect(within(col).getByText('details view')).toBeInTheDocument();
 });
 
@@ -226,7 +226,7 @@ it('ticket 1403: Details with no room from the shell (inside the panel, a chat i
   renderWithIdx(<DetailsColumn views={views} />, { state: inProject });
   const col = screen.getByRole('region', { name: 'Details' });
   expect(within(col).queryByRole('separator')).toBeNull();
-  expect(col.style.width).toBe(`${PANES.detailsWidth}px`);
+  expect(col.style.width).toBe(`${PANES.detailsRowWidth}px`);
 });
 
 it('ticket 1403: Details alone (no chat beside it) fills its place and has no resize edge', () => {
