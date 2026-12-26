@@ -325,7 +325,7 @@ export function ModePicker() {
     return chatAgent === 'claude' ? MODE_MENU.lines[id] : describe(id);
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
-    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon), description: m.id === fromSettings ? `${lineOf(m.id)} · ${MODE_MENU.fromClaude}` : lineOf(m.id),
+    kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon), ...(m.id === 'bypass' ? { caution: true } : {}), description: m.id === fromSettings ? `${lineOf(m.id)} · ${MODE_MENU.fromClaude}` : lineOf(m.id),
     ...(m.id === 'bypass' && !seen && !alwaysBypass && m.id !== mode ? { keepOpen: true } : {}),
     // ticket 1406: a chat on a mode the menu no longer lists says where it lives, as a link that opens that switch.
     ...(!moreInMenu && isExtra(m.id) && !antigravity ? { extra: <TextLink data-testid="mode-advanced-link" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'moreModesInMenu' } }); }}>{MODE_MENU.advancedNote}</TextLink> } : {}),
@@ -364,7 +364,7 @@ export function ModePicker() {
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" size="sm" look="text" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
-            {/* The mode is a word; only Run without asking always wears a glyph (ink, never amber or red: the colour rule). Where the row is too
+            {/* The mode is a word; only Run without asking always wears a glyph, and it is red (ticket 2055). Where the row is too
                 narrow for the word, the mode's own glyph stands for it (styles.css), so the chip is never empty. Its sentence is the tooltip. */}
             {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <ModeGlyph aria-hidden data-mode-glyph />}
             <ChipLabel>{info.label}</ChipLabel>
