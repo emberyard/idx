@@ -392,7 +392,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         release = window.setTimeout(() => { release = undefined; if (atBottom()) setTail(LONG_CHAT.tailRows); }, LONG_CHAT.releaseAfterMs);
       }
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
-      if (endRef.current < shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LONG_CHAT.nearTopPx) { later(); return; }
+      if (endRef.current < shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= Math.max(LONG_CHAT.nearTopPx, scroller.clientHeight)) { later(); return; } // a screen ahead: a fast scroll down never meets the end of what is mounted
       if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       earlier();
     };

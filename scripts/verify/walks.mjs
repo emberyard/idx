@@ -342,7 +342,7 @@ export const WALKS = {
       if (agentGot() !== 0) throw new Error('the message went before the pick');
       const found = await app.host.call('session.terminalConversations', { id });
       if (!found.offer || !found.items.some((c) => c.words === 'eta the lost work')) throw new Error(`offer ${found.offer}, ${found.items.length} found, not this one`);
-      await app.click('[aria-label="More chat actions"]');
+      await app.click('[aria-label="Chat menu"]');
       await app.click('[role^=menuitem]', 'Find the terminal conversation');
       await app.see('the list', '[data-testid=terminal-conversations]');
       await app.eval(`[...document.querySelectorAll('[data-testid=terminal-conversations] li')].find((li) => li.innerText.includes('eta the lost work')).querySelector('button').click()`);
@@ -366,7 +366,7 @@ export const WALKS = {
       elsewhere('44444444-4444-4444-8444-444444444444', 'where it went');
       await back();
       await app.inChat('The terminal also used another conversation');
-      await app.click('[aria-label="More chat actions"]');
+      await app.click('[aria-label="Chat menu"]');
       await app.click('[role^=menuitem]', 'Find the terminal conversation');
       await app.click('[data-testid=terminal-conversations-keep]');
       await app.expect('the list to close', `!document.querySelector('[data-testid=terminal-conversations]')`);
@@ -416,7 +416,7 @@ export const WALKS = {
     const step = async (name, fn) => { const n = bad.length; const t = Date.now(); try { await fn(); } catch (e) { bad.push(`${name}: ${e.message}`); } console.log(`  ${bad.length === n ? 'ok  ' : 'FAIL'} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${bad.slice(n).map((b) => `\n       ${b}`).join('')}`); };
     const P = `const log = document.querySelector('[data-transcript-log]'); let sc = log?.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;`;
     const page = (body) => app.eval(`(() => { ${P} ${body} })()`);
-    const gap = () => page('return Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight);');
+    const gap = () => page('return Math.max(0, Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight));');
     const atEnd = async (what) => {
       await app.expect(`${what}: at the newest row`, `(() => { ${P} return !!log && sc.dataset.moreBelow !== '1' && sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 4 && log.innerText.includes('Answer 40 ends here'); })()`, 6000)
         .catch(async () => { bad.push(`${what}: not at the newest row (gap ${await gap()}, ${await page(`return sc.dataset.moreBelow === '1' ? 'old part on screen' : 'tail on screen'`)})`); });
