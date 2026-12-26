@@ -405,7 +405,9 @@ export const WORDS = {
     unknownWork: `${PRODUCT_NAME} cannot tell if chats are still working.`,
     restartNow: 'Restart now',
     reconnecting: (sec: number): string => `Reconnecting to ${PRODUCT_NAME}’s engine · ${sec} s.`,
-    waits: 'Sending waits. You can read and type.',
+    waits: 'Sending, Commit and Undo wait. You can read and type.',
+    /** Hover on Commit and Undo meanwhile. */
+    actionWaits: 'Waits until the engine answers',
     tryNow: 'Try now',
     showDetails: 'Show the details',
     statesAsOf: (clock: string): string => `States as of ${clock}`,
@@ -438,6 +440,8 @@ export const WORDS = {
     inBackground: 'In the background',
     showCommand: 'Show command',
     hideCommand: 'Hide command',
+    /** The line above the message box while only a background task runs. */
+    running: (what: string): string => `Running: ${what}`,
     /** The task's own name when it is short enough ("Stop tests"). */
     stopTask: (what: string): string => `Stop ${what}`,
     stopTaskHelp: 'Stops this background task only',
@@ -4209,6 +4213,8 @@ export const LAYOUT = {
   paletteListMaxRem: 28,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
+  /** ticket 2044: a settings row with three choice buttons keeps them beside its words from this width (px); under it they go below. */
+  settingsChoicesWidth: 800,
   /**
    * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-2036: 960, the new look's drawing). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
@@ -12188,7 +12194,7 @@ export const CONTEXT_RING = {
    * writes no file. Measured on 2.1.357: applyFlagSettings does not move a running CLI, so the host restarts an idle one first.
    */
   summarise: {
-    label: 'Summarise older messages at',
+    label: 'Summarise at',
     agentDefault: 'Agent\u2019s default',
     steps: [
       { id: '100k', label: '100K', tokens: 100_000 },
@@ -13938,6 +13944,10 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'acp-home': { provider: 'acp', agent: 'acp', label: 'Added agent account', description: 'Another account of an added agent, in its own home folder.', metered: false, signIn: false, addable: false },
 };
 
+/** ticket 2044: the one sentence that says how to sign in to an agent the app cannot sign in to itself ("Sign in with codex login in a terminal."). */
+export const signInStep = (kind: AccountKindId): string | undefined =>
+  ACCOUNT_KIND_INFO[kind].signIn ? undefined : ACCOUNT_KIND_INFO[kind].description.split(/(?<=\.)\s+/).find((s) => /\bsign in\b.*terminal|terminal to sign in/i.test(s))?.replaceAll('`', '');
+
 // ---- IDX-278 What each account kind can do: the ONE table the UI reads (no `kind === …` checks for features elsewhere) ----
 
 /** The account-dependent features IDX shows or gates. Add one here, never as a check in a component. */
@@ -14516,6 +14526,8 @@ export const ACCOUNTS = {
     healthNames: { five_hour: '5-hour', seven_day: 'week', weekly: 'week' } as Readonly<Record<string, string>>,
     healthAfterSignIn: 'Limits appear after you sign in',
     howToSignIn: 'How to sign in',
+    /** Antigravity does not say whether it is signed in until it is started. */
+    signInNotKnown: 'Sign-in not known',
     updateNamed: (name: string): string => `Update ${name}`,
     updateNames: { claude: 'Claude Code' } as Readonly<Record<string, string>>,
     checkedAt: (clock: string): string => `Checked ${clock}`,

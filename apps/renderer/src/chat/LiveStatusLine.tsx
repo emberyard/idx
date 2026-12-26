@@ -4,7 +4,7 @@ import { useStopChat } from './stopChat';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
 import { ArrowDown, Check, ChevronRight, Copy, LifeBuoy, Square, X } from 'lucide-react';
-import { createContext, memo, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, type ReactElement, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { openWork, showAgentRun } from '../agentruns/agentsMemory';
@@ -17,7 +17,7 @@ import { isShown } from '../panes/paneLayout';
 import { lastUserAt, plainJobName, useBackgroundCount } from './backgroundCount';
 import { stateWords } from './ChatAgentRows';
 import { jobTitle } from './jobs';
-import { SlotItem } from './slot/Slot';
+import { SlotItem, useSlotShown } from './slot/Slot';
 import { activeGoal } from './GoalLine';
 import { useMessageFacts } from './useMessageFacts';
 import { formatDuration } from '../lib/format';
@@ -30,7 +30,7 @@ import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, IconButton, StatusGlyph, StopConfirm, Tooltip, Truncate, useStopConfirm } from '../ui';
+import { Button, IconButton, StatusGlyph, StopConfirm, Tooltip, Truncate, useStopConfirm, Well } from '../ui';
 import { railProps } from '../ui/attentionVisual';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
@@ -107,7 +107,9 @@ export const TurnStepsContext = createContext<ReactNode>(null);
 /** What the block says in one line, for the line above the message box while the block is out of view. */
 type Mark = 'working' | 'idle';
 interface Away { words: string; mark: Mark; since: number | null; el: HTMLElement }
-const useAway = create<{ byChat: Readonly<Record<string, Away | undefined>> }>(() => ({ byChat: {} }));
+const useAway = create<{ byChat: Readonly<Record<string, Away | undefined>>; /** The chats whose line is on screen now (it can lose its place to a request). */ drawn: Readonly<Record<string, true | undefined>> }>(() => ({ byChat: {}, drawn: {} }));
+/** ticket 2044: the line above the message box is on screen; its Show is then the one way down, so Latest is not drawn beside it. */
+export const useLiveLineShown = (sessionId: string): boolean => useAway((s) => s.drawn[sessionId] === true);
 const setAway = (chat: string, away: Away | undefined): void => useAway.setState((s) => ({ byChat: { ...s.byChat, [chat]: away } }));
 
 /**
@@ -219,15 +221,15 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
           <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
         </Button>
         <span data-bg-meta className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{elapsed}</span>
-        {command ? <Button size="sm" variant="quiet" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
-        {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
+        {command ? <Button size="sm" variant="quiet" look="action" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
+        {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" look="action" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
       </div>
       {shown ? (
         <div className="py-1 pl-5">
-          <div className="flex min-w-0 items-start gap-1 rounded-md border border-separator bg-muted p-0.5">
-            <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 font-mono text-meta text-foreground">{command}</code>
+          <Well flush className="flex min-w-0 items-start gap-1 rounded-md border-separator p-0.5 text-foreground">
+            <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 type-code">{command}</code>
             <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
-          </div>
+          </Well>
         </div>
       ) : null}
       {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(name, elapsed)} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
@@ -296,6 +298,17 @@ function showBlock(el: HTMLElement): void {
   scroller.scrollBy?.({ top, behavior: scrollGlide() });
 }
 
+/** Tells the thread that the line is drawn. */
+function DrawnMark({ sessionId }: { sessionId: string }) {
+  const shown = useSlotShown();
+  useLayoutEffect(() => {
+    if (!shown) return undefined;
+    useAway.setState((s) => ({ drawn: { ...s.drawn, [sessionId]: true } }));
+    return () => useAway.setState((s) => ({ drawn: { ...s.drawn, [sessionId]: undefined } }));
+  }, [shown, sessionId]);
+  return null;
+}
+
 /** Only while the working block is scrolled away: one line joined to the top of the message box, with the way back to it. */
 export function LiveAboveBox({ sessionId }: { sessionId: string }) {
   const away = useAway((s) => s.byChat[sessionId]);
@@ -303,6 +316,7 @@ export function LiveAboveBox({ sessionId }: { sessionId: string }) {
   if (!away) return null;
   return (
     <SlotItem rank="quiet" line={away.words}>
+      <DrawnMark sessionId={sessionId} />
       <div data-live-above {...railProps(away.mark === 'working' ? 'working' : undefined)} className="-mb-2 flex min-w-0 items-center gap-2 rounded-t-xl border border-b-0 border-border bg-card px-4 py-2">
         <StatusGlyph kind={away.mark} label={away.words} title={away.words} />
         <span className="min-w-0 truncate type-verb text-foreground">{away.words}</span>
@@ -436,7 +450,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     </div>
   );
   // The line above the box names what runs: the step, else the background task, else the state word.
-  return <WorkingBlock sessionId={sessionId} head={head} words={step ?? (task ? plainJobName(jobTitle(task, messages)) : s.label)} mark={s.kind === 'reconnecting' ? 'idle' : 'working'} since={turnSince} />;
+  return <WorkingBlock sessionId={sessionId} head={head} words={step ?? (task ? WORDS.work.running(plainJobName(jobTitle(task, messages))) : s.label)} mark={s.kind === 'reconnecting' ? 'idle' : 'working'} since={turnSince} />;
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */

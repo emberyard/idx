@@ -54,7 +54,7 @@ describe('ticket 1832: the header right side is one calm row', () => {
     const facts = within(right).getByTestId('header-facts');
     const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
     expect(facts.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(sw.getAttribute('data-look')).toBe('well');
+    expect(sw).toHaveClass('bg-sidebar'); // the sunk track
     expect(sw.getAttribute('data-size')).toBe('sm');
   });
 });

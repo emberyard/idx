@@ -84,13 +84,13 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
-                <Button data-outgoing-retry size="sm" variant="primary" onClick={() => void actions.retryOutgoing(outKey, out.id)}><RotateCw aria-hidden className="size-icon-sm" />{SEND_LATENCY.copy.retry}</Button>
+                <Button look="action" data-outgoing-retry size="sm" variant="primary" onClick={() => void actions.retryOutgoing(outKey, out.id)}><RotateCw aria-hidden className="size-icon-sm!" />{SEND_LATENCY.copy.retry}</Button>
               </Tooltip> : null}
               <Tooltip label={SEND_LATENCY.copy.editHint}>
-                <Button data-outgoing-edit size="sm" variant="quiet" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
+                <Button look="action" data-outgoing-edit size="sm" variant="quiet" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
               </Tooltip>
               <Tooltip label={SEND_LATENCY.copy.discardHint}>
-                <Button data-outgoing-discard size="sm" variant="quiet" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
+                <Button look="action" data-outgoing-discard size="sm" variant="quiet" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
               </Tooltip>
             </div>
           </div>
@@ -120,7 +120,7 @@ function Reason({ error }: { error: string }) {
       <Tooltip label={WORDS.engine.showDetails} className="min-w-0">
         <Button ref={anchor} size="sm" variant="quiet" look="text" data-outgoing-error aria-description={error} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="min-w-0 gap-1 type-meta">
           <span className="min-w-0 truncate">{plainStop(error)}</span>
-          <ChevronRight aria-hidden className="size-icon-sm shrink-0" />
+          <ChevronRight aria-hidden className="size-icon-sm! shrink-0" />
         </Button>
       </Tooltip>
       <Popover anchorRef={anchor} open={open} onOpenChange={setOpen} label={WORDS.engine.showDetails} side="top" align="end">

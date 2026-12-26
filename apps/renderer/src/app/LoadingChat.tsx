@@ -28,7 +28,7 @@ export function LoadingChat({ sessionId, className }: { sessionId: string; class
   return (
     <div data-loading-chat role="status" aria-label="Loading transcript" className={cn('flex w-full flex-col gap-3', className)}>
       {SHAPE.map(([kind, share], i) => <Skeleton key={i} className={cn(BAR[kind], share, 'shrink-0 bg-overlay-selected', kind === 'me' && i > 0 && 'mt-2')} />)}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <p data-loading-line className="type-meta text-subtle-foreground">{machine ? WORDS.mac.readingFrom(machine, sec) : WORDS.mac.reading(sec)}</p>
         <Tooltip label={WORDS.mac.loadAgainHelp}>
           <Button size="sm" variant="secondary" look="card" data-load-again onClick={() => void loadMessages(client, store, sessionId)}>{WORDS.mac.loadAgain}</Button>

@@ -329,7 +329,7 @@ const dark: Table = {
   border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.06), input: n(0.97, 0.004, 0.16),
   /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
      carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
-  'popover-border': n(0.97, 0.004, 0.1),
+  'popover-border': n(0.97, 0.004, 0.12),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),

@@ -40,7 +40,7 @@ export const CALM_SCREEN = {
     /** ticket 1918: the one result block under a finished answer. */
     filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
     seeChanges: 'See changes',
-    showChanges: 'Show the changes',
+    showChanges: 'Show the files',
     undo: 'Undo this turn',
     askToFix: WORDS.result.askToFix,
     askToFixHelp: WORDS.result.askToFixHelp,

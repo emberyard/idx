@@ -19,6 +19,6 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   // ticket 1178 E1: a draft says what to do and where. ticket 1259: an existing blank chat is not a new chat: no greeting, a quiet line.
   if (!existing) return <NewChatHeading as="h1" />;
   // ticket 1266: a chat that just went on in another agent shows the conversation so far, as it was, above the box: nothing is "new" here.
-  if (earlier && chatId) return <div role="log" aria-label="Transcript" data-earlier-hero className={cn('mx-auto flex w-full flex-1 flex-col justify-end gap-transcript px-gutter pb-4 pt-6', width)}><EarlierParts sessionId={chatId} /></div>;
+  if (earlier && chatId) return <div role="log" aria-label="Transcript" data-earlier-hero className={cn('mx-auto flex w-full flex-1 flex-col justify-end gap-transcript thread-x pb-4 pt-6', width)}><EarlierParts sessionId={chatId} /></div>;
   return <NoMessagesYet />;
 }

@@ -515,7 +515,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
-          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" look="well" iconOnly={narrow}
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" iconOnly={narrow}
             options={[
               { value: 'chat', icon: MessageSquare, label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
               { value: 'terminal', icon: SquareTerminal, label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}

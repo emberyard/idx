@@ -458,7 +458,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: var(--idx-title-page-leading);
   font-weight: var(--idx-title-page-weight);
   letter-spacing: -0.015em;
-  color: var(--idx-foreground-strong);
+  color: var(--idx-foreground);
 }
 @utility card-title {
   font-size: var(--idx-title-card-size);
@@ -558,7 +558,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   mask-repeat: no-repeat;
 }
 [data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-meta] { mask-image: linear-gradient(transparent, transparent); }
-[data-sidebar-edge] [data-project-row] > div:first-child { --row-cover: calc(var(--spacing) * 14); }
+[data-sidebar-edge] [data-project-row] > div:first-child { --row-cover: calc(var(--spacing) * 16.5); }
+/* ticket 2044: a project line's "3 more" stands over its hidden buttons at rest and steps left of them while they show. */
+[data-project-row] [data-row-trailing] .sidebar-more { margin-inline-end: calc(var(--spacing) * 2.5); transform: translateX(calc(var(--spacing-sidebar-r2) + var(--spacing-sidebar-r-gap) + var(--spacing-sidebar-r1) + var(--spacing) * 3.5)); }
+[data-project-row] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])) [data-row-trailing] .sidebar-more { transform: none; }
 /* ticket 2030: the working ring's stroke. */
 @utility sidebar-ring {
   border-width: calc(var(--spacing) * 0.375);
@@ -814,6 +817,12 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
   animation-timeline: scroll(self block);
   animation-range: calc(100% - 3rem) 100%;
 }
+/* ticket 2044: two left edges in a chat column, as drawn: boxes and cards stand on the message box's edge, everything in the thread 17 px in, where the
+   box's own words begin. */
+@utility thread-x {
+  --thread-inset: calc(var(--spacing) * 4.25);
+  padding-inline: calc(var(--idx-size-gutter) + var(--thread-inset));
+}
 @utility prose-idx {
   font-size: var(--idx-text-read);
   line-height: var(--idx-leading-read);
@@ -822,8 +831,8 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
   overflow-wrap: anywhere;
   min-width: 0;
   & > * + * { margin-top: var(--idx-size-prose-gap); }
-  /* Code blocks (and anything else marked as a block) get a wider, symmetric margin than paragraphs. */
-  & > [data-block] { margin-block: var(--idx-size-block-gap); }
+  /* ticket 2044: a code block or a table stands as far from the text as two paragraphs do. */
+  & > [data-block] { margin-block: var(--idx-size-prose-gap); }
   & > [data-block]:first-child { margin-top: 0; }
   & > [data-block]:last-child { margin-bottom: 0; }
   /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
@@ -834,8 +843,8 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
   & > [data-wide-block] {
     /* Ticket 1899: text, code, tables and the message box share one column (`--chat-measure`). A block keeps the text's left edge and grows right
        only when its content needs it: up to `--chat-block`, never past the chat's right margin. Past that it scrolls in its own box, with the edge fade. */
-    --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * var(--idx-size-gutter),
-      50cqw + var(--chat-measure) / 2 - var(--idx-size-gutter)));
+    --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * (var(--idx-size-gutter) + var(--thread-inset, 0rem)),
+      50cqw + var(--chat-measure) / 2 - var(--idx-size-gutter) - 2 * var(--thread-inset, 0rem)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;

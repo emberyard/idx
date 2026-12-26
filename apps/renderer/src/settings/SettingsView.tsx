@@ -151,8 +151,8 @@ function WayBack() {
   const actions = useActions();
   const { label, full } = useBackWords();
   return (
-    <Tooltip label={full} keys="esc" side="bottom">
-      <Button look="text" variant="ghost" size="sm" data-testid="settings-back" aria-label={label} className="app-no-drag min-w-0 flex-1 justify-start" onClick={() => actions.closeSettings()}>
+    <Tooltip label={full} keys="esc" side="bottom" className="min-w-0 flex-1">
+      <Button look="text" variant="ghost" size="sm" data-testid="settings-back" aria-label={label} className="app-no-drag w-full min-w-0 justify-start gap-2 [&_svg]:size-icon-status!" onClick={() => actions.closeSettings()}>
         <ChevronLeft aria-hidden /><Truncate text={label} /><Kbd keys="esc" className="ml-auto border-0 bg-transparent text-subtle-foreground" />
       </Button>
     </Tooltip>
@@ -172,7 +172,7 @@ export function SettingsSidebar() {
   }, [room]);
   if (!room) return null;
   return (
-    <div data-settings-nav-slot className="absolute inset-0 layer-raised flex flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar pt-1.5">
+    <div data-settings-nav-slot className="absolute inset-0 layer-raised flex flex-col overflow-y-auto border-e border-sidebar-border bg-sidebar">
       <div className="flex shrink-0 items-center px-2"><WayBack /></div>
       <SettingsNav />
     </div>

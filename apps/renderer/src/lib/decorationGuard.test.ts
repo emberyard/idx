@@ -36,7 +36,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   // ticket 2033: the drawing's semibold titles and figures (engine line, "Not sent", context heading, agent names, room figures).
   "apps/renderer/src/app/EngineLine.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/chat/OutgoingRows.tsx": { "bold or semibold decoration": 1 },
-  "apps/renderer/src/composer/ContextRing.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/newchat/AgentReadiness.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/newchat/RoomNow.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },

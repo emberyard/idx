@@ -186,7 +186,7 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
       <button ref={anchor} type="button" data-kit="date-range" data-variant="range" aria-haspopup="dialog" aria-expanded={open} aria-label={label}
         onClick={() => setOpen(!open)}
         data-testid={testId}
-        className="min-h-control-sm whitespace-nowrap rounded-md px-2 type-ui tabular-nums text-muted-foreground state-fill hover:text-foreground focus-ring">
+        className="-mr-2 min-h-control-sm whitespace-nowrap rounded-md px-2 type-meta tabular-nums text-subtle-foreground state-fill hover:text-foreground focus-ring">
         {triggerLabel}
       </button>
       <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={label} className="p-4">

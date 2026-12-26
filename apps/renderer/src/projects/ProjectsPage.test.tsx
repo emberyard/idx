@@ -38,15 +38,16 @@ const state = { ...ready, projects, sessions, attention };
 const rowsOf = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
 
 describe('Projects page (ticket 1165)', () => {
-  it('has no tabs and lists every project by recent activity, with the No project button under the list', async () => {
-    renderWithIdx(<ProjectsPage />, { state });
+  it('has no tabs and lists every project by recent activity, with the No project row in the page menu', async () => {
+    const { user } = renderWithIdx(<ProjectsPage />, { state });
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
     expect(rowsOf()[0]!.querySelector('[data-testid=projects-col-needs]')).toBeNull(); // nothing waits on p1: no status word at rest
-    expect(screen.getByTestId('projects-no-project-row')).toHaveTextContent('No project · 6 chats');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
+    await user.click(screen.getByTestId('projects-menu'));
+    expect(screen.getByRole('menuitem', { name: 'No project · 6 chats' })).toBeInTheDocument();
   });
 
   it('the project name keeps a 64px floor so a phone row cannot crush it', () => {
@@ -112,21 +113,22 @@ describe('Projects page (ticket 1165)', () => {
   it('sort (Recent · Name · Needs you) and search persist in the window nav state', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const ids = () => rowsOf().map((r) => r.getAttribute('data-projects-row'));
-    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Name' }));
+    const sortBy = async (name: string) => { await user.click(screen.getByTestId('projects-menu')); await user.click(screen.getByRole('menuitemcheckbox', { name })); };
+    await sortBy('Name');
     expect(store.getState().nav.homeSort).toBe('name');
     expect(ids()).toEqual(['p3', 'p1', 'p2']);
-    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Needs you' }));
+    await sortBy('Needs you');
     expect(ids()[0]).toBe('p2'); // most waiting first
     await user.type(screen.getByRole('searchbox', { name: 'Search projects' }), 'site');
     expect(store.getState().nav.homeFilter).toBe('site');
     expect(ids()).toEqual(['p2']);
-    expect(screen.queryByTestId('projects-no-project-row')).toBeNull(); // a search is over projects
   });
 
   // ticket 1899: chats have one list, the All chats page; these two doors open it on their chats.
   it('the No project row opens All chats on the chats with no project', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
-    await user.click(screen.getByTestId('projects-no-project-row'));
+    await user.click(screen.getByTestId('projects-menu'));
+    await user.click(screen.getByRole('menuitem', { name: /^No project/ }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
   });
 

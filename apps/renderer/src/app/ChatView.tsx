@@ -1,3 +1,4 @@
+import { useLiveLineShown } from '../chat/LiveStatusLine';
 import { ReviewBar } from '../work/ReviewBar';
 import { useReviewLanding } from '../work/useReviewLanding';
 import { asideChunk, quoteChunk } from './lazySurfaces';
@@ -179,6 +180,7 @@ export function ChatView() {
   });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
+  const lineShown = useLiveLineShown(sessionId ?? '');
   const asideOpen = useAside((s) => sessionId !== null && sessionId !== undefined && s.chats[sessionId] !== undefined);
   // ticket 1949: the one slot above the message box, and its chat.
   const slot = slotChatKey(sessionId ?? null, projectId);
@@ -268,14 +270,14 @@ export function ChatView() {
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
-          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
-          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-6 h-6 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
+          {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-4 equals it, and it is the space the thread keeps from the message box (ticket 2044), so the last line is never under it. */}
+          {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-4 h-4 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}
           </div>
           {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {/* ticket 1587 (hand-off): a Worker's question or approval, answered here by the person, labelled with the Worker and its work item. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Helper questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
-          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
+          {!centred && follow.showJump && !lineShown ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} sessionId={sessionId} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
@@ -296,7 +298,7 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" data-flip-deep className={cn(!centred && 'mt-auto shrink-0')}>
         {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
@@ -323,7 +325,7 @@ export function ChatView() {
 function DraftOutgoing({ outKey }: { outKey: string }) {
   const width = useReadingWidth();
   return (
-    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-6 pt-6', width)}>
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript thread-x pb-4 pt-6', width)}>
       <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );

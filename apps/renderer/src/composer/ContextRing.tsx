@@ -98,7 +98,7 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start" className="w-80" fromAnchor>
         <div data-testid="context-ring-panel" className="flex max-w-full flex-col gap-2 px-2 pb-1">
-          <p data-context-title className="pt-1.5 type-caption font-semibold text-muted-foreground">{known ? CONTEXT_RING.heading(Math.round(pct)) + (level ? ` · ${level}` : '') : title}</p>
+          <p data-context-title className="pt-1.5 sidebar-head text-subtle-foreground">{known ? CONTEXT_RING.heading(Math.round(pct)) + (level ? ` · ${level}` : '') : title}</p>
           {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} tone={full ? 'reached' : near ? 'near' : 'ok'} /> : updating ? (
             <p data-testid="context-ring-updating" className="type-meta text-muted-foreground">{CONTEXT_RING.updatingNote}</p>
           ) : (
@@ -148,8 +148,8 @@ function SummarisePoint({ sessionId, compactAt, block }: { sessionId: string; co
   const at = compactAt === undefined ? S.atUnknown : S.at(formatTokens(compactAt));
   return (
     // One row: the words and the choice. What it costs, when it applies and what the agent last reported are on its hover.
-    <Tooltip describe={false} label={joinSentences(block !== undefined ? [S[block]] : [S.cost, waits ? S.waits[waits] : S.when, at])}>
-      <section data-ring-summarise className="flex min-w-0 items-center gap-2 border-t border-border pt-2">
+    <Tooltip describe={false} className="w-full" label={joinSentences(block !== undefined ? [S[block]] : [S.cost, waits ? S.waits[waits] : S.when, at])}>
+      <section data-ring-summarise className="flex w-full min-w-0 items-center gap-2 border-t border-border pt-2">
         <p className="min-w-0 flex-1 type-meta text-muted-foreground">{S.label}</p>
         <Select
           size="sm" label={S.label} testId="context-ring-summarise" emptyText={S.agentDefault} options={options} disabled={block !== undefined}

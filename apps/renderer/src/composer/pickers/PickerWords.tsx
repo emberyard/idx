@@ -76,7 +76,8 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
       <Tooltip label={near ? `${tip}. ${near.hover}` : tip} className="min-w-0 shrink">
         <Button look="text" ref={modelAnchor} variant="ghost" size="sm" data-picker="all" data-slot="pickers" data-cli={cli} data-locked={chatId !== null || undefined} aria-label={K.merged(summary)} {...(facts ? { 'aria-description': facts } : {})} aria-haspopup="dialog" aria-expanded={open}
           onClick={toggle} className="min-w-0 shrink gap-2 border-0 text-foreground shadow-none">
-          {profile ? <AccountMark profile={profile} /> : null}
+          {/* A new chat has the agent's mark on its own first chip. */}
+          {profile && chatId !== null ? <AccountMark profile={profile} className="size-icon-status [&_svg]:size-icon-status" /> : null}
           {/* ticket 1370: a long name is cut in the middle with its tag kept; the hover has the whole name. */}
           <span data-picker-model className={cn('flex min-w-6 max-w-72 shrink', near && limitTextTone(near.reached ? 'reached' : 'near'))}>
             {lead ? <span data-picker-agent className="shrink-0 whitespace-pre">{`${lead} \u00b7 `}</span> : null}
