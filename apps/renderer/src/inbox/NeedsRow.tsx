@@ -20,7 +20,6 @@ import { useIdx } from '../store/context';
 import { causeOf } from '../store/needsYou';
 import { RowMark } from '../sidebar/marks';
 import { Button, type MenuEntry, Tooltip } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
 import { useStallSteps } from '../work/useStallSteps';
 import type { FeedItem } from './inboxFeed';
 import { askText, firstAsked, needsAsk, type NeedsKind, riskTier } from './inboxModel';
@@ -33,7 +32,7 @@ const L = C.list;
 const W = WORDS.inbox;
 
 /** A row's buttons: the card look; closer sides while the list stands beside the reader. */
-const useLook = (): string => (useContext(BesideContext) ? `${CARD_BUTTON} px-2!` : CARD_BUTTON);
+const useLook = (): string => (useContext(BesideContext) ? 'px-2!' : '');
 
 export interface NeedsRowProps {
   entry: NeedsYouEntry; kind: NeedsKind; now: number; selected: boolean;
@@ -75,7 +74,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, selected, ope
       end={<time data-testid="row-age" dateTime={new Date(entry.since).toISOString()}>{ageWords(now - entry.since)}</time>}
       answers={open ? null : answers} onPick={(key) => onPick(sessionId, key)} {...more}>{line}</InboxRow>
   );
-  const button = (label: string, run: () => void, id = 'home-answer') => <Button size="sm" variant="secondary" className={look} data-testid={id} onClick={run}>{label}</Button>;
+  const button = (label: string, run: () => void, id = 'home-answer') => <Button size="sm" variant="secondary" look="card" className={look} data-testid={id} onClick={run}>{label}</Button>;
   const item = (id: string, label: string, run: () => void, icon?: typeof X, tooltip?: string): MenuEntry => ({ kind: 'item', id, label, onSelect: run, ...(icon ? { icon } : {}), ...(tooltip ? { tooltip } : {}) });
   const waits = stopped && waiting.cause !== 'quiet' && waiting.cause !== 'unsent' ? stoppedRailLabel(request ? causeOf(request) : waiting.cause) : null;
   const more = others > 0 ? C.moreInChat(others) : null;
@@ -142,7 +141,7 @@ export function ExtraRow({ x, now, selected, onPick }: { x: FeedItem; now: numbe
     <li data-testid="inbox-extra" data-kind={x.kind} data-session={x.sessionId} className="flex flex-col">
       <InboxRow testId="home-extra-line" sessionId={x.sessionId} rail="needs" mark={<RowMark kind="needs" label={W.needs} />} title={chat ? rowTitle(chat) : x.title} selected={selected}
         end={<time dateTime={new Date(x.at).toISOString()}>{ageWords(now - x.at)}</time>} more onPick={(key) => onPick(x.sessionId, key)}
-        answers={<Tooltip label={C.openChat}><Button size="sm" variant="secondary" className={look} data-testid="home-answer" onClick={() => onPick(x.sessionId, false)}>{waits ? W.answer : W.look}</Button></Tooltip>}>
+        answers={<Tooltip label={C.openChat}><Button size="sm" variant="secondary" look="card" className={look} data-testid="home-answer" onClick={() => onPick(x.sessionId, false)}>{waits ? W.answer : W.look}</Button></Tooltip>}>
         <RowLine><Joined parts={[<RowKind key="k" icon={waits ? 'ask' : 'clock'} word={waits ? W.helperWaits : x.title} />, place, x.body]} /></RowLine>
       </InboxRow>
     </li>

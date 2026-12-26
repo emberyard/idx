@@ -92,7 +92,7 @@ export function CardShell({ label, icon, title, enter, sessionId, who, footer, k
     <CardFrame ref={cardRef} tier="ask" aria-label={label} data-permission-card={sessionId} {...keysLive} enter={enter} className="max-h-(--card-max)">
       <header className="flex min-w-0 shrink-0 flex-col gap-2">
         <CardKind who={who}><span data-card-kind className="request-kind inline-flex items-center gap-2 text-attn-text [&_svg]:size-icon-status">{icon}{stopped ? `${STOPPED_ASK.copy.title} · ` : ''}{label}</span></CardKind>
-        {title ? <h3 data-headline className="type-verb min-w-0 text-foreground">{title}</h3> : null}
+        {title ? <h3 data-headline className="request-title min-w-0">{title}</h3> : null}
       </header>
       {children ? (
         <div className="relative flex min-h-0 flex-1 flex-col">

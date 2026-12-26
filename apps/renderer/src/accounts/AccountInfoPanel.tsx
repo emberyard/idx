@@ -1,4 +1,4 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, type AccountKindId, signInStep } from '#config';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AccountInfo, AccountStatus, Profile } from '../host/rpc';
 import { useClient } from '../store/context';
@@ -6,11 +6,17 @@ import { Button, Dialog, Input, toast } from '../ui';
 import { copyText } from './AccountFolder';
 import { infoRows } from './info';
 import { useAccountMeta } from './meta';
-import { stateLabel } from './parts';
+import { accountKind, stateLabel } from './parts';
 import { kindInfo } from '../store/profiles';
 import { useCatchUp } from '../store/resync';
 
 const I = ACCOUNTS.info;
+
+/** A signed-out account opens on what to do about it. */
+function InfoStep({ kind }: { kind: AccountKindId }) {
+  const step = signInStep(kind);
+  return step ? <p data-testid="account-sign-in-step" className="type-ui font-medium text-foreground">{step}</p> : null;
+}
 
 /**
  * Ticket 282 the information panel of one account: what the CLI and the app know, in plain words, every value local or "Not reported".
@@ -42,6 +48,7 @@ export function AccountInfoPanel({ account, status, open, onClose, children }: {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${account.label}`} initialFocusRef={close} description={I.tierNote}>
       <div className="flex flex-col gap-3 p-4">
+        {status?.state === 'not-signed-in' || status?.state === 'expired' ? <InfoStep kind={accountKind(account)} /> : null}
         <dl data-testid="account-info" className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           {rows.map((r) => (
             <div key={r.id} data-info-row={r.id} className="contents">

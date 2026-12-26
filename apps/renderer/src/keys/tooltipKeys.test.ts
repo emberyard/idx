@@ -13,7 +13,7 @@ it('composer Send tooltip takes its key from composer.send', () => {
   const src = read('composer/Composer.tsx');
   expect(src).toContain("SEND_KEY = formatShortcut(keysFor('composer.send'))");
   expect(src).toContain('Send (${SEND_KEY})');
-  expect(src).toContain('${words.sendLabel} (${SEND_KEY})');
+  expect(src).toContain('${sendLabel} (${SEND_KEY})');
   expect(src).not.toContain('Send (↵)');
 });
 it('browser tab close tooltip carries close.focused for the active tab', () => {

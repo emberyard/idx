@@ -72,6 +72,8 @@ interface RowProps {
   latest: boolean;
   /** ticket 1579: another agent row follows this answer without a person message between, so its action row keeps its own space (never drawn over the next row). */
   actionsInFlow?: boolean | undefined;
+  /** Nothing stands under this row: its hover buttons get only the space above the message box. */
+  last?: boolean | undefined;
   /**
    * ticket 61: the row arrived live (after the transcript loaded), so a sent message rises in. Read once at mount: a
    * re-render never restarts or cuts it. Streaming text has its own opacity-only fade and never moves.
@@ -328,7 +330,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return carried ? <div className="flex min-w-0 flex-col gap-transcript"><CarriedMarker sessionId={sessionId} parts={carried} images={item.images} />{shownText.trim() ? row : null}</div> : row;
 }
 
-function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowProps) {
+function Row({ item, sessionId, latest, actionsInFlow, last, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -360,7 +362,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{body}</div> : body;
     }
     case 'text':
-      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} />;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} last={last === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} last={last === true} ended={ended} />;
     case 'files':
       return item.inAnswer ? null : <FilesResult sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} unknownEdits={item.files.length === 0 && item.messageId !== ''} steps={item.steps} enter={enter} />;
     case 'findings':
@@ -388,7 +390,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
 
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
-function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { item: TextItem; sessionId: string; latest: boolean; inFlow?: boolean; ended?: boolean }) {
+function TextRow({ item, sessionId, latest, inFlow = false, last = false, ended = false }: { item: TextItem; sessionId: string; latest: boolean; inFlow?: boolean; last?: boolean; ended?: boolean }) {
   const stopRaw = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''));
   // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
@@ -408,15 +410,12 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <NotInEarlier><ResultBlock sessionId={sessionId} itemId={item.id} answer={item.answer} latest={latest} /></NotInEarlier>
       {/* ticket 2031: under an answer nothing stands at rest: Copy and More show on hover, keyboard focus and by their keys. */}
-      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={false} inFlow={inFlow} ended={ended} /></NotInEarlier>
+      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={false} inFlow={inFlow} last={last} ended={ended} /></NotInEarlier>
     </div>
   ) : (
     <div key="text" data-quote-source data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>
       {item.streaming ? <StreamingMarkdown text={text} /> : <Markdown text={text} />}
       {item.sent ? <SentCalls calls={item.sent} /> : null}
-      {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows
-          around it do not move) at the moment it finishes and the actions appear. Same height as AnswerActions. */}
-      {item.streaming ? <div aria-hidden data-testid="answer-actions-slot" className="mt-1 h-control-sm" /> : null}
     </div>
   );
 }
@@ -438,4 +437,4 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
 }
 
 /** One transcript row. Memoised: while a reply streams only the rows of the live turn re-render. */
-export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && prev.latest === next.latest && prev.actionsInFlow === next.actionsInFlow && sameRow(prev.item, next.item));
+export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && prev.latest === next.latest && prev.actionsInFlow === next.actionsInFlow && prev.last === next.last && sameRow(prev.item, next.item));

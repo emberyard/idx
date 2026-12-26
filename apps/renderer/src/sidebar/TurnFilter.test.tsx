@@ -88,12 +88,13 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
   });
 
-  it('IDX-1183 (R2-01): a working chat has NO loader in the header (it had a second one beside the pill); the live line under the answer is the one working mark', () => {
+  it('IDX-1183 (R2-01): a working chat has ONE mark in the header, the state pill (ticket 2027), and no second loader beside it', () => {
     header(makeSession({ id: 'w', projectId: 'p1', status: 'working', providerSessionId: 'x' }));
     const bar = screen.getByRole('banner', { name: 'Chat' });
     expect(bar.querySelector('[data-turn-working]')).toBeNull();
-    expect(bar.querySelector('[data-loader-mark]')).toBeNull();
-    expect(screen.queryByTestId('chat-status-pill')).toBeNull(); // Working is not a pill either
+    expect(bar.querySelector('[data-state-pill]')).toHaveAttribute('data-state-pill', 'working');
+    expect(bar.querySelectorAll('[data-loader-mark]')).toHaveLength(1);
+    expect(screen.queryByTestId('chat-status-pill')).toBeNull();
   });
 
 });

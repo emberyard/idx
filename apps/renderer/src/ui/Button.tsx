@@ -58,6 +58,14 @@ export const BUTTON_SIZE_TOKENS = { md: 'control', sm: 'control-sm', xs: 'contro
 export const BUTTON_VARIANTS: readonly ButtonVariantName[] = ['primary', 'secondary', 'ghost', 'quiet', 'danger'];
 export const BUTTON_SIZES = Object.keys(sizes) as readonly ButtonSize[];
 
+const LOOKS: Partial<Record<string, string>> = {
+  action: 'px-3 text-meta',
+  card: 'border border-border bg-card px-3 text-meta',
+  // The size's own icon rule would blow the 12 px state mark up to 16.
+  row: 'min-w-0 justify-start gap-2 px-px font-normal [&_[role=img]_svg]:size-icon-status!',
+  flush: 'min-h-0 min-w-0 justify-start gap-1 px-0 text-meta font-normal text-subtle-foreground',
+};
+
 export interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -73,12 +81,17 @@ export interface ButtonProps extends ComponentProps<'button'> {
    * ticket 2029: `line` = a fact on the second line of the sheet's header (project, branch): caption type at regular weight, no box, 24 px of hit target from its padding.
    * ticket 1767: `inline` = a compact text action inside a list row (24 px hit target, ticket 1872; small radius and padding, the row's text size): the sidebar's action line. It keeps weight 500 and the quiet variant's colours; its size is the look's own.
    */
-  look?: 'text' | 'inline' | 'line';
+  /*
+   * ticket 2044: `action` = the small button beside a line of words (Commit, Stop tests, Show, Retry): 13/18, 12 px sides. `card` = the same on the card
+   * fill with a hairline (Try now, Load again, Add project). `row` = a whole line of a block that opens something: a 12 px mark, then text, no side padding.
+   * `flush` = a line of small text that can be pressed, no box at all.
+   */
+  look?: 'text' | 'inline' | 'line' | 'action' | 'card' | 'row' | 'flush';
 }
 export function Button({ variant = 'secondary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', look === 'line' && '[&_svg]:size-icon-status! min-h-0 rounded-sm px-0 py-1 type-caption! font-normal! text-subtle-foreground hover:bg-transparent hover:text-foreground', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look && LOOKS[look], look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', look === 'line' && '[&_svg]:size-icon-status! min-h-0 rounded-sm px-0 py-1 type-caption! font-normal! text-subtle-foreground hover:bg-transparent hover:text-foreground', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
       onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}

@@ -14,7 +14,6 @@ import { ReadingProvider, useClient, useIdx, useIdxStore } from '../store/contex
 import { warmChat } from '../store/chatWarm';
 import { Button } from '../ui';
 import { stateOf } from '../ui/attentionVisual';
-import { BARE_BUTTON, CARD_BUTTON } from '../ui/cardButton';
 import { StateBar, StatePill } from '../ui/StatusGlyph';
 import { decisionOfTarget, useAnswered } from './answered';
 import { rowTitle, usePlace } from './InboxRow';
@@ -67,8 +66,8 @@ function ReaderHead({ sessionId, projectId, title, review, onOpen, onReviewed }:
         <h2 data-testid="reader-title" className="chat-title line-clamp-2 wrap-anywhere text-foreground">{title}</h2>
         <span className="-mt-1 truncate py-1 type-caption font-normal! text-subtle-foreground">{[place, branch].filter(Boolean).join(' · ')}</span>
       </div>
-      {review ? <Button size="sm" variant="primary" className={cn(BARE_BUTTON, 'app-no-drag')} data-testid="reader-reviewed" onClick={onReviewed}>{WORDS.inbox.markReviewed} <KeyHint keys="e" tone="on-primary" /></Button> : null}
-      <Button size="sm" variant="secondary" className={cn(CARD_BUTTON, 'app-no-drag')} data-testid="reader-open" onClick={onOpen}>{WORDS.inbox.openChat} <KeyHint keys="enter" /></Button>
+      {review ? <Button size="sm" variant="primary" look="action" className="app-no-drag" data-testid="reader-reviewed" onClick={onReviewed}>{WORDS.inbox.markReviewed} <KeyHint keys="e" tone="on-primary" /></Button> : null}
+      <Button size="sm" variant="secondary" look="card" className="app-no-drag" data-testid="reader-open" onClick={onOpen}>{WORDS.inbox.openChat} <KeyHint keys="enter" /></Button>
     </div>
   );
 }

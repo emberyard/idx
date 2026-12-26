@@ -1,6 +1,6 @@
 {
   "headline": "iPhone chat shows your limit, mode, model and Mac where you look",
-  "changed": [
+  "improved": [
     "iPhone: a chat shows its account's plan limit at the top right. Tap it for every limit.",
     "iPhone: This chat is a short sheet with one line per fact. Mode and Model open their choices.",
     "iPhone: while you type, the message box says the mode and the model.",

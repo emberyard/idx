@@ -224,7 +224,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     expect(modeLabels()).toEqual(['Ask first', 'Plan only', 'Run without asking']); // ticket 1953: Allow edits is under More
     expect(screen.queryByRole('menuitem', { name: 'More modes' })).toBeNull(); // ticket 1406: no More modes by default
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(modeLabels()).toEqual(['Allow edits']); // four modes in all: Auto and Don't ask are not listed
+    expect(modeLabels()).toEqual(['Ask first', 'Plan only', 'Run without asking', 'Allow edits']); // ticket 2044: More opens beside the menu; four modes in all: Auto and Don't ask are not listed
   });
 
   it('plan is offered only when the agent reports it', async () => {

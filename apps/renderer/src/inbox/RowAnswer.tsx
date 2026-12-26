@@ -57,14 +57,14 @@ export function RowAnswer({ permission, can, alone, on, disarmed, swap, look, on
   }, [on, state, permission.id]);
   useNow(state === 'undo' ? APPROVALS.secondMs : 0);
   const press = (d: 'allow' | 'deny') => (e: { detail: number }) => guardKeyboard(armed, () => flow.press(d, undefined, e.detail === 0 ? 'key' : 'pointer'))(e);
-  const deny = <Button size="sm" variant="secondary" className={look} data-testid="approval-deny" onClick={press('deny')}>{W.deny}</Button>;
+  const deny = <Button size="sm" variant="secondary" look="card" className={look} data-testid="approval-deny" onClick={press('deny')}>{W.deny}</Button>;
   const whole = (): void => { if (can === 'review') openOnReview(permission.id); onWhole(); };
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
   const answers = state === 'undo' ? (
     <>
-      <Tooltip label={W.takeBackHelp}><Button size="sm" variant="secondary" className={look} data-testid="approval-undo" onClick={flow.undo}>{W.takeBack}</Button></Tooltip>
+      <Tooltip label={W.takeBackHelp}><Button size="sm" variant="secondary" look="card" className={look} data-testid="approval-undo" onClick={flow.undo}>{W.takeBack}</Button></Tooltip>
       {deny}
-      <Button size="sm" variant="primary" className={look} data-testid="approval-send-now" onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{W.allowNow}</Button>
+      <Button size="sm" variant="primary" look="action" className={look} data-testid="approval-send-now" onClick={(e) => guardKeyboard(armed, () => flow.sendNow(e.detail === 0 ? 'key' : 'pointer'))(e)}>{W.allowNow}</Button>
     </>
   ) : state === 'sent' ? (
     <span data-testid="approval-sent" role="status" className="type-meta text-muted-foreground">{flow.decision === 'deny' ? APPROVAL_FLOW.copy.denied : APPROVAL_FLOW.copy.allowed}</span>
@@ -72,14 +72,14 @@ export function RowAnswer({ permission, can, alone, on, disarmed, swap, look, on
     <>
       <Tooltip label={W.backHelp}><Button size="sm" variant="quiet" data-testid="approval-not-now" onClick={flow.cancel}>{W.back}</Button></Tooltip>
       {deny}
-      <Button size="sm" variant="primary" className={look} data-testid="approval-allow" data-arming={flow.arming || undefined} onClick={press('allow')}>{confirmWord(permission, command ? describeCommand(command) : null)}</Button>
+      <Button size="sm" variant="primary" look="action" className={look} data-testid="approval-allow" data-arming={flow.arming || undefined} onClick={press('allow')}>{confirmWord(permission, command ? describeCommand(command) : null)}</Button>
     </>
   ) : (
     <>
       {alone ? deny : null}
-      {can === 'allow' ? <Button size="sm" variant="secondary" className={look} data-testid="approval-allow" onClick={press('allow')}>{flow.tier === 'medium' ? W.allowStep : W.allow}</Button>
-        : can === 'review' ? <Tooltip label={W.reviewHelp}><Button size="sm" variant="danger" className={cn(look, 'border-danger')} data-testid="home-answer" onClick={whole}>{W.review}</Button></Tooltip>
-        : <Button size="sm" variant="secondary" className={look} data-testid="home-answer" onClick={whole}>{WORDS.inbox.answer}</Button>}
+      {can === 'allow' ? <Button size="sm" variant="secondary" look="card" className={look} data-testid="approval-allow" onClick={press('allow')}>{flow.tier === 'medium' ? W.allowStep : W.allow}</Button>
+        : can === 'review' ? <Tooltip label={W.reviewHelp}><Button size="sm" variant="danger" look="card" className={cn(look, 'border-danger')} data-testid="home-answer" onClick={whole}>{W.review}</Button></Tooltip>
+        : <Button size="sm" variant="secondary" look="card" className={look} data-testid="home-answer" onClick={whole}>{WORDS.inbox.answer}</Button>}
     </>
   );
   // What the card says before the second Allow, and while the first one can still be taken back.

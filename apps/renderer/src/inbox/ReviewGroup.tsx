@@ -10,7 +10,6 @@ import { RowMark } from '../sidebar/marks';
 import { useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
 import { useActions } from '../store/context';
 import { Button, toast, Tooltip } from '../ui';
-import { BARE_BUTTON } from '../ui/cardButton';
 import { type ReviewRow, useReview } from '../work/review';
 import { checkedOf, type Checked, verdictOf } from '../work/verdicts';
 import { ReadyRow } from './DoneRow';
@@ -71,7 +70,7 @@ export function ReviewGroup({ rows, ready, results, now, picked, onPick }: { row
   return (
     <section ref={column} aria-label={C.review} data-testid="inbox-col-review" className="flex min-w-0 flex-col">
       <GroupHead id="review" label={C.review} count={rows.length + ready.length}>
-        {rows.length > 0 ? <Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="work-review-clear" onClick={() => mark(shown.map((r) => r.session.id))}>{C.clearAll}</Button> : null}
+        {rows.length > 0 ? <Button size="sm" variant="quiet" look="action" data-testid="work-review-clear" onClick={() => mark(shown.map((r) => r.session.id))}>{C.clearAll}</Button> : null}
       </GroupHead>
       <ul className="flex flex-col">
         {ready.map((u) => <ReadyRow key={`ready:${u.itemId}`} update={u} now={now} selected={u.sessionId !== null && picked === u.sessionId} onPick={onPick} />)}

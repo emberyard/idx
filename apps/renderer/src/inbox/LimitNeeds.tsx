@@ -34,9 +34,9 @@ export function LimitNeeds({ sessionId, projectId, lastError, look, onLook, rend
   );
   // Another agent has an account that can take the chat (the card's own rule): one press opens the chat with the picker on its agents.
   const elsewhere = card && kind !== undefined && forkTargets(profiles).some((p) => p.provider !== kind);
-  const answer = roomy ? <Button size="sm" variant="secondary" className={look} data-testid="inbox-limit-account" onClick={() => flow.ask(roomy.profile)}>{WORDS.limit.continueWith(roomy.short ?? roomy.label, left)}</Button>
-    : elsewhere ? <Tooltip label={LIMIT_CARD.copy.continueTip}><Button size="sm" variant="secondary" className={look} data-testid="inbox-limit-switch"
+  const answer = roomy ? <Button size="sm" variant="secondary" look="card" className={look} data-testid="inbox-limit-account" onClick={() => flow.ask(roomy.profile)}>{WORDS.limit.continueWith(roomy.short ?? roomy.label, left)}</Button>
+    : elsewhere ? <Tooltip label={LIMIT_CARD.copy.continueTip}><Button size="sm" variant="secondary" look="card" className={look} data-testid="inbox-limit-switch"
         onClick={() => void Promise.resolve(actions.openChat(projectId, sessionId)).then(() => useSwitcher.getState().open(switcherScope(sessionId, null), 'rail'))}>{LIMIT_CARD.copy.continueElsewhere}</Button></Tooltip>
-    : <Button size="sm" variant="secondary" className={look} data-testid="home-answer" onClick={onLook}>{WORDS.inbox.look}</Button>;
+    : <Button size="sm" variant="secondary" look="card" className={look} data-testid="home-answer" onClick={onLook}>{WORDS.inbox.look}</Button>;
   return <>{render(line, answer)}{flow.dialogs}</>;
 }

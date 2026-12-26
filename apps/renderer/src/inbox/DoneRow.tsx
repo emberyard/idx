@@ -8,7 +8,6 @@ import { usePr } from '../ship/usePr';
 import { useActions, useIdx } from '../store/context';
 import { RowMark } from '../sidebar/marks';
 import { Button, type MenuEntry } from '../ui';
-import { BARE_BUTTON } from '../ui/cardButton';
 import { type DoneRow as DoneModel, finishedLine } from './inboxModel';
 import { InboxRow, Joined, RowKind, RowLine, rowTitle, usePlace } from './InboxRow';
 
@@ -31,7 +30,7 @@ export const DoneRow = memo(function DoneRow({ row, now, selected, onPick }: { r
     <li data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-active={selected || undefined}>
       <InboxRow testId="home-done-line" sessionId={session.id} title={rowTitle(session)} hover={[rowTitle(session), plainWhen(result.finishedAt, now)].join(' · ')} selected={selected} more own={changes}
         mark={failed ? <RowMark kind="failed" label={WORDS.state.failed} /> : null} onPick={(key) => onPick(session.id, key)}
-        answers={<Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="row-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{C.open}</Button>}>
+        answers={<Button size="sm" variant="quiet" look="action" data-testid="row-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{C.open}</Button>}>
         <RowLine testId="row-outcome"><Joined parts={[failed ? <RowKind key="f" icon="failed" word={WORDS.state.failed} /> : failing ? <RowKind key="c" icon="failed" word={failing} /> : null, place, failed && said === C.failedLine ? null : said]} /></RowLine>
       </InboxRow>
     </li>
@@ -47,7 +46,7 @@ export const ReadyRow = memo(function ReadyRow({ update, now, selected, onPick }
     <li data-testid="home-ready-row" data-item={update.itemId} data-session={update.sessionId ?? undefined}>
       <InboxRow testId="home-ready-line" sessionId={update.sessionId ?? update.itemId} mark={<RowMark kind="unread" label={C.list.ready} />} title={chat ? rowTitle(chat) : update.title} selected={selected}
         hover={[chat ? rowTitle(chat) : update.title, plainWhen(update.at, now)].join(' · ')} onPick={pick}
-        answers={<Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="row-open" disabled={!update.sessionId} onClick={() => pick(false)}>{C.open}</Button>}>
+        answers={<Button size="sm" variant="quiet" look="action" data-testid="row-open" disabled={!update.sessionId} onClick={() => pick(false)}>{C.open}</Button>}>
         <RowLine testId="row-outcome"><Joined parts={[place, chat ? update.title : null]} /></RowLine>
       </InboxRow>
     </li>

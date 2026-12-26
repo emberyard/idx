@@ -34,7 +34,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
     </Tooltip>
   ) : null;
   const dots = (
-    <DropdownMenu label={label} align={inRow ? 'start' : 'end'} {...(inRow ? { gap: ROW_MENU_GAP } : {})} open={menuOpen} onOpenChange={onMenuOpenChange}
+    <DropdownMenu label={label} align={inRow ? 'start' : 'end'} {...(inRow ? { gap: ROW_MENU_GAP, width: 'wide' as const } : {})} open={menuOpen} onOpenChange={onMenuOpenChange}
       entries={menuOpen ? entries() : []}
       trigger={(p) => (
         <IconButton {...p} ref={(el: HTMLButtonElement | null) => {

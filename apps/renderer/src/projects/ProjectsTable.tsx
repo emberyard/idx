@@ -1,4 +1,4 @@
-import { ACTION_COPY, LISTS, PROJECTS_PAGE, RENDERER } from '#config';
+import { ACTION_COPY, LISTS, PROJECTS_PAGE, RENDERER, TOP_BAR } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, FolderPlus, GitBranch, MessagesSquare, Pin } from 'lucide-react';
 import { Fragment, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
@@ -8,19 +8,20 @@ import type { ProjectCard } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
+import { useAppEntries, useNoTopBar } from '../shell/TopBar';
 import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { useTryHideRev } from '../compare/tryHide';
-import { type BrowserSort, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
+import { type BrowserSort, isListedProject, isSandbox, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
 import { merge, useSidebarHold } from '../sidebar/stableOrder';
-import { Button, EmptyState, IconButton, SearchField, SkeletonList, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, SearchField, SkeletonList, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { hoverText, sinceLine, unsavedWhy } from './cards';
 import { rowWhenLine } from '../sidebar/marks';
 import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
-import { NewChatIcon } from '../ui/icons';
+import { MoreIcon, NewChatIcon } from '../ui/icons';
 
 /** What the project's card has to say beyond "active": its state word, and the one-click Archive suggestion. Nothing for an active project. */
 function StateNote({ card, now, name }: { card: ProjectCard | undefined; now: number; name: string }) {
@@ -133,20 +134,31 @@ function Row({ r, now, where, active, selected, card, clash, sameName, wrap, onH
   );
 }
 
-/** The list's foot: the chats that belong to no folder, and how the list is sorted. The sort ids are the window's stored `homeSort` values. */
-function TableFoot({ noProject, onNoProject, sort, setSort }: { noProject: number; onNoProject(): void; sort: BrowserSort | null; setSort(s: BrowserSort): void }) {
+/** ticket 2044: the page's own menu: the order of the list, and the chats that belong to no project. */
+export function ProjectsMenu({ onNoProject, className }: { onNoProject(): void; className?: string }) {
+  const actions = useActions();
+  const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const sort: BrowserSort = useIdx((s) => s.nav.homeSort);
+  const hideRev = useTryHideRev();
+  const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
+  const listed = Object.values(projects).some(isListedProject);
+  const noBar = useNoTopBar();
+  const app = useAppEntries();
+  const entries: MenuEntry[] = [
+    ...(listed ? [
+      { kind: 'label' as const, id: 'sort', label: `Sort ${PROJECTS_PAGE.searchLabel}` },
+      ...PROJECTS_PAGE.sorts.map((o): MenuEntry => ({ kind: 'item', id: `sort-${o.id}`, label: o.label, checked: sort === o.id, onSelect: () => actions.setNav({ homeSort: o.id }) })),
+    ] : []),
+    ...(noProject > 0 ? [{ kind: 'separator' as const, id: 'no-project-sep' }, { kind: 'item' as const, id: 'no-project', label: PROJECTS_PAGE.noProjectRow(noProject), onSelect: onNoProject }] : []),
+    // With no header over the page, the window's own rows are here.
+    ...(noBar ? [{ kind: 'separator' as const, id: 'app-sep' }, ...app()] : []),
+  ].filter((e, k, all) => e.kind !== 'separator' || (k > 0 && all[k - 1]!.kind !== 'separator' && k < all.length - 1));
+  if (entries.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {noProject > 0 ? <Button size="sm" variant="quiet" data-testid="projects-no-project-row" onClick={onNoProject} className="text-muted-foreground">{PROJECTS_PAGE.noProjectRow(noProject)}</Button> : null}
-      {sort === null ? null : (
-        <div role="group" aria-label={`Sort ${PROJECTS_PAGE.searchLabel}`} data-projects-sort className="ml-auto flex items-center gap-0.5">
-          {PROJECTS_PAGE.sorts.map((o) => (
-            <Button key={o.id} size="xs" variant="quiet" look="text" aria-pressed={sort === o.id} data-sort={o.id} onClick={() => setSort(o.id)}
-              className={sort === o.id ? 'text-foreground' : 'text-muted-foreground'}>{o.label}</Button>
-          ))}
-        </div>
-      )}
-    </div>
+    <DropdownMenu label={PROJECTS_PAGE.title} align="end" openOn="first" entries={entries}
+      trigger={(p) => <IconButton {...p} label={TOP_BAR.copy.moreMenu} size="sm" variant="quiet" data-testid="projects-menu" {...(className ? { className } : {})}><MoreIcon /></IconButton>} />
   );
 }
 
@@ -181,7 +193,6 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect, below }
   const infos = useMemo(() => projectInfos({ projects, sessions, pendingArchive, attention, permissions }), [projects, sessions, pendingArchive, attention, permissions, hideRev]);
   const rows = useMemo(() => projectRows(infos, needsYouByProject(needsList), workingByProject({ sessions, pendingArchive, chatAgents })), [infos, needsList, sessions, pendingArchive, chatAgents, hideRev]);
   const list = useMemo(() => sortProjectRows(rows, query, sort), [rows, query, sort]);
-  const noProject = useMemo(() => sidebarChats({ projects, sessions, pendingArchive }).length, [projects, sessions, pendingArchive, hideRev]);
 
   // ticket 1960: no row changes place while the pointer or the keyboard is here; a new search or sort applies at once.
   const root = useRef<HTMLDivElement>(null);
@@ -210,7 +221,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect, below }
     <div ref={root} className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-1" data-project-browser data-projects-table>
       {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
       {infos.length === 0 && !firstLoad ? null : (
-        <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={PROJECTS_PAGE.find} value={query} onValueChange={(q) => actions.setNav({ homeFilter: q })} inputProps={{ 'data-browser-search': '' }}
+        <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={PROJECTS_PAGE.find} className="border-border [&>svg]:size-icon-sm" value={query} onValueChange={(q) => actions.setNav({ homeFilter: q })} inputProps={{ 'data-browser-search': '' }}
           onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />
       )}
       {firstLoad ? <SkeletonList rows={3} rowClassName="h-session-card" label="Loading projects" /> : items.length === 0 ? (
@@ -235,8 +246,6 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect, below }
         </div>
       )}
       {below}
-      {/* A search is over projects, so it hides the row of chats that have none. */}
-      {firstLoad ? null : <TableFoot noProject={query.trim() === '' ? noProject : 0} onNoProject={() => onAllChats(null)} sort={infos.length === 0 ? null : sort} setSort={(v) => actions.setNav({ homeSort: v })} />}
     </div>
   );
 }

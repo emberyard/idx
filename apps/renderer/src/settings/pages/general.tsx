@@ -1,10 +1,11 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, LIMIT_CONTINUE, MODEL_MENU, NEW_CHAT_CLI, RESTART_RESUME, OPEN_MODE, SETTINGS_NAV, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, type OpenModeId } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, LAYOUT, LIMIT_CONTINUE, MODEL_MENU, NEW_CHAT_CLI, RESTART_RESUME, OPEN_MODE, SETTINGS_NAV, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, type OpenModeId } from '#config';
 import { DICTATION } from '@idx/protocol/config-voice';
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { labAlreadyDrawn, labHome } from '@idx/protocol/config-default-on';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../lib/cn';
+import { useNarrowerThan } from '../../lib/useElementWidth';
 import { useLabsStore } from '../../store/labs';
 import { useSettingReveal } from '../reveal';
 import { usePrefs } from '../../theme/prefs';
@@ -56,15 +57,20 @@ function NewChatRow() {
   const surface = useHomeValue<OpenModeId>('chatSurface');
   const trust = useTrustPick();
   const W = NEW_CHAT_CLI.rowCopy;
+  // Three buttons and the words need this much room beside each other; with less, the buttons go under the words.
+  const box = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowerThan(box, LAYOUT.settingsChoicesWidth);
   return (
-    <SettingRow label={W.label} help={W.help} more={trust.description}>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+    <div ref={box}>
+    <SettingRow label={W.label} help={W.help} more={trust.description} stack={narrow}>
+      <div className={cn('flex flex-wrap items-center gap-2', !narrow && 'justify-end')}>
         <Pick k="newChatCli" name={W.agent} value={String(cli.value ?? '')} options={CLIS} onPick={cli.set} onReset={cli.changed ? () => cli.reset() : undefined} />
         <Pick k="chatSurface" name={W.opens} value={surface.value} options={SURFACES} onPick={(v) => surface.set(v as OpenModeId)} onReset={surface.changed ? () => surface.reset() : undefined} />
         <Pick k="rememberModeChoice" name={W.permissions} value={trust.value} options={trust.items} onPick={trust.choose} />
         {trust.confirm}
       </div>
     </SettingRow>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, CLAUDE_CLI, CODEX_CLI, CURSOR_CLI, DSH_CLI, GEMINI_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, WORDS } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, CLAUDE_CLI, CODEX_CLI, CURSOR_CLI, DSH_CLI, GEMINI_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, signInStep, WORDS } from '#config';
 import { useEffect } from 'react';
+import { accountKind } from '../accounts/parts';
 import { rememberStatus, useAccountMeta } from '../accounts/meta';
 import { startSignIn } from '../accounts/signin';
 import { AccountMark } from '../composer/switcher/AccountChip';
@@ -10,8 +11,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useResync } from '../store/resync';
 import { kindInfo } from '../store/profiles';
-import { Button, Tooltip } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
+import { Button, Card } from '../ui';
 
 type Agent = keyof typeof ACCOUNTS.defaultIds;
 /** Always listed, so a first run can say how to get one. The rest show only once they report they are signed in. */
@@ -53,7 +53,7 @@ export function AgentReadiness() {
   const signIn = (p: Profile) => { actions.openSettings('profiles'); startSignIn(client, p); };
   return (
     <div data-agent-readiness className={cn('mx-auto w-full px-gutter', width)}>
-      <ul className="mt-[calc(var(--spacing)*0.75)] flex flex-col divide-y divide-separator rounded-lg border border-border bg-card px-4">
+      <Card padded={false} className="mt-[calc(var(--spacing)*0.75)]"><ul className="flex flex-col divide-y divide-separator px-4">
         {rows.map(({ agent, profile }) => {
           const missing = profile.available === false;
           const state = missing ? 'notInstalled' as const : (() => {
@@ -64,14 +64,14 @@ export function AgentReadiness() {
             <li key={agent} data-ready-agent={agent} data-state={state} className="flex min-h-11 items-center gap-2">
               <AccountMark profile={profile} />
               <b className="shrink-0 text-sm font-semibold text-foreground">{AGENT_CHOICE_LABEL[kindInfo(profile).agent]}</b>
-              {/* An agent with no sign-in in the app says on hover how to sign in from a terminal. */}
-              <span className="min-w-0 flex-1 truncate type-meta text-subtle-foreground">{state === 'notSignedIn' && !kindInfo(profile).signIn ? <Tooltip label={kindInfo(profile).description}><span>{WORDS.agent[state]}</span></Tooltip> : WORDS.agent[state]}</span>
-              {state === 'notSignedIn' && kindInfo(profile).signIn ? <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={() => signIn(profile)}>{WORDS.agent.signIn}</Button> : null}
-              {missing ? <Button size="sm" variant="secondary" className={CARD_BUTTON} onClick={() => void preload().openExternal(INSTALL[agent])}>{WORDS.agent.howToInstall}</Button> : null}
+              {/* An agent with no sign-in in the app says how to sign in from a terminal, on the row. */}
+              <span className="min-w-0 flex-1 truncate type-meta text-subtle-foreground">{[WORDS.agent[state], state === 'notSignedIn' ? signInStep(accountKind(profile)) : undefined].filter(Boolean).join(' \u00b7 ')}</span>
+              {state === 'notSignedIn' && kindInfo(profile).signIn ? <Button size="sm" variant="secondary" look="card" onClick={() => signIn(profile)}>{WORDS.agent.signIn}</Button> : null}
+              {missing ? <Button size="sm" variant="secondary" look="card" onClick={() => void preload().openExternal(INSTALL[agent])}>{WORDS.agent.howToInstall}</Button> : null}
             </li>
           );
         })}
-      </ul>
+      </ul></Card>
     </div>
   );
 }

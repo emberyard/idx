@@ -11,7 +11,8 @@ import { Button, PageHeader, Tooltip } from '../ui';
 import { AddProjectDialog } from './AddProjectDialog';
 import { ArchivedProjects } from './ArchivedProjects';
 import { useProjectCardsSync } from './cards';
-import { ProjectsTable } from './ProjectsTable';
+import { ProjectsMenu, ProjectsTable } from './ProjectsTable';
+import { useNoTopBar } from '../shell/TopBar';
 import { ProjectPage } from './ProjectPage';
 
 /**
@@ -27,6 +28,7 @@ export function ProjectsPage() {
   const legacy = useIdx((s) => s.projectsLegacyTab);
   const projects = useIdx((s) => s.projects);
   const archive = useArchive();
+  const noBar = useNoTopBar();
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const [adding, setAdding] = useState(legacy === 'found');
   // With no listed project there is no search box, so a stored search narrows nothing.
@@ -61,8 +63,12 @@ export function ProjectsPage() {
     </div>
   ) : pageId ? <ProjectPage projectId={pageId} onBack={() => setPicked(null)} onAllChats={() => allChats(pageId)} /> : list;
 
+  // With no header over the page its menu stands where every header's menu does; else it closes the title row.
+  const corner = noBar && sideBySide;
+  const menu = <ProjectsMenu onNoProject={() => allChats(null)} {...(corner ? { className: 'app-no-drag absolute right-2 top-3.5 layer-sticky' } : {})} />;
   return (
-    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: `calc(var(--spacing) * 28 + ${split ?? columnMax}px)` }} className={cn('@container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-5.5 overflow-y-auto pb-12', sideBySide ? 'px-14' : 'px-6')}>
+    <>
+    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: `calc(var(--spacing) * 28 + ${split ?? columnMax}px)` }} className={cn('@container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-5.5 overflow-y-auto pb-12', noBar && 'pt-5.5', sideBySide ? 'px-14' : 'px-6')}>
       <PageHeader testId="projects-header" title={PROJECTS_PAGE.title} className="[&>div]:min-h-7"
         actions={<>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
@@ -71,9 +77,12 @@ export function ProjectsPage() {
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
           <Button size="sm" variant="primary" data-testid="projects-add" data-makes onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
+        {corner ? null : menu}
         </>} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
+    {corner ? menu : null}
+    </>
   );
 }

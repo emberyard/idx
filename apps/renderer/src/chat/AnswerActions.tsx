@@ -18,7 +18,7 @@ import { RotateCcw } from 'lucide-react';
  * aligned to the prose edge. ticket 1177 T7: visible at rest on the latest answer of the chat; on earlier answers hidden until the answer is hovered or holds focus. Every button stays in
  * the tab order, so focus reveals the row.
  */
-export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1579: a row follows with no person message between: keep the buttons in the flow so they never sit over it. */ inFlow?: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
+export function AnswerActions({ sessionId, answer, latest, inFlow = false, last = false, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1579: a row follows with no person message between: keep the buttons in the flow so they never sit over it. */ inFlow?: boolean; /** ticket 2044: the last row of the thread: they get the space above the message box: under a result block they start in its padding, under plain words just below the last line. */ last?: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
   const actions = useActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -45,7 +45,7 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
   return (
     // Measured 21 Nov: an earlier answer's hidden buttons held a row of space between turns (60 px against the reference's 42). Without a
     // footer they now sit over the gap under the answer and take no room; the latest answer keeps them in the flow.
-    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !inFlow && !answer.modelNote ? 'absolute left-0 top-full layer-sticky' : 'mt-1', ended && 'animate-footer-in')}>
+    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !inFlow && !answer.modelNote ? cn('absolute left-0 top-full layer-sticky', last && (answer.checks || (answer.changed?.files.length ?? 0) > 0 ? '-mt-3' : '-mt-2')) : 'mt-1', ended && 'animate-footer-in')}>
       {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
       {answer.modelNote ? <span data-model-moved className="type-meta min-w-0 truncate text-subtle-foreground">{answer.modelNote}</span> : null}
       <div role="group" aria-label="Answer actions"

@@ -12,7 +12,6 @@ import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
 import { Button, Check, Dialog, Tooltip } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
 import { WORDS } from '#config';
 import { CodeWell } from '../chat/CommandSteps';
 import { tildePath } from '../chat/paths';
@@ -317,7 +316,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   return (
     <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
-        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" className={CARD_BUTTON} aria-label={WORDS.inbox.allowAllSafe(count)} aria-expanded={phase === 'confirm'} onClick={open}>
+        <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" look="card" aria-label={WORDS.inbox.allowAllSafe(count)} aria-expanded={phase === 'confirm'} onClick={open}>
           <span data-testid="allow-all-safe-count" className="tabular-nums">{WORDS.inbox.allowAllSafe(count)}</span>
         </Button></Tooltip>
       ) : null}

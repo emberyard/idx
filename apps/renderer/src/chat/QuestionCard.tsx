@@ -227,8 +227,8 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
         <CardKind who={APPROVAL_CARD.copy.asker(agent, permission.worker)} count={dots}>
           <span data-card-kind className="request-kind inline-flex items-center gap-2 text-attn-text"><CircleHelp aria-hidden className="size-icon-status shrink-0" />{stopped ? `${STOPPED_ASK.copy.title} · ` : ''}<span data-testid={total > 1 ? 'question-count' : undefined}>{kind}</span></span>
         </CardKind>
-        {review ? <h3 data-headline className="type-verb min-w-0 text-foreground">{C.reviewTitle}</h3> : q ? (
-          <h3 data-question-lead data-headline className="type-verb flex min-w-0 items-baseline gap-2 text-foreground"><span data-question-text className="min-w-0 break-words">{q.question}</span>{q.multiSelect ? <span className="shrink-0 type-meta text-subtle-foreground">{C.chooseAny}</span> : null}</h3>
+        {review ? <h3 data-headline className="request-title min-w-0">{C.reviewTitle}</h3> : q ? (
+          <h3 data-question-lead data-headline className="request-title flex min-w-0 items-baseline gap-2"><span data-question-text className="min-w-0 break-words">{q.question}</span>{q.multiSelect ? <span className="shrink-0 type-meta text-subtle-foreground">{C.chooseAny}</span> : null}</h3>
         ) : null}
       </header>
       <div data-card-body className="-mx-2 flex max-h-[min(24rem,40dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
@@ -258,7 +258,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                     <span data-option-number aria-hidden data-on={filled(oi) || undefined}><Kbd keys={String(oi + 1)} /></span>
                     <span className={cn('flex min-w-0 flex-wrap items-center gap-x-2', !o.description && 'col-span-2')}>
                       <span className="min-w-0 break-words font-medium text-foreground">{shownLabel(o.label)}</span>
-                      {rec ? <Badge data-recommended className="request-kind border border-border bg-transparent text-muted-foreground">{C.recommended}</Badge> : null}
+                      {rec ? <Badge data-recommended outline>{C.recommended}</Badge> : null}
                     </span>
                     {o.description ? <p data-option-description className="min-w-0 break-words type-meta text-subtle-foreground">{o.description}</p> : null}
                   </div>

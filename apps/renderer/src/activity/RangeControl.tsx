@@ -23,15 +23,17 @@ export function RangeControl({ filters, set, now }: { filters: ActivityFilters; 
     set({ range: id as ActivityFilters['range'], offset: 0 });
   };
   return (
-    <div data-testid="activity-range" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+    <div data-testid="activity-range" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
       <Segmented label={R.label} value={range} onValueChange={choose} options={R.presets.map((p) => ({ value: p.id, label: p.label }))} />
+      {/* The days shown stand at the right edge of the column. */}
+      <span className="ml-auto" />
+      {range === 'all' ? <span data-testid="activity-since" className="type-meta text-subtle-foreground">{sinceWords(filters.first)}</span> : null}
       <DateRange label={R.label} from={shownFrom} to={shownTo} maxDay={dayString(now)} open={open} onOpenChange={setOpen}
         triggerLabel={words} testId="activity-period" onChange={(from, to) => {
           const id = presetFor(from, to, now, filters.first);
           set(id === 'custom' ? { range: 'custom', from, to, offset: 0 } : { range: id as ActivityFilters['range'], from, to, offset: 0 });
         }}
         apply={{ applyLabel: R.apply, cancelLabel: R.cancel, presets: R.presets.filter((p) => p.id !== 'custom' && presetDays(p.id, now, filters.first) !== null).map((p) => ({ id: p.id, label: p.label, range: () => presetDays(p.id, now, filters.first)! })) }} />
-      {range === 'all' ? <span data-testid="activity-since" className="type-meta text-muted-foreground">{sinceWords(filters.first)}</span> : null}
     </div>
   );
 }

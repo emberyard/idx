@@ -1,4 +1,5 @@
 import { answerFromBox, fitsAnswer, useBoxAnswers, useOfferWords } from '../chat/boxWords';
+import { LiveAboveBox } from '../chat/LiveStatusLine';
 import { EngineLine } from '../app/EngineLine';
 import { useEngine } from '../app/engine';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -1307,6 +1308,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
       <EngineLine />
+      {sessionId && !engineDown ? <LiveAboveBox key={`live-${sessionId}`} sessionId={sessionId} /> : null}
       <div
         // A waiting request and Run without asking draw their own bar; this one is for the engine and a running turn.
         {...railProps(engineDown ? 'needs' : working && sessionId && !pending && mode !== 'bypass' ? 'working' : undefined)}

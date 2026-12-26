@@ -247,7 +247,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const alwaysRow = allowAlways && canAnswer && !reason ? (
     <div className="min-w-0 shrink-0 border-t border-separator pt-1.5" data-answer-row>
       <Tooltip className="-ml-3 max-w-[calc(100%+var(--spacing)*3)]" label={WORDS.always.openHelp} keys={KEYS.always}>
-        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="h-auto min-h-[calc(var(--spacing)*7.75)] max-w-full text-left whitespace-normal text-foreground" onClick={send('always')}>
+        <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-expanded={false} className="min-h-[calc(var(--spacing)*7.75)] max-w-full text-left whitespace-normal text-foreground" onClick={send('always')}>
           <span className="min-w-0 wrap-anywhere">{tier === 'medium' ? WORDS.always.open : rule ? <>{beforeRule}<code className="type-code text-caption">{rule}</code>{afterRule}</> : alwaysLabel(scope)}</span>
           <KeyHint keys={KEYS.always} />
           {tier === 'medium' ? <ChevronDown aria-hidden className="size-icon-status!" /> : null}

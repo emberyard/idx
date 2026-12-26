@@ -436,7 +436,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
 export const ACCOUNT_GRID = 'grid grid-cols-[minmax(0,1fr)_calc(var(--spacing)*75)_calc(var(--spacing)*20)] items-center gap-x-4';
 
 /** ticket 2036: one line of what the plan has left ("5-hour 54% left · week 60% left"). Bars and reset times are on Usage. Nothing read = said so, never 0. */
-function HealthLine({ account, status }: { account: Profile; status: AccountStatus | undefined }) {
+function HealthLine({ account }: { account: Profile }) {
   const usage = useAccountMeta((s) => s.usage[account.id]);
   const details = useAccountMeta((s) => s.details[account.id]);
   const now = useNow(USAGE_STRIP.tickMs);
@@ -448,7 +448,7 @@ function HealthLine({ account, status }: { account: Profile; status: AccountStat
   const shown = [...pair, ...rest.filter((w) => pair.length === 0 || windowBar(w).state !== 'ok')];
   const failed = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
   if (shown.length === 0 || !usage) {
-    return <p data-testid={failed ? 'usage-failure' : 'account-health'} className="type-meta text-subtle-foreground">{failed ?? (status?.detail === ANTIGRAVITY.copy.unknownCheck ? ANTIGRAVITY.copy.unknownCheck : USAGE_ACTIVITY.copy.notReported)}</p>;
+    return <p data-testid={failed ? 'usage-failure' : 'account-health'} className="type-meta text-subtle-foreground">{failed ?? USAGE_ACTIVITY.copy.notReported}</p>;
   }
   const bars = shown.map((w) => ({ w, bar: windowBar(w) }));
   const worst = bars.find((x) => x.bar.state === 'reached') ?? bars.find((x) => x.bar.state === 'near');
@@ -579,8 +579,10 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const planWindows = capabilitiesOf(account).usageStyle === 'plan-windows';
   const alone = useAccountsCtx().accounts.filter((a) => kindInfo(a).agent === info.agent).length === 1;
   // ticket 2036: a signed-out account is one line. Why, how to sign in and when it was checked are its hover text and its Info.
-  const outLine = signedOut && !checking && !status?.problem && !signIn;
-  const why = outLine && status ? [forPeople(status.detail ?? ''), planWindows ? '' : usageWhy(account.kind ?? account.provider) ?? '', CHECKED(clockText(status.checkedAt))].filter(Boolean).join(' · ') : '';
+  // Whether Antigravity is signed in cannot be asked without starting it: its only account is one line too, and says that it is not known.
+  const notKnown = status?.detail === ANTIGRAVITY.copy.unknownCheck && builtIn && alone;
+  const outLine = (signedOut || notKnown) && !checking && !status?.problem && !signIn;
+  const why = outLine && status ? [notKnown ? '' : forPeople(status.detail ?? ''), planWindows ? '' : usageWhy(account.kind ?? account.provider) ?? '', CHECKED(clockText(status.checkedAt))].filter(Boolean).join(' · ') : '';
   return (
     <div data-account={account.id} data-account-kind={kind} data-reveal-group="" className="mx-4 flex flex-col gap-2 border-t border-separator py-2">
       <div className={cn('min-h-12', stack ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1' : ACCOUNT_GRID)}>
@@ -593,7 +595,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             {outLine && status ? (
               <>
                 {builtIn && alone ? null : <span aria-hidden>·</span>}
-                <Tooltip label={why}><span data-testid="account-state" className="shrink-0">{stateLabel(status, info.agent)}</span></Tooltip>
+                <Tooltip label={why}><span data-testid="account-state" className="shrink-0">{notKnown ? ACCOUNTS.copy.signInNotKnown : stateLabel(status, info.agent)}</span></Tooltip>
               </>
             ) : null}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
@@ -621,7 +623,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
         <div className={cn('min-w-0', stack && 'col-start-1')}>
           {signedOut
             ? <p className="type-meta text-subtle-foreground">{planWindows ? ACCOUNTS.copy.healthAfterSignIn : USAGE_ACTIVITY.copy.notReported}</p>
-            : <UsageArea account={account} meter={<HealthLine account={account} status={status} />} />}
+            : <UsageArea account={account} meter={<HealthLine account={account} />} />}
         </div>
         <div className={cn('flex shrink-0 items-center justify-end gap-1', stack && 'col-start-2 row-start-1')}>
           {needsSignIn ? (
@@ -631,7 +633,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             <Button size="sm" variant="secondary" aria-label={`${ACCOUNTS.copy.howToSignIn}: ${account.label}`} onClick={() => setShowInfo(true)}>{ACCOUNTS.copy.howToSignIn}</Button>
           ) : null}
           <DropdownMenu label={`${account.label} menu`} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} {...(needsSignIn ? { 'data-reveal': '' } : {})} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(needsSignIn || (!info.signIn && signedOut) ? { 'data-reveal': '' } : {})} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         </div>
       </div>
       {/* ticket 2036: what the row no longer spells out: the check, the folder, the bars with their reset times. */}
