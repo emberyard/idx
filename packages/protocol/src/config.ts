@@ -12181,6 +12181,8 @@ export const CONTEXT_RING = {
   unknownTitle: 'How full this chat is',
   /** The number beside the ring. */
   pct: (n: number): string => `${n}%`,
+  /** IDX-2057: beside the ring only when the chat is nearly full. */
+  used: (pct: number): string => `${pct}% used`,
   /** Beside an empty ring (no reading yet): names what the ring is. */
   word: 'Context',
   /** The CLI reports a total after a reply; none has come yet. */
@@ -17558,9 +17560,8 @@ export const CHAT_FORK = {
 export const MODEL_SWITCHER = {
   /** Number shortcuts on the first visible model rows. */
   shortcutsMax: 9,
-  /** Ticket 1370: the most provider filters kept (shown only, hidden), and recent models shown across agents when the search is empty. */
+  /** Ticket 1370: the most provider filters kept (shown only, hidden). */
   scopeMaxKeys: 64,
-  recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
   menuMinPx: 344,
@@ -17569,15 +17570,13 @@ export const MODEL_SWITCHER = {
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 344,
+  menuWidthPx: 640,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */
   menuEffortPx: 40,
   /** Mark, gaps, facts gap, tick and star around a row's name, for the fit-to-content width. */
   rowChromePx: 112,
-  /** Starred models shown above the current agent's models when the search is empty. */
-  starredAcross: 3,
   /** IDX-1657: an agent with more models than this, once opened with "All N models", is listed by provider (Venice, OpenAI...), each provider one line that opens and closes in place. */
   providerGroupMin: 30,
   /** Ticket 1699: the opening view of a long list also shows this many models of every provider it holds (a provider the person set up, like Venice, is never hidden behind "All N models"). */
@@ -17722,7 +17721,6 @@ export const MODEL_SWITCHER = {
     effortDefaultHelp: 'The agent decides',
     noOptions: 'Nothing to set for this model.',
     optionsLater: 'Options show once this agent lists the model.',
-    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
     /** ticket 1697: the Agent switch (one button per agent on this Mac), the chip's agent name, and Continue in another agent. */
     agentSwitch: { label: 'Agent', hint: 'Choose the agent first, then its model.' },
     chipAgentSeparator: ' \u00b7 ',
@@ -17749,20 +17747,6 @@ export const MODEL_SWITCHER = {
       notReady: (cli: string) => `${cli} is not set up on this Mac`,
       nothingYet: 'Nothing said in this chat yet',
       running: 'Wait for the current reply',
-    },
-    confirm: {
-      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
-      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
-      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
-      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
-      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
-      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
-      kept: 'The earlier part stays readable here, and the chat it ran in is archived, not deleted.',
-      account: (account: string) => `Account: ${account}.`,
-      go: 'Continue there',
-      cancel: 'Cancel',
-      building: 'Packing the conversation…',
-      failed: 'Could not carry this chat over.',
     },
     /** Details ▸ Environment: the agents a chat ran on, oldest first (each earlier leg is its own chat, kept in the Archive). */
     agentsUsed: 'Agents used in this chat',

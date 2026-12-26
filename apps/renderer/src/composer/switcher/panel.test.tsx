@@ -51,12 +51,13 @@ describe('the model panel floats', () => {
     expect(box.getAttribute('style')).toContain(`${w}px`);
     expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([344, 640, 440, 70]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
-    // One column: no account rail; the agents are a row of marks under the search.
+    // IDX-2057: a left column of Favourites and agents (a toolbar, not navigation); the models of one agent beside it.
     expect(within(tray).queryByRole('navigation')).toBeNull();
     expect(tray.querySelector('[data-switch-agent]')).toBeNull();
     expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel })).toBeNull();
     const heads = Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'));
-    expect(heads).toEqual(['Claude', 'Gemini']); // ticket 1953: a new chat lists every agent in the one list
+    expect(heads).toEqual(['Claude']);
+    expect(Array.from(tray.querySelectorAll('[data-agent-option]')).map((b) => b.getAttribute('aria-label'))).toEqual(['Favourites', 'Claude', 'Gemini']);
     for (const g of Array.from(tray.querySelectorAll('[role="group"][aria-label]'))) expect(g.querySelector('svg, [data-cli-mark]')).not.toBeNull();
     // The same family as the other menus: radius, border and shadow tokens.
     const pop = tray.closest('[data-kit="popover"]') as HTMLElement;

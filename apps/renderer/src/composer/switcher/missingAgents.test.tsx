@@ -1,4 +1,4 @@
-import { AGENT_PRESENCE, MODEL_SWITCHER } from '#config';
+import { MODEL_SWITCHER } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo, Profile } from '../../host/rpc';
@@ -63,15 +63,14 @@ describe('pickerProfiles (pure)', () => {
 });
 
 describe('model picker on a Mac with only Claude and Gemini', () => {
-  it('lists models of Claude and Gemini only, never asks the missing agents for models, and offers one quiet Add an agent', async () => {
+  it('lists Claude and Gemini only and never asks the missing agents for models (IDX-2057: Add an agent stays in Settings)', async () => {
     const { tray, client, user } = await open();
-    // ticket 1953: the one list holds every agent on this Mac, with Add an agent at its foot.
-    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini']));
+    // IDX-2057: the left column holds every agent on this Mac.
+    await waitFor(() => expect(Array.from(tray.querySelectorAll('[data-agent-option]')).map((b) => b.textContent)).toEqual(['Favourites', 'Claude', 'Gemini']));
     const asked = client.calls.filter((c) => c.method === 'account.models').map((c) => (c.params as { id: string }).id);
     expect(asked).not.toEqual(expect.arrayContaining(['cx']));
     expect(asked.some((id) => ['cx', 'gk', 'cur', 'kimi', 'oc'].includes(id))).toBe(false);
-    const add = screen.getByTestId('add-harness');
-    expect(add.textContent).toContain(AGENT_PRESENCE.addAgentHint);
+    expect(screen.queryByTestId('add-harness')).toBeNull();
   });
 
   it('search lists no model of a missing agent and "N more in hidden providers" does not count them', async () => {

@@ -69,7 +69,8 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker, useAllowedModes } from './Pickers';
 import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
-import { AgentWord, PickerWords } from './pickers/PickerWords';
+import { AccountChip } from './switcher/AccountChip';
+import { PickerWords } from './pickers/PickerWords';
 import { SwitchNote } from './SwitchNote';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
@@ -165,6 +166,7 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);
 const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
+const AccountChipMemo = memo(AccountChip);
 const ContextStripMemo = memo(ContextStrip);
 const ModePickerMemo = memo(ModePicker);
 const SwitchTrayMemo = memo(SwitchTray);
@@ -1441,7 +1443,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden">
-              {sessionId || shell ? null : <AgentWord scope={switcherScope(sessionId, projectId)} />}
               <ModePickerMemo />
             </div>
           </div>
@@ -1450,8 +1451,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
           <div data-trail data-flip-own className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working && boxHint ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{boxHint}</span> : null}
-            {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
+            {/* ticket 2057: always in this order: the context ring, account and plan left, agent and model. */}
             <ContextRingMemo sessionId={sessionId} />
+            {shell ? null : <AccountChipMemo scope={switcherScope(sessionId, projectId)} />}
             {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} />}
             {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} ready={() => { if (searchRef.current) flushSync(endSearch); }} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}

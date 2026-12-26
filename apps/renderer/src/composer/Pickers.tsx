@@ -21,7 +21,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
-import { toggleStar } from './switcher/stars';
+import { toggleStar, useStars } from './switcher/stars';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
 import { BilledModelConfirm } from './BilledModelConfirm';
@@ -88,7 +88,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const sort = usePrefs((p) => p.modelListSort);
   // ticket 1698: stars belong to the CLI of this account.
   const starAgent: string = account ? kindInfo(account).agent : provider;
-  const pinned = usePrefs((p) => p.starredModels[starAgent]) ?? NO_STARS;
+  const pinned = useStars()[starAgent] ?? NO_STARS;
   const recentExtra = usePrefs((p) => p.recentModelIds);
   // ticket 1975: read once, not on every streamed word of any chat.
   const stats = useMemo(() => tallyModelUse(store.getState().sessions, store.getState().messages, projectId), [store, projectId]);

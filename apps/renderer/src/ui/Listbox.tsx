@@ -98,7 +98,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="flex items-baseline gap-2 px-2 pb-0.5 pt-1.5 sidebar-head text-subtle-foreground">{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
+          {g ? <div data-group-head className="flex items-baseline gap-2 px-2 pb-0.5 pt-1.5 sidebar-head text-subtle-foreground">{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}

@@ -1,4 +1,5 @@
 import { MODEL_SWITCHER } from '#config';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
@@ -8,7 +9,7 @@ import { openModelTray, MODEL_WORD } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
-import { providerRows, providerSplit, recentRows, type PickRow } from './switcherModel';
+import { providerRows, providerSplit, type PickRow } from './switcherModel';
 
 /** IDX-1657: favourites and recent on top, one provider layer for an agent with very many models, one-line effort, keyboard. Invented names. */
 const C = MODEL_SWITCHER.copy;
@@ -56,91 +57,79 @@ describe('pure rules', () => {
     expect(closed.map((r) => [r.label, r.header?.count])).toEqual([['Alpha', 31], ['Beta', 1]]);
     expect(providerRows(two, 'opencode', 'OpenCode', 'a', 30, (p) => p === 'Beta')!.map((r) => r.header ? r.label : r.value)).toEqual(['Alpha', 'Beta', 'b/1']);
   });
-  it('recent rows follow the recent order, skip what is drawn above and stop at the cap', () => {
-    const a = [row('one', 'One'), row('two', 'Two'), row('three', 'Three')];
-    const groups = [{ agent: 'opencode', name: 'OpenCode', ready: true, accounts: [{ id: 'a' }] }] as never;
-    const out = recentRows(new Map([['a', a]]), groups, ['three', 'one', 'two'], 'a', new Set(['a:one']), 2);
-    expect(out.map((r) => r.value)).toEqual(['three', 'two']);
-  });
 });
 
 describe('the picker with an agent of very many models', () => {
-  it('a started OpenCode chat opens on its own agent only, newest few, with "All OpenCode models"; 200 models are not drawn at once', async () => {
+  it('IDX-2057: a started OpenCode chat opens on its models by provider, each place short with "Show all N"; 200 models are not drawn at once', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
-    expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
-    expect(within(tray).getAllByRole('option').length).toBeLessThanOrEqual(MODEL_SWITCHER.starredAcross + 8);
-    expect(within(tray).getByRole('button', { name: /^All OpenCode models$/ })).toBeInTheDocument();
+    await waitFor(() => expect(heads(tray)).toEqual([C.searchLabel, 'OpenCode \u00b7 free', 'Lumen', 'Orbit', 'Venus'])); // the first is the agent's Default row, in no group
+    expect(within(tray).getAllByRole('option').length).toBeLessThan(25);
+    expect(within(tray).getByRole('option', { name: rowRe(COMPOSER_PICKERS.places.showAll(200)) })).toBeInTheDocument();
+    expect((tray.querySelector('[data-model-tray]') as HTMLElement).getAttribute('style')).toMatch(/\bheight: min\(\d+px, 70vh/); // a long list has the whole room from the start
+    const counts = Array.from(tray.querySelectorAll('[data-place]')).map((b) => b.textContent);
+    expect(counts).toEqual(['All211', 'Free1', 'Lumen4', 'Orbit6', 'Venus200']); // beam-free: OpenCode's own, known free
   });
 
-  it('"All models" lists providers with counts, collapsed except the one holding the model in use; a click opens one in place', async () => {
+  it('IDX-2057: choosing a place, or "Show all", lists all of it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     const tray = await openModelTray(user);
-    expect((tray.querySelector('[data-model-tray]') as HTMLElement).getAttribute('style')).toMatch(/\bheight: min\(\d+px, 70vh/); // a long list has the whole room from the start (not the few rows it opened with)
-    const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(names.some((t) => /^Venus/.test(t) && t.includes('200 models'))).toBe(true);
-    expect(names.some((t) => /^Lumen/.test(t) && t.includes('4 models'))).toBe(true);
-    // Orbit holds the model in use: open, its models listed without the provider name; the 200 of Venus stay closed.
-    expect(within(tray).queryAllByRole('option', { name: /^Model 1\b/ })).toHaveLength(0);
-    expect(within(tray).getByRole('option', { name: rowRe('Orb 1') })).toBeInTheDocument();
-    expect(within(tray).getAllByRole('option').length).toBeLessThan(25);
-    await user.click(within(tray).getByRole('option', { name: /^Venus/ }));
-    expect(within(tray).getAllByRole('option').length).toBeGreaterThan(200);
-    await user.click(within(tray).getByRole('option', { name: /^Venus/ }));
-    expect(within(tray).getAllByRole('option').length).toBeLessThan(25);
+    await user.click(await within(tray).findByRole('option', { name: rowRe(COMPOSER_PICKERS.places.showAll(6)) }));
+    expect(within(tray).getByRole('option', { name: rowRe('Orb 5') })).toBeInTheDocument();
+    await user.click(tray.querySelector('[data-place="other:venus"]') as HTMLElement);
+    expect(heads(tray)).toEqual(['Venus']);
+    expect(within(tray).getAllByRole('option')).toHaveLength(200);
   });
 
-  it('typing filters across the 200 models and the provider name: grouped under the agent, with a count', async () => {
+  it('typing filters across the 200 models and the provider name: grouped by place, and the counts follow', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     const tray = await openModelTray(user);
     await user.type(within(tray).getByRole('combobox'), 'venus 17');
-    await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
+    await waitFor(() => expect(heads(tray)).toEqual(['Venus']));
     expect(within(tray).getAllByRole('option').length).toBeLessThan(40);
     expect(within(tray).getAllByRole('option').some((o) => /Model 17\b/.test(o.textContent ?? ''))).toBe(true);
-    expect(heads(tray)).toEqual(['OpenCode \u00b7 Venus']); // ticket 1752: the provider is the heading
+    expect(tray.querySelector('[data-place="other:orbit"]')).toBeDisabled(); // nothing left there: dimmed, not removed
   });
 
-  it('keyboard: arrows reach a provider line, → opens it, Enter on a model picks it and the chip names it', async () => {
-    const client = host();
-    const { user, store } = renderWithIdx(<Composer />, { client, state: draft('oc', 'orbit/orb-1') });
+  it('keyboard: arrows reach "Show all", Enter opens it, Enter on a model picks it and the chip names it', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft('oc', 'orbit/orb-1') });
     const tray = await openModelTray(user);
     const search = within(tray).getByRole('combobox');
-    // the model in use (Orb 1) sits in the open Orbit, listed first; Orb 0, the Lumen line, then the Venus line (closed)
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-    expect(search).toHaveFocus();
     const active = () => tray.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? '';
-    await waitFor(() => expect(active()).toMatch(/^Venus/));
-    await user.keyboard('{ArrowRight}');
+    await waitFor(() => expect(active()).toContain('Orb 1'));
+    for (let i = 0; i < 20 && active() !== COMPOSER_PICKERS.places.showAll(200); i++) await user.keyboard('{ArrowDown}');
+    expect(active()).toBe(COMPOSER_PICKERS.places.showAll(200));
+    expect(search).toHaveFocus();
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(200));
     await user.keyboard('{ArrowDown}{Enter}');
-    await waitFor(() => expect(String(store.getState().draft.model)).toMatch(/^venus\/model-/));
+    await waitFor(() => expect(String(store.getState().draft.model)).not.toBe('orbit/orb-1'));
     await user.keyboard('{Escape}');
-    expect(await screen.findByRole('button', { name: /^Agent, account, model and effort: .*Model \d+/ })).toBeInTheDocument(); // the chip names the chosen model (IDX-1671)
+    expect(await screen.findByRole('button', { name: /^Agent, account, model and effort: / })).toBeInTheDocument();
   });
 });
 
 describe('favourites and recent on top', () => {
-  it('Starred first, then Recent (not repeating a starred model), then the agent in use; works in a started chat too', async () => {
+  it('IDX-2057: favourites first, then the agent\'s other models; no Recent group; works in a started chat too', async () => {
     usePrefs.setState(sanitizePrefs({ pinnedModels: ['haiku'], recentModelIds: ['sonnet', 'haiku', 'opus'] }));
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('personal', 'opus') });
     await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    await waitFor(() => expect(heads(tray)).toContain('Starred'));
-    expect(heads(tray)).toEqual(['Starred', 'Recent', 'Claude']);
+    await waitFor(() => expect(heads(tray)).toContain('Favourites'));
+    expect(heads(tray)).toEqual(['Favourites', 'Claude']);
     const group = (name: string) => within(tray).getByRole('group', { name });
-    expect(within(group('Starred')).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringMatching(/^Fam H 5\.5/)]);
-    expect(within(group('Recent')).getAllByRole('option').map((o) => o.textContent?.slice(0, 9))).toEqual(['Fam S 5.5', 'Fam A 5.5']);
+    expect(within(group('Favourites')).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringMatching(/^Fam H 5\.5/)]);
     expect(within(tray).getAllByRole('option').filter((o) => /^Fam H/.test(o.textContent ?? ''))).toHaveLength(1); // listed once
   });
 
-  it('a new chat lists the agent in use, and only it (ticket 1707: the Harness picker holds the others)', async () => {
+  it('a new chat lists the agent in use; the others are in the left column', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('oc', 'orbit/orb-1') });
     await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(heads(tray).length).toBeGreaterThan(0));
-    expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
+    expect(heads(tray)).not.toContain('Claude');
+    expect(Array.from(tray.querySelectorAll('[data-agent-option]')).map((b) => b.getAttribute('aria-label'))).toEqual(['Favourites', 'Claude', 'OpenCode']);
   });
 });
 
@@ -178,7 +167,7 @@ describe('company marks in the picker', () => {
     LISTS.oc = saved!;
   });
 
-  it('a long list: each provider line carries its company mark (collapsed lines too)', async () => {
+  it('a long list: every row of a place carries its company mark', async () => {
     const saved = LISTS.oc;
     LISTS.oc = [
       ...Array.from({ length: 31 }, (_, i) => m(`openai/gpt-${i}`, `OpenAI/GPT ${i}`)),
@@ -187,11 +176,11 @@ describe('company marks in the picker', () => {
     ];
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     const tray = await openModelTray(user);
-    const line = (name: RegExp) => within(tray).getAllByRole('option').find((o) => name.test(o.textContent ?? ''));
-    await waitFor(() => expect(line(/^OpenAI/)).toBeDefined());
-    expect(line(/^OpenAI/)?.querySelector('[data-provider-mark="openai"]')).not.toBeNull();
-    expect(line(/^Anthropic/)?.querySelector('[data-provider-mark="anthropic"]')).not.toBeNull();
-    expect(line(/^Orbit/)?.querySelector('[data-provider-mark="generic"]')).not.toBeNull();
+    const row = (name: RegExp) => within(tray).getAllByRole('option').find((o) => name.test(o.textContent ?? ''));
+    await waitFor(() => expect(row(/GPT 30\b/)).toBeDefined());
+    expect(row(/GPT 30\b/)?.querySelector('[data-provider-mark="openai"]')).not.toBeNull();
+    expect(row(/Claude 2\b/)?.querySelector('[data-provider-mark="anthropic"]')).not.toBeNull();
+    expect(row(/Orb 2\b/)?.querySelector('[data-provider-mark="generic"]')).not.toBeNull();
     LISTS.oc = saved!;
   });
 });

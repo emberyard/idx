@@ -49,26 +49,23 @@ describe('ticket 1697: the agent is a visible choice', () => {
     expect(chip.querySelector('[data-picker-label]')).not.toBeNull();
   });
 
-  it('ticket 1953: a new chat takes another agent by picking its model in the one list; the draft moves', async () => {
+  it('IDX-2057: a new chat takes another agent from the left column, then picks its model; the draft moves', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState() });
     const tray = await openModelTray(user);
-    expect(within(tray).queryByTestId('agent-switch')).toBeNull();
-    await user.click(await within(within(tray).getByRole('group', { name: 'Grok' })).findByRole('option', { name: /Grok 5 Fast/ }));
+    await user.click(within(tray).getByTestId('agent-switch-grok'));
     await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
-    expect(store.getState().draft.model).toBe('grok-5-fast');
+    await user.click(await within(within(tray).getByRole('group', { name: 'Grok' })).findByRole('option', { name: /Grok 5 Fast/ }));
+    await waitFor(() => expect(store.getState().draft.model).toBe('grok-5-fast'));
   });
 
-  it('a started chat: Continue with another agent at the foot of the list opens the other agents; a model there opens a draft with the brief and sends nothing', async () => {
+  it('a started chat: the other agents in the left column start a new chat; a model there opens a draft with the brief and sends nothing', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { client: host(), state: startedState() });
     const put: string[] = []; // the box takes the text at once, so it is read as it is put
     store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text, ...(st.composerPut.pasted ?? [])); });
-    const own = await openModelTray(user);
-    expect(within(own).queryByTestId('agent-switch')).toBeNull();
-    await user.click(within(own).getByTestId('hand-off-continue'));
-    const tray = await screen.findByRole('dialog', { name: C.label });
-    const sw = within(tray).getByTestId('agent-switch');
-    expect(within(sw).getAllByRole('button').filter((b) => b.hasAttribute('data-agent-option')).map((b) => b.textContent)).toEqual(['Gemini', 'Grok']);
-    await user.click(within(sw).getByTestId('agent-switch-grok'));
+    const tray = await openModelTray(user);
+    const others = within(tray).getByTestId('hand-off-continue');
+    expect(within(others).getAllByRole('button').map((b) => b.textContent)).toEqual(['Gemini', 'Grok']);
+    await user.click(within(others).getByTestId('agent-switch-grok'));
     await user.click(await within(tray).findByRole('option', { name: /Grok 5 Heavy/ }));
     await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
     expect(store.getState().draft.model).toBe('grok-5-heavy');
@@ -83,7 +80,7 @@ describe('ticket 1697: the agent is a visible choice', () => {
     act(() => useSwitcher.getState().open(switcherScope('s1', 'p1'), 'search', null, true));
     const tray = await screen.findByRole('dialog', { name: C.label });
     expect(await within(tray).findByTestId('agent-switch')).toBeInTheDocument();
-    expect(within(tray).getByText(C.continueElsewhere.heading('Add farewell'))).toBeInTheDocument();
-    expect(within(tray).queryByTestId('agent-switch-claude')).toBeNull();
+    expect(tray.querySelector('[data-handoff-heading]')).toHaveTextContent(C.continueElsewhere.heading('Add farewell'));
+    expect(within(within(tray).getByTestId('hand-off-continue')).queryByTestId('agent-switch-claude')).toBeNull();
   });
 });

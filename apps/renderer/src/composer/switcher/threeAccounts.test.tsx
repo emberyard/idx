@@ -45,12 +45,13 @@ const A = C.account;
 const openAccounts = openAccountList;
 
 describe('ticket 1573 three accounts of one agent', () => {
-  it('ticket 1953: the one word names the model, and the account when it is not the usual one; no plan figure on it', async () => {
+  it('IDX-2057: the model control names the model only; the account control beside it names the account and what is left', async () => {
     renderWithIdx(<Composer />, { client: host(), state: started() });
     const chip = await findModelWord('Opus 5.5');
-    expect(chip.querySelector('[data-picker-account]')?.textContent).toBe('Dubmate');
-    expect(chip.querySelector('[data-picker-limit]')).toBeNull();
+    expect(chip.querySelector('[data-picker-account]')).toBeNull();
     expect(chip.textContent).not.toMatch(/%/);
+    const account = document.querySelector('[data-account-chip]')!;
+    expect(account.textContent).toBe('Dubmate92% left');
   });
 
   it('the account menu groups by agent, higher plans first, with a bar that fills with what is LEFT and the words for it', async () => {
@@ -76,14 +77,13 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(gemRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.notReported);
   });
 
-  it('with one account of the agent there is no account row or name; what is left is in the context ring (ticket 1944)', async () => {
+  it('IDX-2057: with one account the control says only what is left; the model list has no account row', async () => {
     const one = { ...base, profiles: [dub, gem], activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'dub' }) } } as never;
     const { user } = renderWithIdx(<Composer />, { client: host(), state: one });
-    const chip = await findModelWord('Opus 5.5');
-    expect(chip.querySelector('[data-picker-account]')).toBeNull();
-    expect(chip.textContent).not.toMatch(/%/);
+    await findModelWord('Opus 5.5');
+    expect(document.querySelector('[data-account-chip]')!.textContent).toBe('92% left');
     const tray = await openModelTray(user);
-    await waitFor(() => expect(tray.querySelector('[data-tray-room]')).toHaveTextContent(/92%/));
+    expect(tray.querySelector('[data-tray-room]')).toBeNull();
     expect(tray.querySelector('[data-tray-account]')).toBeNull();
   });
 
@@ -112,10 +112,10 @@ describe('ticket 1573 three accounts of one agent', () => {
     await user.click(within(menu).getByRole('radio', { name: /^Second/ }));
     expect(store.getState().draft.profileId).toBe('second');
     expect(screen.queryByTestId('switch-warning')).toBeNull();
-    await waitFor(() => expect(document.querySelector('[data-picker="all"] [data-picker-account]')?.textContent).toBe('Second'));
+    await waitFor(() => expect(document.querySelector('[data-account-chip] [data-picker-label]')?.textContent).toBe('Second'));
   });
 
-  it('ticket 1953: a new chat takes another agent by picking its model in the one list', async () => {
+  it('IDX-2057: a new chat takes another agent from the left column of the list', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     await pickAgent(user, /^Gemini/);
     expect(store.getState().draft.profileId).toBe('gem');
@@ -224,7 +224,7 @@ describe('ticket 1824 an account named like its agent is not said twice', () => 
   it('with several accounts the account stays in the name', async () => {
     renderWithIdx(<Composer />, { client: host(), state: draft() });
     const word = await screen.findByRole('button', { name: MODEL_WORD });
-    expect(word.querySelector('[data-picker-account]')?.textContent).toBe('Dubmate');
+    expect(document.querySelector('[data-account-chip] [data-picker-label]')?.textContent).toBe('Dubmate');
     expect(word.getAttribute('aria-label')).toContain('Dubmate');
   });
 });

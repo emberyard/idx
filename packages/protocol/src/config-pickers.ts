@@ -12,15 +12,12 @@ export const COMPOSER_PICKERS = {
     group: 'Agent, account, model and effort',
     /** ticket 1953: a new chat that opens in a terminal: an agent that cannot. */
     chatOnly: 'Chat only',
-    /** ticket 1953: the account row at the foot of the model list. */
-    accountLine: (name: string): string => `Account: ${name}`,
     effort: 'Effort',
     /** The model word's accessible name. */
     merged: (summary: string): string => `Agent, account, model and effort: ${summary}`,
     opensAs: 'Opens as',
     noTerminal: (cli: string): string => `${cli} cannot start in a terminal from here yet.`,
     terminalNeedsProject: 'A terminal chat opens in a project. Pick a project first.',
-    addHarness: 'Add an agent',
     continueElsewhere: 'Continue with another agent…',
     continueNothing: 'Send a message first: there is nothing to hand off yet.',
     effortFor: (model: string): string => `Effort for ${model}`,
@@ -29,12 +26,54 @@ export const COMPOSER_PICKERS = {
     modelUnreadWord: 'Choose model',
     modelUnreadName: 'model list not read yet',
     noEffort: 'This model has no effort setting.',
-    filterLabel: 'Show models',
-    filterAll: 'All',
-    filterStarred: 'Starred',
-    filterLocal: 'Local',
-    filterUncensored: 'Uncensored',
     openInTerminal: 'Open in terminal',
+  },
+  /** IDX-2057: the left column of the model list (Favourites, then the agents). */
+  rail: {
+    label: 'Agents',
+    favourites: 'Favourites',
+    newChat: 'Continue in a new chat',
+    newChatTag: 'New chat',
+  },
+  /** IDX-2057: the account control of the message box. Never a figure for something not reported. */
+  account: {
+    payPerUse: 'Pay per use',
+    freeOnThisMac: 'Free, on this Mac',
+    free: 'Free',
+    notReported: 'Limit not reported',
+    forThisChat: (agent: string): string => `${agent} account for this chat`,
+    plan: (agent: string): string => `${agent} plan`,
+  },
+  /**
+   * IDX-2057: OpenCode's models by where they run, from the providers it reports. `runsHere` are words in a provider's id or name that say it
+   * runs on this Mac; `runsElsewhere` words overrule them (a tunnel to a rented server is not this Mac). A local address alone proves nothing.
+   */
+  places: {
+    label: 'Where the model runs',
+    runsHere: ['ollama', 'lm studio', 'lm-studio', 'lmstudio', 'llama.cpp', 'llama-cpp', 'llamacpp', 'llama-server', 'mlx', 'local', 'this mac'],
+    runsElsewhere: ['cloud', 'remote', 'rented', 'aws', 'ec2', 'gcp', 'azure', 'gpu', 'tunnel', 'ssh', 'tailscale', 'runpod', 'modal', 'vast', 'lambda'],
+    all: 'All',
+    mac: 'On this Mac',
+    macShort: 'This Mac',
+    venice: 'Venice',
+    free: 'Free',
+    openCode: 'OpenCode',
+    costFree: 'free',
+    costPaid: 'pay per use',
+    uncensored: 'Uncensored',
+    showAll: (n: number): string => `Show all ${n}`,
+    none: 'No model matches',
+    /** A group shows this many in All before "Show all". */
+    shortGroup: 5,
+  },
+  /**
+   * IDX-2057: whether a model is uncensored, in this order: the person's own mark, the provider's own flag (Venice), then these word starts
+   * in its id or name (any case). A flag of false or none never blocks a name match. Not "nsfw": that says what a model learned, not what it refuses.
+   */
+  uncensored: {
+    words: ['uncensor', 'decensor', 'ablit', 'obliterat', 'unrestrict', 'derestrict', 'unfilter', 'heretic', 'jailbr', 'amoral', 'josiefied', 'dolphin'],
+    hover: { you: 'Uncensored: marked by you.', provider: 'Uncensored: Venice says so.', name: 'Uncensored: from its name.' },
+    menu: { label: (model: string): string => `Options for ${model}`, yes: 'Mark as uncensored', no: 'Not uncensored', auto: 'Back to automatic' },
   },
   /** IDX-1700: what a Venice model row says (OpenCode's `venice/*` models), from Venice's own list. Never a made-up price or tier. */
   venice: {

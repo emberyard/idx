@@ -86,12 +86,10 @@ describe('search every model, from every agent', () => {
     expect(usePrefs.getState()).toMatchObject({ pickerHidden: [], pickerInclude: [] });
   });
 
-  it('ticket 1573 / ticket 1707: no row of agent marks; ticket 1953: a new chat lists every agent in the one list, each under its heading', async () => {
+  it('IDX-2057: a new chat names every agent in the left column and lists the models of the one chosen', async () => {
     const { tray } = await open();
-    expect(tray.querySelector('[data-switch-agent]')).toBeNull();
-    expect(tray.querySelector('[data-agent-switch]')).toBeNull();
-    expect(within(tray).queryByRole('group', { name: C.scopeLabel })).toBeNull();
-    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label')).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']));
+    expect(Array.from(tray.querySelectorAll('[data-agent-option]')).map((b) => b.textContent)).toEqual(['Favourites', 'Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']);
+    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label')).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude']));
   });
 
   it('typed: -gemini hides Gemini for this search only; an empty result shows the typed-filter tip once', async () => {
@@ -104,21 +102,17 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('ticket 1573 / ticket 1707: an empty search opens on Starred (the stars of the CLI in use only, ticket 1698), then Recent, then every agent, the one in use first', async () => {
-    usePrefs.getState().update({ starredModels: { claude: ['opus'], grok: ['grok-5-heavy'] }, recentModelIds: ['haiku', 'gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
-    const { tray } = await open();
-    await waitFor(() => expect(within(within(tray).getByRole('listbox')).getByRole('group', { name: C.starredHeading })).toBeInTheDocument());
-    const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(heads.slice(0, 2)).toEqual([C.starredHeading, C.recentHeading]); // IDX-1657: Recent sits under Starred, across agents
-    const recent = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.recentHeading });
-    expect(within(recent).getAllByRole('option').map((o) => o.textContent ?? '').join(' ')).toContain('Fam H 5.5');
-    expect(heads.slice(2).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // ticket 1953
-    const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
-    const starredNames = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.starredHeading }).textContent ?? '';
-    expect(starredNames).toContain('Fam A 5.5'); // the chat's own CLI
-    expect(starredNames).not.toContain('grok-5-heavy'); // another CLI's star stays in its own group
-    expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);
-    expect(names.some((n) => n.includes('Gemini 3 Pro'))).toBe(true); // ticket 1953: other agents are listed under their own headings
+  it('IDX-2057: an agent\'s list opens on its own favourites (ticket 1698: its own stars only), then its other models; Favourites holds every agent\'s', async () => {
+    usePrefs.getState().update({ starredModels: { claude: ['opus'], grok: ['grok-5-heavy'] }, recentModelIds: ['haiku', 'gemini-3-flash'] });
+    const { tray, user } = await open();
+    const list = () => within(within(tray).getByRole('listbox'));
+    await waitFor(() => expect(list().getByRole('group', { name: 'Favourites' })).toBeInTheDocument());
+    expect(list().getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Favourites', 'Claude']);
+    expect(list().getByRole('group', { name: 'Favourites' }).textContent).toContain('Fam A 5.5');
+    expect(list().getByRole('group', { name: 'Favourites' }).textContent).not.toContain('grok-5-heavy');
+    await user.click(within(tray).getByTestId('agent-switch-fav'));
+    const all = within(list().getByRole('group', { name: 'Favourites' })).getAllByRole('option').map((o) => o.textContent ?? '');
+    expect(all).toEqual([expect.stringMatching(/Fam A 5\.5.*Claude/), expect.stringMatching(/grok-5-heavy.*Grok/i)]);
   });
 
   it('ticket 1573: in a chat already started only that agent\'s models are listed (search still reaches the others)', async () => {

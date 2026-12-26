@@ -39,3 +39,21 @@ export function toggleStar(agent: string, id: string): void {
   const p = usePrefs.getState();
   p.update({ starredModels: toggledStars(p.starredModels, agent, id) });
 }
+
+/** The one read of the stars (per CLI), and of the old flat list still waiting to be placed: swap the store here. */
+export const useStars = (): Readonly<Record<string, readonly string[]>> => usePrefs((p) => p.starredModels);
+export const useLegacyStars = (): readonly string[] => usePrefs((p) => p.pinnedModels);
+
+/** Writes what `migratedStars` moved. */
+export function saveMigratedStars(m: { legacy: string[]; starred: Record<string, string[]> }): void {
+  usePrefs.getState().update({ pinnedModels: m.legacy, starredModels: m.starred });
+}
+
+/** ticket 2057: the person's own "uncensored" marks, beside the stars: provider and model id -> yes or no; no entry = automatic. */
+export const markKey = (agent: string, id: string): string => `${agent}:${id}`;
+export const useModelMarks = (): Readonly<Record<string, boolean>> => usePrefs((p) => p.uncensoredMarks);
+export function setModelMark(agent: string, id: string, mark: boolean | null): void {
+  const p = usePrefs.getState();
+  const { [markKey(agent, id)]: _old, ...rest } = p.uncensoredMarks;
+  p.update({ uncensoredMarks: mark === null ? rest : { ...rest, [markKey(agent, id)]: mark } });
+}
