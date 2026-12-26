@@ -68,7 +68,7 @@ export function useRoomyAccount(sessionId: string, account: Profile | null | und
   const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const usage = roomy ? usageAll[roomy.id] : undefined;
   const tightest = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
-  const left = tightest?.percent !== undefined ? LIMIT_VIEW.copy.named(limitWindowShort(tightest.id, tightest.resetsAt), limitPercentText(limitUsed(tightest.percent)), false) : undefined;
+  const left = tightest?.percent !== undefined ? LIMIT_VIEW.copy.named(limitWindowShort(tightest.id, tightest.resetsAt), limitPercentText(limitUsed(tightest.percent))) : undefined;
   return { roomy: roomy ?? null, left };
 }
 
@@ -221,8 +221,7 @@ export function DraftLimit() {
   const mine = accounts.find((a) => a.id === current.id);
   if (!mine || mine.limit.tone !== 'limited') return null;
   const roomy = roomyAccount(accounts, mine);
-  const resetsAt = reaches[current.id]?.resetsAt;
-  const line = `${current.label}: ${MODEL_SWITCHER.copy.limit.limited(resetsAt !== undefined ? whenText(resetsAt, now) : null)}`;
+  const line = `${current.label} \u00b7 ${mine.limit.text}`;
   return (
     <SlotItem rank="blocker" order={4} line={CALM_SCREEN.slot.limit}>
       <div data-testid="draft-limit" role="status" className={cn('mx-auto flex w-full min-w-0 items-center gap-2 px-gutter pb-2 type-meta text-muted-foreground', width)}>

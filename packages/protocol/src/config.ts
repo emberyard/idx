@@ -17732,8 +17732,8 @@ export const MODEL_SWITCHER = {
     limit: {
       /** `window` is the window's short name from the limit view ("Week", "5-hour", "Week · Fable"). */
       left: (pct: number, window: string, when: string | null) => `${window} ${pct}% left${when ? ` \u00B7 resets ${when}` : ''}`,
-      /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
-      limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
+      /** The refusal as `LIMIT_VIEW.copy.named` says it ("5-hour: limit reached"; no window known: "Limit reached"), and the reset or that none was reported. */
+      limited: (when: string | null, said = 'Limit reached') => `${said} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
       limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
     },
@@ -17962,8 +17962,8 @@ export const SIDEBAR_FOOTER = {
   settings: 'Settings', insights: 'Usage and activity',
   /** The settings tooltip names the build: "Settings · Nightly · 11:52". */
   settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
-  /** The usage tooltip while an account is nearly out, naming its window: "Personal · Week 0% left" (a weekly and a 5-hour limit both read "0% left" otherwise). */
-  lowest: (account: string, window: string, left: number): string => `${account} \u00b7 ${window} ${left}% left`,
+  /** The usage tooltip while an account is nearly out: the account, then its limit as `LIMIT_VIEW.copy.named` says it ("Personal · Week 9% left"). */
+  lowest: (account: string, limit: string): string => `${account} \u00b7 ${limit}`,
 } as const;
 
 export const USAGE_STRIP = {

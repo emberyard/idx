@@ -1,4 +1,5 @@
-import { limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
+import { limitWindowShort } from '@idx/protocol/limit-view';
 import { STATUS_STRIP, USAGE_STRIP } from '#config';
 import { useEffect, useMemo, useState } from 'react';
 import { useAccountMeta } from '../accounts/meta';
@@ -12,21 +13,21 @@ import { headlineWindow } from './barModel';
 import { stripAccounts } from './stripModel';
 import { windowBar } from '../activity/limitsModel';
 
-/** The account with the least left on its plan window, and how much, when the one limit rule calls it Low or Reached (`limitBar`). Pay-per-use accounts have no plan limit. */
-export function useLowestAccount(): { label: string; window: string; left: number } | null {
+/** The account with the least left on its plan window, and its limit in the one way it is said, when the one limit rule calls it Low or Reached (`limitBar`). Pay-per-use accounts have no plan limit. */
+export function useLowestAccount(): { label: string; words: string } | null {
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
   const details = useAccountMeta((s) => s.details);
   const now = useNow(USAGE_STRIP.tickMs);
   return useMemo(() => {
-    let low: { label: string; window: string; left: number } | null = null;
+    let low: { label: string; words: string; left: number } | null = null;
     for (const a of stripAccounts(profiles, usage, details, now)) {
       if (!a.planWindows || !a.reported) continue;
       const w = headlineWindow(a);
-      if (!w || w.percent === undefined) continue;
-      const left = w.reached ? 0 : limitLeft(limitUsed(w.percent))!;
+      const bar = w ? windowBar(w) : undefined;
+      if (!w || !bar || bar.left === undefined) continue;
       // The one limit rule decides (Low or Reached), so the dot agrees with every bar.
-      if (windowBar(w).state !== 'ok' && (!low || left < low.left)) low = { label: a.label, window: limitWindowShort(w.id, w.resetsAt), left };
+      if (bar.state !== 'ok' && (!low || bar.left < low.left)) low = { label: a.label, words: LIMIT_VIEW.copy.named(limitWindowShort(w.id, w.resetsAt), bar.figure), left: bar.left };
     }
     return low;
   }, [profiles, usage, details, now]);

@@ -132,12 +132,12 @@ export function ActivityPage() {
     // Scheduled has no sidebar icon: it opens from here, from ⌘K and from Settings.
     { kind: 'item', id: 'scheduled', icon: CalendarClock, label: SCHEDULES.copy.title, onSelect: () => actions.openScheduled() },
     { kind: 'separator', id: 's-1' },
-    // The period belongs to History, so its two steps are here while History is open.
+    // The period and the filters belong to History, so its two steps and the export of what it lists are here only while they can be seen.
     ...(historyOpen ? [{ kind: 'item', id: 'earlier', icon: ArrowLeft, label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
     { kind: 'item', id: 'later', icon: ArrowRight, label: effectiveRange(filters) === 'week' ? H.stepForwardWeek : H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
-    { kind: 'separator', id: 's0' }] satisfies MenuEntry[] : []),
+    { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', icon: Download, label: H.menu.csv, onSelect: () => exportActivity('csv') },
-    { kind: 'item', id: 'json', icon: Download, label: H.menu.json, onSelect: () => exportActivity('json') },
+    { kind: 'item', id: 'json', icon: Download, label: H.menu.json, onSelect: () => exportActivity('json') }] satisfies MenuEntry[] : []),
     { kind: 'item', id: 'ledger', icon: Download, label: H.menu.ledger, onSelect: () => void client.call('usage.export', {}).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-csv', icon: Download, label: H.menu.timeCsv, onSelect: () => void client.call('time.export', { format: 'csv' }).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-json', icon: Download, label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },

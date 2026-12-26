@@ -28,7 +28,7 @@ const geminiModels = [m('gemini-2.5-pro', { displayName: 'Gemini 2.5 Pro' }), m(
 
 describe('limit state per account', () => {
   it('at the limit with its reset; near it; room in the tightest window with its reset; pay per use; nothing when nothing is known', () => {
-    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m', '5-hour'), percentUsed: 100 });
+    expect(limitState(claude, usage([{ id: 'five_hour', percent: 100, status: 'rejected', resetsAt: NOW + 90 * 60_000 } as never]), NOW, when)).toEqual({ tone: 'limited', text: MODEL_SWITCHER.copy.limit.limited('T+90m', '5-hour: limit reached'), percentUsed: 100 });
     expect(limitState(claude, usage([{ id: 'seven_day', percent: 91, resetsAt: NOW + 86_400_000 } as never]), NOW, when)).toMatchObject({ tone: 'near', text: MODEL_SWITCHER.copy.limit.left(9, 'Week', 'T+1440m') });
     // The tightest window is the one shown (the 5-hour window here), never a cut-off list of windows.
     expect(limitState(claude, usage([{ id: 'seven_day', percent: 21, resetsAt: NOW + 86_400_000 } as never, { id: 'five_hour', percent: 40, resetsAt: NOW + 60 * 60_000 } as never]), NOW, when)).toMatchObject({ tone: 'ok', text: MODEL_SWITCHER.copy.limit.left(60, '5-hour', 'T+60m') });

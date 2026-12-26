@@ -1019,7 +1019,7 @@ function RoomLine({ profile, name }: { profile: Profile; name?: string | undefin
         return (
           <Fragment key={w.id}>
             {i > 0 ? <span aria-hidden>·</span> : null}
-            <Tooltip label={limitHoverText(w, now)}><span>{LIMIT_VIEW.copy.named(w.short, bar.figure, bar.state === 'reached')}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
+            <Tooltip label={limitHoverText(w, now)}><span>{LIMIT_VIEW.copy.named(w.short, bar.figure)}{w.age ? ` \u00b7 ${w.age}` : ''}</span></Tooltip>
           </Fragment>
         );
       })}

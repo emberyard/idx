@@ -523,6 +523,11 @@ export function CommandPalette() {
   const [paged, setPaged] = useState({ key: '', pages: 1 });
   const pages = paged.key === pageKey ? paged.pages : 1;
   const inFilter = useMemo(() => (typed && kind !== 'all' ? byWhereMatched(matched.filter((r) => kindOf(r, elsewhereOn) === kind), rankQuery) : NO_ITEMS), [typed, kind, matched, elsewhereOn, rankQuery]);
+  // ticket 2048: a short window (or large text) gives the empty box fewer chats and projects until commands are in view (the layout effect below measures it).
+  const { width: windowW, height: windowH } = useWindowSize();
+  const fitKey = `${windowW}x${windowH}`;
+  const [fit, setFit] = useState({ key: '', step: 0 });
+  const fitStep = fit.key === fitKey ? fit.step : 0;
   const results = useMemo(() => {
     if (!open) return lastResults.current;
     const limit = tuned('paletteResults');
@@ -536,7 +541,7 @@ export function CommandPalette() {
       if (kind !== 'all') return inDrawnOrder(all).slice(0, limit);
       const pick = (g: PaletteItem['group']) => all.filter((r) => r.group === g);
       const recent = pick('Chats').map((r) => ({ ...r, heading: PALETTE_VIEW.copy.recentChats }));
-      const capped = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps, elsewhereOn);
+      const capped = capWithMore([...recent, ...pick('Projects'), ...pick('Commands').filter((r) => r.id !== ALL_CHATS_ROW)], PALETTE_VIEW.emptyCaps[fitStep]!, elsewhereOn);
       // ticket 2005, 2048: the recent chats end in ONE line, the door to every chat (archived ones too); the Chats filter is a Tab away.
       const door = all.find((r) => r.id === ALL_CHATS_ROW);
       const start = door ? capped.filter((r) => r.more !== 'chats') : capped;
@@ -549,7 +554,7 @@ export function CommandPalette() {
     const last = shown[shown.length - 1];
     const left = inFilter.length - shown.length;
     return last && left > 0 ? [...shown, { id: MORE_ROWS, group: last.group, heading: headingOf(last), label: PALETTE_VIEW.copy.more(left), more: kind, recency: 0, running: false, run: () => {} }] : shown;
-  }, [open, ranked, rankQuery, matched, inFilter, pages, kind, elsewhereOn, recentOnly, typed, chatScope]);
+  }, [open, ranked, rankQuery, matched, inFilter, pages, kind, elsewhereOn, recentOnly, typed, chatScope, fitStep]);
   if (open) lastResults.current = results;
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
   // ticket 2043: a typed search draws only the filters that have something behind them (and the one in use), each with its number.
@@ -603,19 +608,25 @@ export function CommandPalette() {
   useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 2048: the list never ends on a heading with no row under it: the box then stops above that heading (read from layout offsets, which the
   // opening animation does not scale). Every row stays a scroll away.
-  const { width: windowW, height: windowH } = useWindowSize();
+  const emptyStart = !typed && kind === 'all' && !recentOnly && !chatScope;
   useLayoutEffect(() => {
     const el = listBox.current;
     if (!open || !el) return;
     el.style.maxHeight = LIST_MAX;
     const list = el.querySelector<HTMLElement>('[role=listbox]');
     if (!list || el.scrollHeight <= el.clientHeight + 1) return;
+    if (emptyStart && fitStep < PALETTE_VIEW.emptyCaps.length - 1) {
+      // The last group is the commands; as many as `commandsInView` must be whole above the fold.
+      const last = [...list.querySelectorAll<HTMLElement>('[role=group]')].at(-1);
+      const seen = last ? [...last.querySelectorAll<HTMLElement>('[role=option]')].slice(0, PALETTE_VIEW.commandsInView).at(-1) : undefined;
+      if (seen && seen.offsetTop - list.offsetTop + seen.offsetHeight > el.clientHeight) { setFit({ key: fitKey, step: fitStep + 1 }); return; }
+    }
     for (const g of [...list.querySelectorAll<HTMLElement>('[role=group]')].slice(1)) {
       const top = g.offsetTop - list.offsetTop;
       const first = g.querySelector<HTMLElement>('[role=option]');
       if (first && top < el.clientHeight && first.offsetTop - list.offsetTop + first.offsetHeight > el.clientHeight) { el.style.maxHeight = `${top}px`; return; }
     }
-  }, [open, rows, windowW, windowH]);
+  }, [open, rows, fitKey, fitStep, emptyStart]);
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); setKind('all'); };
   const pickKind = (k: PaletteKind) => { setKind(k); setActive(null); input.current?.focus(); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {

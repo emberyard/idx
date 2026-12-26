@@ -88,7 +88,7 @@ export const PHONE_CHAT = {
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
     /** Ticket 2020: the header chip names its window: "Week 19% left". */
-    limitChip: LIMIT_VIEW.copy.named,
+    limitChip: (window: string, figure: string, _reached?: boolean): string => LIMIT_VIEW.copy.named(window, figure),
     limitHint: 'Shows your limits',
     /** ticket 2038: "This chat": the row of actions (the full name is read out) and the limit's row. */
     sheet: { find: 'Find', pin: 'Pin', unpin: 'Unpin', rename: 'Rename', copy: 'Copy', later: 'Later', back: 'Show now', archive: 'Archive', restore: 'Restore', stop: 'Stop', planLimit: 'Plan limit' },

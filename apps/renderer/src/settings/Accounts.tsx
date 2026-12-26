@@ -459,7 +459,7 @@ function HealthLine({ account }: { account: Profile }) {
     <>
       <Tooltip label={ACCOUNTS.copy.healthTip}>
         <p data-testid="account-health" data-state={worst?.bar.state ?? 'ok'} className={cn('type-meta', worst ? cn('font-medium', limitTextTone(worst.bar.state)) : 'text-muted-foreground')}>
-          {[...bars.map(({ w, bar }) => LIMIT_VIEW.copy.named(limitWindowShort(w.id, w.resetsAt), bar.figure, bar.state === 'reached')), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
+          {[...bars.map(({ w, bar }) => LIMIT_VIEW.copy.named(limitWindowShort(w.id, w.resetsAt), bar.figure)), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
         </p>
       </Tooltip>
       {failed ? <p data-testid="usage-failure" className="type-meta text-muted-foreground">{failed}</p> : null}

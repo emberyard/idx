@@ -63,7 +63,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
     expect(rows.map((r) => r.querySelector('[data-account-plan]')?.textContent)).toEqual(['Max 20x', 'Max 5x', 'Pro']);
     expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['92', '89', '0']); // LEFT, like the words
-    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Limit reached · resets .+/)]);
+    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 0% left · resets .+/)]);
     expect(rows[0]).toHaveAttribute('aria-checked', 'true');
     expect(rows[1]).toHaveAttribute('aria-checked', 'false');
   });
@@ -192,23 +192,23 @@ describe('ticket 1573 three accounts of one agent', () => {
   });
 });
 
-describe('ticket 1820 a reached row says when it resets', () => {
-  it('shows "Limit reached · resets <day time>" and never the use-before chip, even when the week refills within a day', async () => {
-    act(() => { useAccountMeta.setState({ usage: { main: week('main', 100), second: week('second', 11), dub: week('dub', 100) } as never }); });
+describe('ticket 1820, 2048 a used-up row says when it resets; "limit reached" only on the agent\u2019s own refusal', () => {
+  it('shows "Week 0% left", or "Week: limit reached" once refused, with the reset, and never the use-before chip, even when the week refills within a day', async () => {
+    act(() => { useAccountMeta.setState({ usage: { main: week('main', 100), second: week('second', 11), dub: { ...week('dub', 100), windows: week('dub', 100).windows.map((w) => ({ ...w, status: 'rejected' })) } } as never }); });
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    for (const name of [/^Dubmate/, /^Main/]) {
+    for (const [name, words] of [[/^Dubmate/, /^Week: limit reached · resets .+ \d\d:\d\d$/], [/^Main/, /^Week 0% left · resets .+ \d\d:\d\d$/]] as const) {
       const row = within(menu).getByRole('radio', { name });
-      expect(row.querySelector('[data-account-left]')?.textContent).toMatch(/^Limit reached · resets .+ \d\d:\d\d$/);
+      expect(row.querySelector('[data-account-left]')?.textContent).toMatch(words);
       expect(row.querySelector('[data-account-use-first]')).toBeNull();
     }
   });
 
   it('says the reset time was not reported when none was', async () => {
-    act(() => { useAccountMeta.setState({ usage: { main: { accountId: 'main', windows: [{ id: 'seven_day', percent: 100 }], updatedAt: Date.now() }, second: week('second', 11), dub: week('dub', 8) } as never }); });
+    act(() => { useAccountMeta.setState({ usage: { main: { accountId: 'main', windows: [{ id: 'seven_day', percent: 100, status: 'rejected', statusAt: Date.now() }], updatedAt: Date.now() }, second: week('second', 11), dub: week('dub', 8) } as never }); });
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    expect(within(menu).getByRole('radio', { name: /^Main/ }).querySelector('[data-account-left]')?.textContent).toBe(C.limit.limited(null));
+    expect(within(menu).getByRole('radio', { name: /^Main/ }).querySelector('[data-account-left]')?.textContent).toBe(C.limit.limited(null, 'Week: limit reached'));
   });
 });
 

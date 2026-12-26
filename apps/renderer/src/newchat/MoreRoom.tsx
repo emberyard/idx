@@ -45,9 +45,11 @@ export function MoreRoom() {
     const w = limitView(usage[p.id], now, { model: '' }).tightest;
     return w ? { p, w, bar: limitBarOf(w) } : undefined;
   };
-  if (tightest(own)?.bar.state !== 'near') return null;
-  // An old reading may no longer be true, so it never recommends an account.
-  const best = offered.filter((p) => p.id !== own.id).flatMap((p) => tightest(p) ?? []).filter((x) => x.bar.state === 'ok' && !x.w.stale)
+  const mine = tightest(own);
+  if (mine?.bar.state !== 'near') return null;
+  // Only an account with more left than this one: the agent's own early warning can come while this one still has the most. An old reading may no
+  // longer be true, so it never recommends an account.
+  const best = offered.filter((p) => p.id !== own.id).flatMap((p) => tightest(p) ?? []).filter((x) => x.bar.state === 'ok' && !x.w.stale && (x.bar.left ?? 0) > (mine.bar.left ?? 0))
     .sort((a, b) => (b.bar.left ?? 0) - (a.bar.left ?? 0))[0];
-  return best ? line('more', WORDS.limit.moreRoom(nameOf(best.p), LIMIT_VIEW.copy.named(best.w.short, best.bar.figure, false)), limitHoverText(best.w, now)) : null;
+  return best ? line('more', WORDS.limit.moreRoom(nameOf(best.p), LIMIT_VIEW.copy.named(best.w.short, best.bar.figure)), limitHoverText(best.w, now)) : null;
 }

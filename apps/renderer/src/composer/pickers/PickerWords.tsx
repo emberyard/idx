@@ -88,7 +88,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor }: { s
           </span>
           {severalAccounts && accountName !== agentName ? <span data-picker-account-words className="flex min-w-0 gap-1"><span aria-hidden className="shrink-0">{'\u00b7'}</span><span data-picker-account className="min-w-0 truncate">{accountName}</span></span> : null}
           {/* ticket 2023, 2048: the chip says why it is amber, not only its hover; the limit is the account's, so it follows the account's name. */}
-          {near ? <span data-picker-left className={cn('shrink-0 whitespace-nowrap tabular-nums', limitTextTone(near.reached ? 'reached' : 'near'))}>{`\u00b7 ${near.words}`}</span> : null}
+          {near ? <span data-picker-left className={cn('shrink-0 whitespace-nowrap tabular-nums', limitTextTone(near.reached ? 'reached' : 'near'))}>{'\u00b7 '}<span data-picker-left-window>{near.words.slice(0, -near.figure.length)}</span>{near.words.slice(-near.figure.length)}</span> : null}
           {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
           {effort ? <span data-picker-effort className="shrink-0 whitespace-nowrap">{`\u00b7 ${WORDS.newChat.effort(effort)}`}</span> : null}
           <ChevronDown aria-hidden className="size-icon-sm shrink-0" />

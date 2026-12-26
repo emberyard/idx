@@ -156,6 +156,8 @@ export interface LimitsRow {
   resetDate: string | undefined;
   /** The window and what is left, in the one way both apps say it ("5-hour 14% left"); undefined = not reported. */
   words: string | undefined;
+  /** The last part of `words`, without the window ("14% left"). */
+  figure: string | undefined;
   /** Amber: low, never from an old reading. */
   low: boolean;
   /** Red: the window is used up. */
@@ -164,13 +166,13 @@ export interface LimitsRow {
 
 export function limitsRow(name: string, view: AccountLimitView | undefined, now: number): LimitsRow {
   const w = view?.tightest;
-  if (!w || (w.used === undefined && !w.reached)) return { name, left: undefined, window: undefined, windowShort: undefined, windowId: undefined, resetIn: undefined, resetDate: undefined, words: undefined, low: false, reached: false };
+  if (!w || (w.used === undefined && !w.reached)) return { name, left: undefined, window: undefined, windowShort: undefined, windowId: undefined, resetIn: undefined, resetDate: undefined, words: undefined, figure: undefined, low: false, reached: false };
   const left = w.reached ? 0 : w.left;
   const reached = w.reached || left === 0;
   // An old reading is never painted amber: it may no longer be true (same rule as `limitBar`).
   const low = !w.stale && !reached && (w.state === 'near' || (left !== undefined && left <= LIMIT_VIEW.bar.lowLeftPercent));
   const bar = limitBarOf(w);
-  return { name, left, words: LIMIT_VIEW.copy.named(w.short, bar.figure, bar.state === 'reached'), window: w.name, windowShort: w.short, windowId: w.id, resetIn: limitTimeLeft(w.resetsAt, now), resetDate: limitResetDate(w.resetsAt, now), low, reached };
+  return { name, left, words: LIMIT_VIEW.copy.named(w.short, bar.figure), figure: bar.figure, window: w.name, windowShort: w.short, windowId: w.id, resetIn: limitTimeLeft(w.resetsAt, now), resetDate: limitResetDate(w.resetsAt, now), low, reached };
 }
 
 /** The message-box figure for the account this chat uses: "35% left \u00b7 1d 13h". Undefined when the account reports nothing. */
