@@ -62,7 +62,7 @@ describe('IDX-1259 background list', () => {
     expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent(/^1 running/);
   });
   it('still lists a running shell job beside an agent, under one count', async () => {
-    const { user } = renderWithIdx(<BackgroundBoth />, {
+    const { user } = renderWithIdx(<BackgroundBoth overview />, {
       state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' }), task({ taskId: 'sh', toolUseId: 'toolu_S', taskType: 'local_bash', status: 'running', description: 'npm run watch' })]),
     });
     const strip = screen.getByTestId('bgboth');

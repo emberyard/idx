@@ -17,6 +17,8 @@ import { ChangesView, resetScopeMemory } from './ChangesView';
 import { tipOf } from '../test/tooltip';
 
 const C = REVIEW.copy;
+// ticket 2034: the per-change strip is drawn only for a file with two or more changes.
+const twoChanges = () => file('src/sort.py', { patch: twoHunks, hunkHashes: ['h1', 'h2'], add: 2, del: 2 });
 const view = (client = reviewHost(), state = reviewState()) => renderWithIdx(<ChangesView projectId="p1" />, { client, state });
 const ready = async () => { await screen.findByTestId('diff-body'); };
 // IDX-1247: in the stacked layout the file list starts closed (each file shows once, as its diff header); the summary opens it.
@@ -100,7 +102,7 @@ describe('changes-view', () => {
     expect(screen.queryByTestId('scope-fallback-note')).toBeNull();
   });
   it('IDX-1183 UX-44: Accept stages: the marks are read again at once for the card and the commit sheet, and no file is written', async () => {
-    const client = reviewHost();
+    const client = reviewHost({ files: [twoChanges()] });
     const { user } = view(client);
     await ready();
     const before = calls(client, 'review.get').length;
@@ -116,7 +118,7 @@ describe('changes-view', () => {
     expect(screen.getAllByRole('button', { name: /^Undo file src\/sort\.py/ })).toHaveLength(1);
     expect(screen.queryByTestId('file-list')).toBeNull();
   });
-  it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {
+  it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change has no strip of its own', async () => {
     const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] })], { source: 'git' }) } });
     const { user } = view(client);
     await ready();
@@ -127,7 +129,8 @@ describe('changes-view', () => {
     await user.click(within(head).getByTestId('file-more'));
     expect(screen.getByRole('menuitem', { name: C.deleteFile })).toBeInTheDocument();
     expect(screen.queryByTestId('hunk-revert')).toBeNull();
-    expect(screen.getByTestId('hunk-accept')).toBeInTheDocument();
+    expect(screen.queryByTestId('hunk-header')).toBeNull();
+    expect(within(head).getByTestId('file-accept')).toBeInTheDocument();
   });
   it('an empty turn, an error with Retry, and a vanished turn copy', async () => {
     const empty = reviewHost({ files: [] });
@@ -400,35 +403,35 @@ describe('hunk-revert and file-revert', () => {
     expect(calls(client, 'session.revert')[1]!.params).toMatchObject({ path: 'src/sort.py', scope: 'commit' });
   });
   it('Whitespace hidden: per-hunk Revert and Accept are off with the reason, and the host is asked without whitespace', async () => {
-    const client = reviewHost();
+    const client = reviewHost({ files: [twoChanges()] });
     const { user } = view(client);
     await ready();
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: C.whitespace }));
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { ignoreWhitespace?: boolean }).ignoreWhitespace).toBe(true));
-    expect(screen.getByTestId('hunk-revert')).toBeDisabled();
-    expect(screen.getByTestId('hunk-accept')).toBeDisabled();
-    expect(screen.getByTestId('hunk-revert')).toHaveAttribute('aria-description', C.needWhitespace);
-    expect(tipOf(screen.getByTestId('hunk-revert').closest('span.inline-flex')!)).toBe(C.needWhitespace); // disabled Button: the wrapper span is the hover target
-    await user.click(screen.getByTestId('hunk-revert'));
+    expect(screen.getAllByTestId('hunk-revert')[0]!).toBeDisabled();
+    expect(screen.getAllByTestId('hunk-accept')[0]!).toBeDisabled();
+    expect(screen.getAllByTestId('hunk-revert')[0]!).toHaveAttribute('aria-description', C.needWhitespace);
+    expect(tipOf(screen.getAllByTestId('hunk-revert')[0]!.closest('span.inline-flex')!)).toBe(C.needWhitespace); // disabled Button: the wrapper span is the hover target
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     expect(calls(client, 'session.revert')).toHaveLength(0);
   });
 });
 
 describe('revert-refused', () => {
   it('shows the reason and the way on in the hunk header, writes nothing, leaves the view consistent', async () => {
-    const client = reviewHost({ overrides: { 'session.revert': () => Promise.reject(conflict()) } });
+    const client = reviewHost({ files: [twoChanges()], overrides: { 'session.revert': () => Promise.reject(conflict()) } });
     const { user } = view(client);
     await ready();
     const before = JSON.stringify(client.disk);
-    await user.click(screen.getByTestId('hunk-revert'));
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     const note = await screen.findByTestId('revert-refused');
     expect(note).toHaveTextContent(C.revertRefused);
     expect(within(note).getByRole('button', { name: C.showInSinceLastCommit })).toBeInTheDocument();
     expect(JSON.stringify(client.disk)).toBe(before);
     // nothing is marked reverted; the lines are still there
     expect(document.querySelector('[data-reverted]')).toBeNull();
-    expect(screen.getAllByTestId('diff-row')).toHaveLength(4);
+    expect(screen.getAllByTestId('diff-row')).toHaveLength(8);
     expect(useToasts.getState().items.some((t) => t.tone === 'error')).toBe(false);
     await user.click(screen.getByTestId('show-in-commit'));
     await waitFor(() => expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'commit'));
@@ -888,7 +891,7 @@ void smallPatch;
 
 describe('ask the agent about a change', () => {
   it('puts the file in the message box, including a binary file', async () => {
-    const { store } = view();
+    const { store } = view(reviewHost({ files: [twoChanges()] }));
     await ready();
     fireEvent.click(within(screen.getAllByTestId('file-header')[0]!).getByTestId('ask-agent'));
     expect(store.getState().composerInsert?.text).toContain(PANES_ASK.about);
@@ -905,10 +908,10 @@ describe('ask the agent about a change', () => {
 
 describe('undo that the host no longer has', () => {
   it('says "Undo no longer available" (not a failure) when the undo copy is gone', async () => {
-    const client = reviewHost({ overrides: { 'session.revertUndo': () => Promise.reject(new RpcError(RpcErrorCode.NotFound, 'Unknown undo: that revert can no longer be undone')) } });
+    const client = reviewHost({ files: [twoChanges()], overrides: { 'session.revertUndo': () => Promise.reject(new RpcError(RpcErrorCode.NotFound, 'Unknown undo: that revert can no longer be undone')) } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByTestId('hunk-revert'));
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     const header = await waitFor(() => { const h = document.querySelector('[data-testid="hunk-header"][data-reverted]')!; expect(h).not.toBeNull(); return h as HTMLElement; });
     await user.click(within(header).getByTestId('hunk-undo-revert'));
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain('Undo no longer available'));

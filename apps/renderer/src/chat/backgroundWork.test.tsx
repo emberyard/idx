@@ -5,6 +5,7 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
+import { OverviewTab } from '../info/OverviewTab';
 import { WorkTab } from '../info/WorkTab';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
@@ -19,9 +20,9 @@ const state = (tasks: TaskPart[], extra = [use('toolu_A', 'Upload the raw files'
   messages: { s1: [...extra, ...tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system' as const, parts: [t], ts: i + 2 }))] },
 });
 
-/* IDX-1552: the thread says one line (BackgroundWork); the rows live in the Details list (BackgroundList). Both are rendered, as the window does. */
+/* IDX-1552: the thread says one line (BackgroundWork); the rows live in Details: a background task in Overview, the rest in Helpers. Both are rendered, as the window does. */
 function Both() {
-  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></div>;
+  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><OverviewTab sessionId="s1" projectId="p1" goTo={() => {}} /><WorkTab sessionId="s1" projectId="p1" /></div>;
 }
 /** The rows are in the Details list: nothing to open. */
 async function openJobs(_user: unknown): Promise<HTMLElement> {
@@ -107,7 +108,6 @@ describe('ticket 393: Background work', () => {
     expect(enc).not.toHaveTextContent('No output reported yet');
     expect(within(enc).queryByRole('meter')).toBeNull(); // never a made-up bar
     expect(within(enc).getByRole('button', { name: 'View log' })).toBeInTheDocument();
-    expect(up.querySelector('[data-bg-state]')).toHaveTextContent('Running');
     // ticket 756: Stop is words, away from View log, and it asks. Escape, Cancel and Enter keep the job running.
     const stopBtn = within(up).getByRole('button', { name: /Stop Upload the raw files/ });
     // "Stop", no ellipsis: it still asks first.

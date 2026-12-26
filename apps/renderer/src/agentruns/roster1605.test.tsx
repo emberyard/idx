@@ -44,7 +44,8 @@ describe('IDX-1605 (a) every helper that is drawn is counted, by kind', () => {
     renderWithIdx(<><StatusLine sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { client, state: state as never });
     await waitFor(() => expect(document.querySelector('[data-info-background]')).not.toBeNull());
     const header = document.querySelector('[data-info-background]')!.textContent;
-    expect(header).toBe('3 helpers working · 3 background jobs');
+    // ticket 2034: the background tasks are Overview's, so the Helpers head counts helpers alone.
+    expect(header).toBe('3 helpers working');
     expect(screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent).toBe('3 helpers working'); // ticket 1796: jobs are the header chip's
   });
 });

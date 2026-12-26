@@ -39,6 +39,13 @@ export function openMade(panes: { open(tab: 'info'): void }, chat: string): void
   panes.open('info');
 }
 
+/** ticket 2034: open Details at what runs behind the chat (Overview lists the background tasks). Asked for by a click, so a hidden Overview comes back. */
+export function openTasks(panes: { open(tab: 'info'): void }): void {
+  showInfoTab('overview');
+  useInfoTab.getState().set('overview');
+  panes.open('info');
+}
+
 /** ticket 2006: a tab with nothing in it is not drawn. The tests of the tabs themselves turn this off. */
 export const EMPTY_TABS_RULE = { on: true };
 

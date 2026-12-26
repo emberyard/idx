@@ -9,7 +9,7 @@ import { diffNum, diffTone } from '../panel/DiffLines';
 import { BodyContext, type BodyCtx, useBody } from './ctx';
 import { CommentBox, Pin, ThreadRow } from './CommentBox';
 import { VIEW } from './config';
-import { type Flat, type Row, lineAnchor, rowAt, type Side } from './flatten';
+import { type Flat, type Row, lineAnchor, onlyHunk, rowAt, type Side } from './flatten';
 import { FileHeader, HunkHeader } from './HunkHeader';
 
 const C = REVIEW.copy;
@@ -54,11 +54,11 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
   return (
     <div data-testid="diff-row" data-kind={l.kind} data-cursor={cursor || undefined} aria-selected={picked || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => { b.act.setCursor(row.key); if (a) b.act.pickLine({ path: row.fm.file.path, side: a.side, line: a.line }); }}
-      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
-      <div className="sticky left-0 layer-raised flex shrink-0 bg-card">
+      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
+      <div className="sticky left-0 layer-raised flex shrink-0 bg-background">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
           {/* ticket 2034: one number (the new file's; a removed line keeps its old one), then the sign. */}
-          <span className={diffNum}>{l.newNo ?? l.oldNo ?? ''}</span>
+          <span className={cn(diffNum, 'text-subtle-foreground')}>{l.newNo ?? l.oldNo ?? ''}</span>
           <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} sign={l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''} />
         </div>
       </div>
@@ -77,7 +77,7 @@ function Half({ row, line, side }: { row: Extract<Row, { t: 'split' }>; line: im
   return (
     <div data-testid="split-cell" data-kind={line.kind} className={cn('flex min-w-0 flex-1 overflow-hidden', diffTone[line.kind], commentable && inRange(b, row.fm.path, side, no) && 'bg-overlay-selected')}>
       <AddSlot path={row.fm.path} side={side} line={commentable ? no : null} hunkHash={row.hunk.hash} pins={commentable ? pins : []} />
-      <span className={diffNum}>{no ?? ''}</span>
+      <span className={cn(diffNum, 'text-subtle-foreground')}>{no ?? ''}</span>
       <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{line.text}</span>
     </div>
   );
@@ -88,7 +88,7 @@ function SplitRow({ row, cursor }: { row: Extract<Row, { t: 'split' }>; cursor: 
   return (
     <div data-testid="split-row" data-cursor={cursor || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => b.act.setCursor(row.key)}
-      data-reveal-group="" className={cn('group/line relative flex type-code text-well-foreground', cursor && cursorRing)}>
+      data-reveal-group="" className={cn('group/line relative flex type-code text-foreground', cursor && cursorRing)}>
       <Half row={row} line={row.left} side="old" />
       <Half row={row} line={row.right} side="new" />
     </div>
@@ -223,7 +223,12 @@ export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend
     return -1;
   };
   const current = (): Row | undefined => rows[curIdx];
-  const hunkOf = (r: Row | undefined): { fm: import('./flatten').FileModel; hunk: import('./flatten').HunkModel } | null => (r && 'hunk' in r ? { fm: r.fm, hunk: r.hunk } : null);
+  const hunkOf = (r: Row | undefined): { fm: import('./flatten').FileModel; hunk: import('./flatten').HunkModel } | null => {
+    if (r && 'hunk' in r) return { fm: r.fm, hunk: r.hunk };
+    const one = r?.t === 'file' ? onlyHunk(r.fm) : undefined;
+    return r?.t === 'file' && one ? { fm: r.fm, hunk: one } : null;
+  };
+  const isChange = (x: Row): boolean => x.t === 'hunk' || (x.t === 'file' && !!onlyHunk(x.fm));
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (typing(e.target) || e.altKey || e.ctrlKey) return;
@@ -236,8 +241,8 @@ export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend
     const fm = r && 'fm' in r ? (r as { fm: import('./flatten').FileModel }).fm : null;
     const go = (i: number): void => { if (i >= 0) { e.preventDefault(); move(i); } };
     switch (e.key) {
-      case ']': go(find(curIdx, 1, (x) => x.t === 'hunk')); break;
-      case '[': go(find(curIdx, -1, (x) => x.t === 'hunk')); break;
+      case ']': go(find(curIdx, 1, isChange)); break;
+      case '[': go(find(curIdx, -1, isChange)); break;
       case '}': go(find(curIdx, 1, (x) => x.t === 'file')); break;
       case '{': go(find(curIdx, -1, (x) => x.t === 'file')); break;
       case 'ArrowDown': if (onBody) go(find(curIdx, 1, navigable)); break;
@@ -261,11 +266,11 @@ export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend
   return (
     <BodyContext.Provider value={ctx}>
       <div className="relative flex min-h-0 flex-1 flex-col">
-      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 layer-sticky w-6 bg-linear-to-r from-card to-transparent" /> : null}
-      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 layer-sticky w-6 bg-linear-to-l from-card to-transparent" /> : null}
+      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 layer-sticky w-6 bg-linear-to-r from-background to-transparent" /> : null}
+      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 layer-sticky w-6 bg-linear-to-l from-background to-transparent" /> : null}
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
-        className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
+        className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-background focus-ring-inset">
         <span ref={probe} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre type-code">{PROBE}</span>
         {pinned ? (
           <div data-testid="pinned-file" className="sticky top-0 left-0 layer-raised-top -mb-9 h-9" style={{ width: ctx.viewportW }}>

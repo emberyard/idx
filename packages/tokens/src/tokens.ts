@@ -85,8 +85,9 @@ export type ColorRole = (typeof COLOR_ROLES)[number];
 const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
   'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.09),
-  'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
-  'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
+  /* Ticket 2034: added and removed lines are the ok and danger colours, quietly: a tint of each, its text ink for the sign and count. */
+  'diff-add': oklch(0.82, 0.11, 152), 'diff-add-surface': tint('ok', 12),
+  'diff-del': oklch(0.8, 0.11, 20), 'diff-del-surface': tint('danger', 14),
   /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
   'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
@@ -164,9 +165,12 @@ const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map(
  * Hues of the context bar's kinds. None may sit in the red or amber band (hue 10 to 95: danger is 22, attn is 57 to 72), because a kind of
  * context is not a state: colour must never mean "warning" on one meter and "kind of content" on the next (IDX-1541).
  */
-export const CONTEXT_HUES = { messages: 255, memory: 210, servers: 155, tools: 120 } as const;
+export const CONTEXT_HUES = { messages: 240, memory: 140, servers: 280, tools: 190 } as const;
+/** Ticket 2034: soft. Tool servers sit in the blue-to-violet band, so their chroma stays at the no-purple limit. */
+const step = (v: number): number => Math.round(v * 1000) / 1000;
 const contextSeries = (l: number, c: number) => ({
-  'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(l, c, CONTEXT_HUES.memory), 'context-servers': oklch(l, c, CONTEXT_HUES.servers), 'context-tools': oklch(l + 0.04, c, CONTEXT_HUES.tools),
+  'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(step(l + 0.02), step(c - 0.01), CONTEXT_HUES.memory),
+  'context-servers': oklch(step(l - 0.02), NO_PURPLE.maxChroma, CONTEXT_HUES.servers), 'context-tools': oklch(l, c, CONTEXT_HUES.tools),
 });
 /**
  * Ticket 1783: the Files tree's git colours, the way VS Code reads them (modified ochre, added and untracked green, deleted red, renamed teal,
@@ -290,7 +294,7 @@ const light: Table = {
   ...gitColours(0.45, 0.12),
   ...cliBrandOthers('light'),
   ...chartSeries(0.55, 0.13),
-  ...contextSeries(0.56, 0.15),
+  ...contextSeries(0.56, 0.1),
   'context-other': n(0.6, 0.01),
 };
 const dark: Table = {
@@ -353,8 +357,8 @@ const dark: Table = {
   ...gitColours(0.78, 0.12),
   ...cliBrandOthers('dark'),
   ...chartSeries(0.76, 0.11),
-  ...contextSeries(0.7, 0.14),
-  'context-other': n(0.58, 0.01),
+  ...contextSeries(0.7, 0.08),
+  'context-other': n(0.6, 0.01),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

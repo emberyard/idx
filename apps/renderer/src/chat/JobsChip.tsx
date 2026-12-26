@@ -1,6 +1,6 @@
 import { TASKS_CHIP } from '#config';
 import { Layers } from 'lucide-react';
-import { openWork } from '../agentruns/agentsMemory';
+import { openTasks } from '../info/infoTab';
 import { useChatRoster } from '../agentruns/useRoster';
 import { usePaneCommands } from '../panel/RightPanel';
 import { cn } from '../lib/cn';
@@ -9,7 +9,7 @@ import { useBackgroundCount, plainJobName } from './backgroundCount';
 
 /**
  * ticket 1796: how many background jobs run behind this chat, as one quiet chip in the header's right group (it replaces the card above the
- * message box). The number is the roster's job count, the same one the Work tab and the sidebar say. A click opens Details at the Work list.
+ * message box). The number is the roster's job count, the same one the sidebar says. A click opens Details at the Overview, which lists them.
  * Hidden at 0. Always the calm colour: a failed job raises Needs you on its own, never through this chip. `compact` keeps the icon and number.
  */
 export function JobsChip({ sessionId, compact = false, className }: { sessionId: string; compact?: boolean; className?: string }) {
@@ -23,7 +23,7 @@ export function JobsChip({ sessionId, compact = false, className }: { sessionId:
   return (
     <Tooltip label={hover}>
       <Button variant="quiet" size="sm" data-testid="jobs-chip" data-compact={compact ? '' : undefined} aria-label={hover}
-        onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('shrink-0 tabular-nums text-muted-foreground', className)}>
+        onClick={() => openTasks(panes)} className={cn('shrink-0 tabular-nums text-muted-foreground', className)}>
         <Layers aria-hidden />
         <span data-jobs-count>{compact ? n : TASKS_CHIP.jobsChip.label(n)}</span>
       </Button>

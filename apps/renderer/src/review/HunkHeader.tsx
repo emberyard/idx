@@ -8,7 +8,7 @@ import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { useBody } from './ctx';
 import { VIEW } from './config';
-import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
+import { type FileModel, type HunkModel, onlyHunk, revertKeyOf } from './flatten';
 import { UndoIcon, WarnIcon } from '../ui/icons';
 
 const C = REVIEW.copy;
@@ -29,7 +29,7 @@ export function StatusLetter({ status }: { status: FileModel['status'] }) {
 /** +a −b, tabular. A side that is zero is left out, so a row never reads "−0". */
 export function Counts({ add, del }: { add: number; del: number }) {
   return (
-    <span data-testid="diff-counts" className="type-meta inline-flex shrink-0 gap-1.5 font-medium tabular-nums">
+    <span data-testid="diff-counts" className="type-caption inline-flex shrink-0 gap-1.5 font-normal tabular-nums">
       {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
       {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
@@ -66,8 +66,11 @@ const named = (iconOnly: boolean, label: string, button: ReactElement<Record<str
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
   const b = useBody();
   const accepted = b.isFileAccepted(fm);
-  const rev = b.reverted.get(fm.path);
-  const refused = b.refused.has(fm.path);
+  // A file with one change has no row for it, so what its keys did (undone, or refused) shows here.
+  const one = onlyHunk(fm);
+  const revKey = b.reverted.has(fm.path) || !one || !b.reverted.has(revertKeyOf(fm.path, one.hash)) ? fm.path : revertKeyOf(fm.path, one.hash);
+  const rev = b.reverted.get(revKey);
+  const refused = b.refused.has(fm.path) || (!!one && b.refused.has(revertKeyOf(fm.path, one.hash)));
   const textual = fm.kind === 'text';
   const canAct = textual && !b.readOnly;
   const notMine = b.scope === 'commit' && b.chatFiles.size > 0 && !b.chatFiles.has(fm.path);
@@ -92,7 +95,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const counts = textual ? <Counts add={fm.file.add} del={fm.file.del} /> : null;
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
-      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 border-t border-separator bg-card pl-4 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
+      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 border-t border-separator bg-background pl-4 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
       <button type="button" data-diff-header aria-expanded={!collapsed} aria-label={`${collapsed ? 'Open' : 'Fold'} ${fm.path}`} onClick={() => b.act.toggleFile(fm.path)}
         className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         <span className="inline-grid size-7 shrink-0 place-items-center">{collapsed ? <ChevronRight aria-hidden className="size-icon-sm text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm text-muted-foreground" />}</span>
@@ -122,7 +125,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           )}
           {counts}
           {fm.file.found || b.noRevert || canDelete ? null : rev ? (
-            rev.undoToken ? named(iconOnly, C.undoRevert, <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" aria-label={`${C.undoRevert} ${fm.path}`} onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button>) : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            rev.undoToken ? named(iconOnly, C.undoRevert, <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" aria-label={`${C.undoRevert} ${fm.path}`} onClick={() => b.act.undoRevert(revKey)}><UndoIcon />{lbl(C.undoRevert)}</Button>) : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
             named(iconOnly, C.revertFile, <Button size="sm" variant="quiet" className={slot} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(C.revertFile)}</Button>)
           )}
@@ -172,8 +175,9 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
       <div style={{ width: b.viewportW }} className="sticky left-0 flex min-w-0 items-center gap-2 pr-2">
         {refused ? <RefusedNote /> : (
           <>
-            <span className="shrink-0 tabular-nums text-muted-foreground">{`Change ${hunk.index + 1} of ${fm.hunks.length}`}</span>
-            <span className="min-w-0 flex-1 truncate type-code-inline text-well-muted">{hunk.header}</span>
+            <Tooltip bare label={hunk.header}>
+              <span aria-description={hunk.header} className="shrink-0 tabular-nums text-muted-foreground">{`Change ${hunk.index + 1} of ${fm.hunks.length}`}</span>
+            </Tooltip>
             {reverted ? <span className="type-caption shrink-0 text-subtle-foreground">{C.reverted}</span> : null}
           </>
         )}

@@ -1,7 +1,7 @@
 import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { PANES_ASK } from '@idx/protocol/config-panes';
-import { REVIEW } from '@idx/protocol/config-review';
+import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import { FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, ReviewComment } from '../host/rpc';
@@ -24,7 +24,7 @@ import { BodyContext, type BodyCtx, type RevertInfo } from './ctx';
 import { STORAGE, VIEW } from './config';
 import { DiffBody, type DiffBodyHandle } from './DiffBody';
 import { FileList } from './FileList';
-import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, lineAnchor, revertKeyOf } from './flatten';
+import { type DraftTarget, type FileModel, type HunkModel, type Row, flatten, lineAnchor, onlyHunk, revertKeyOf } from './flatten';
 import { Counts } from './HunkHeader';
 import { PendingComments } from './PendingComments';
 import { useViewShown } from '../panel/GroupSlot';
@@ -273,11 +273,15 @@ function Changes({ projectId }: { projectId: string }) {
   const fail = (title: string, e: unknown): void => { toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' }); };
   const nextUnaccepted = (after: Row): Row | undefined => {
     const i = flat.rows.indexOf(after);
-    return flat.rows.slice(i + 1).find((r) => r.t === 'hunk' && !r.accepted && !r.reverted);
+    return flat.rows.slice(i + 1).find((r) => {
+      if (r.t === 'hunk') return !r.accepted && !r.reverted;
+      const one = r.t === 'file' ? onlyHunk(r.fm) : undefined;
+      return r.t === 'file' && !!one && !review.isAccepted(r.fm.path, one.hash) && !reverted.has(r.fm.path) && !revertedKeys.has(revertKeyOf(r.fm.path, one.hash));
+    });
   };
   const acceptHunk = (fm: FileModel, h: HunkModel): void => {
     const on = !review.isAccepted(fm.path, h.hash);
-    const here = flat.rows.find((r) => r.t === 'hunk' && r.fm === fm && r.hunk === h);
+    const here = flat.rows.find((r) => (r.t === 'hunk' && r.fm === fm && r.hunk === h) || (r.t === 'file' && r.fm === fm && fm.hunks.length === 1));
     // Accept stages the change: the card and the commit sheet read the marks again at once (nothing is written to any file).
     review.accept(fm.path, h.hash, on, fm.hunks.map((x) => x.hash)).then(() => { if (sessionId) refreshShip(sessionId); }, (e: unknown) => fail("Couldn't accept", e));
     if (on && here) { const nx = nextUnaccepted(here); if (nx) { setCursor(nx.key); body.current?.scrollToKey(nx.key); } }
@@ -439,7 +443,10 @@ function Changes({ projectId }: { projectId: string }) {
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
   const popOut = usePanelPopOut((s) => s.byTab.diff);
+  // ticket 2034: how far ahead is a row of the More menu, not a word in the toolbar.
+  const ahead = git && git.sessionId === sessionId ? git.ahead : 0;
   const menu: MenuEntry[] = [
+    ...(ahead > 0 ? [{ kind: 'item' as const, id: 'ahead', label: SHIP_UI.ahead(ahead), disabled: true, onSelect: () => undefined }] : []),
     { kind: 'item', id: 'fold-generated', label: C.foldGenerated, onSelect: () => setShowGenerated(EMPTY) },
     { kind: 'item', id: 'collapse', label: collapsed.size > 0 ? 'Expand all' : C.collapseAll, onSelect: () => setCollapsed(collapsed.size > 0 ? EMPTY : new Set(parsed.models.map((m) => m.path))) },
     { kind: 'item', id: 'editor', label: C.openInEditor, disabled: !currentFile, onSelect: () => { if (currentFile) editor.open(abs(currentFile)); } },

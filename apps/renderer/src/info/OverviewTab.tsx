@@ -1,5 +1,4 @@
-import { BACKGROUND_WORK, CHAT_INFO, PROJECTS_PAGE, RENDERER, WORDS } from '#config';
-import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { CHAT_INFO, PROJECTS_PAGE, RENDERER } from '#config';
 import { ChevronRight, FileCode, FileText, Image as ImageIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { RunDot } from '../agentruns/RunDot';
@@ -17,13 +16,11 @@ import { compactTime, formatDuration, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { Button, Row, StopConfirm, Tooltip, Truncate, useStopConfirm } from '../ui';
-import { plainJobName, useBackgroundCount } from '../chat/backgroundCount';
+import { Button, Row } from '../ui';
+import { useBackgroundCount } from '../chat/backgroundCount';
+import { Job } from '../chat/BackgroundWork';
 import { ChatAgentRows } from '../chat/ChatAgentRows';
-import { jobTitle } from '../chat/jobs';
-import { CommandWell, stopWords } from '../chat/LiveStatusLine';
 import { useMessageFacts } from '../chat/useMessageFacts';
-import type { TaskPart } from '../chat/timeline';
 import { chatOutputs, type OutputKind, type OutputRow } from './outputs';
 import { shownPath } from './paths';
 import { Section } from './shared';
@@ -56,26 +53,6 @@ function ThisChat({ sessionId, timed, cost }: { sessionId: string; timed: boolea
   );
 }
 
-/** One background task: its exact command, its name and time, and its own Stop (which asks first). The thread folds it to one line meanwhile. */
-function TaskBlock({ task, sessionId, name, now }: { task: TaskPart; sessionId: string; name: string; now: number }) {
-  const actions = useActions();
-  const stop = useStopConfirm();
-  const elapsed = formatDuration(Math.max(0, now - task.startedAt));
-  const command = task.taskType === 'local_bash' || task.detached ? task.description : '';
-  // A detached job without a pid cannot be stopped from here (there is no process to signal).
-  const stoppable = !task.detached || task.pid !== undefined;
-  return (
-    <li data-overview-task={task.taskId} className="flex min-w-0 flex-col pt-px">
-      {command ? <CommandWell command={command} /> : null}
-      <div className="flex min-h-7 min-w-0 items-center gap-2">
-        <Truncate className="min-w-0 flex-1 type-meta text-subtle-foreground" text={`${name} · ${elapsed}`} />
-        {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-overview-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
-      </div>
-      {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(name, elapsed)} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
-    </li>
-  );
-}
-
 /** What the chat left running that is not a helper: its background tasks, and the programs it started on its own. */
 function Tasks({ sessionId }: { sessionId: string }) {
   const bg = useBackgroundCount(sessionId);
@@ -87,7 +64,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
   return (
     <section data-overview-part="tasks" aria-label={CHAT_INFO.overview.tasks(count)} className="flex flex-col">
       <Section title={CHAT_INFO.overview.tasks(count)} />
-      <ul className="flex flex-col">{tasks.map((t) => <TaskBlock key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}</ul>
+      <ul className="flex flex-col">{tasks.map((t) => <Job key={t.taskId} block task={t} sessionId={sessionId} messages={messages} now={now} />)}</ul>
       {bg.ownRunning.length > 0 ? <ul className="flex flex-col"><ChatAgentRows list={bg.ownRunning} now={now} /></ul> : null}
     </section>
   );
@@ -144,7 +121,7 @@ function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: read
             <li key={r.path}>
               <Row title={path} titleFull={`${path}${shown.hover ? ` \u00b7 ${shown.hover}` : ''}`} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
                 meta={<span className="type-meta tabular-nums text-subtle-foreground">{[O.kinds[r.kind], who, full && r.at !== null ? compactTime(r.at, now).replace(/^Today /, '') : null].filter(Boolean).join(' \u00b7 ')}</span>}
-                onClick={() => onOpen(r.path)} className="-mx-2" controlProps={{ className: 'font-mono [&_[data-row-title]]:text-meta', 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
+                onClick={() => onOpen(r.path)} className="-mx-2" controlProps={{ className: '[&_[data-row-title]]:font-mono [&_[data-row-title]]:text-meta', 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
             </li>
           );
         })}

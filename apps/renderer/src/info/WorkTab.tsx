@@ -95,7 +95,7 @@ export function useWorkEmpty(sessionId: string): boolean {
   const lead = useLeadSwitch(sessionId);
   const nothing = useMemo(() => {
     const m = workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages));
-    return entries.length === 0 && failedJobs(messages).length === 0 && m.groups.length + m.other.length + m.finished.length === 0;
+    return entries.length === 0 && failedJobs(messages).length === 0 && m.groups.length + m.finished.length === 0;
   }, [entries, messages, procs]);
   return nothing && !lead.visible;
 }
@@ -105,7 +105,7 @@ export function useWorkEmpty(sessionId: string): boolean {
  * ("3 helpers, 2 working", Stop helpers, the ... menu), then one list: the helpers (name, the step it is on, time; Stop on hover), the running ones
  * first, under a helper its jobs as a count, and for a coordinator chat its Workers as rows that open the Worker chat. A click on a row opens its detail
  * IN PLACE under it (one at a time; Enter opens, Esc closes). The ... menu holds Let this chat start workers, Follow and Copy this list.
- * The background tasks of no helper are listed here too: View log is on them.
+ * A background task of no helper is Overview's (ticket 2034): it is not listed a second time here.
  */
 export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId: string }) {
   const actions = useActions();
@@ -128,10 +128,9 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const inRoster = new Set(entries.map(taskIdOf).filter((x): x is string => x !== undefined));
   // A helper the roster does not list (a program the chat started, or a task whose call is not in the loaded thread) keeps its own row.
   const extraGroups = model.groups.filter((g) => !inRoster.has(g.worker.id));
-  const otherJobs = model.other;
   const finishedExtra = model.finished.filter((i) => !inRoster.has(i.id));
   const jobsOf = (e: RosterEntry): WorkItem[] => { const id = taskIdOf(e); return (id ? model.groups.find((g) => g.worker.id === id)?.jobs : undefined) ?? []; };
-  const now = useNow(running.length + model.groups.length + model.other.length > 0 || failed.length > 0 ? 1000 : 30_000);
+  const now = useNow(running.length + model.groups.length > 0 || failed.length > 0 ? 1000 : 30_000);
   const finishedCount = done.length + finishedExtra.length;
   const finishedAll = useMemo(() => [...done.map((e) => ({ kind: 'entry' as const, e })), ...finishedExtra.map((i) => ({ kind: 'item' as const, i }))], [done, finishedExtra]);
   const capped = useCapped(finishedAll);
@@ -139,7 +138,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const working = useMemo(() => entries.filter((e) => e.run && (e.state === 'working' || e.state === 'needs')).at(-1)?.key ?? null, [entries]);
   useEffect(() => { if (follow && working) useWorkOpen.getState().set(sessionId, working); }, [follow, working, sessionId]);
   const stoppableRows = running.filter((e) => (e.run ? e.run.item.task?.status === 'running' : !!e.worker));
-  const empty = entries.length === 0 && failed.length === 0 && model.groups.length + model.other.length + model.finished.length === 0;
+  const empty = entries.length === 0 && failed.length === 0 && model.groups.length + model.finished.length === 0;
   // Nothing running and nothing finished: the note, and still the tab's menu (the workers switch is reachable on a chat that has none yet).
   if (empty) {
     return (
@@ -162,7 +161,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
       <Section data-info-background="" data-running={String(counts.jobs)} data-helpers={String(counts.helpers)} data-finished={String(finishedCount)}
         title={entries.length > 0 && counts.needs === 0
           ? <span data-roster-line>{WORDS.work.helpers(entries.length, running.length)}</span>
-          : <RosterLine counts={counts} />}
+          : <RosterLine counts={{ ...counts, jobs: 0 }} />}
         action={<span className="flex shrink-0 items-center gap-1 font-normal">
           {stoppableRows.length > 0 ? <Tooltip label={WORDS.work.stopHelpersHelp}><Button size="sm" variant="secondary" data-stop-helpers aria-expanded={stopAll.asking} onClick={stopAll.ask}>{WORDS.work.stopHelpers}</Button></Tooltip> : null}
           <WorkMenu sessionId={sessionId} list={listText} />
@@ -197,7 +196,6 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
           ))}
         </ul>
       ) : null}
-      {otherJobs.length > 0 ? <ul data-bg-group="other" className="flex flex-col">{otherJobs.map((j) => <ItemRow key={j.id} item={j} sessionId={sessionId} messages={messages} now={now} />)}</ul> : null}
       {finishedAll.length > 0 ? (
         <section aria-label={CHAT_INFO.work.finished(finishedCount)} data-bg-finished={finishedCount} className="flex flex-col">
           <div role="list" className="flex flex-col">

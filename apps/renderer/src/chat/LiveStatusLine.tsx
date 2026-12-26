@@ -12,7 +12,7 @@ import { RunMark } from '../agentruns/AgentsRoster';
 import { isActive, type RosterEntry } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
 import type { AgentItem } from '../details/agentFacts';
-import { useInfoTab, type InfoTab } from '../info/infoTab';
+import { openTasks, useInfoTab, type InfoTab } from '../info/infoTab';
 import { usePaneCommands } from '../panel/RightPanel';
 import { isShown } from '../panes/paneLayout';
 import { lastUserAt, plainJobName, useBackgroundCount } from './backgroundCount';
@@ -147,8 +147,8 @@ function useDetailsTab(): InfoTab | null {
 }
 /** Is the Details column showing the Helpers list now? Then the block folds its helpers to one line. */
 const useHelpersInDetails = (): boolean => useDetailsTab() === 'work';
-/** Overview and Helpers both list the background tasks, so the block folds them. */
-const useTasksInDetails = (): boolean => { const t = useDetailsTab(); return t === 'overview' || t === 'work'; };
+/** Overview lists the background tasks, so only then does the block fold them. */
+const useTasksInDetails = (): boolean => useDetailsTab() === 'overview';
 
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
 /** A row is a small button, whose own icon size would blow the 12 px state mark up to 16. */
@@ -227,7 +227,7 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
   return (
     <li data-bg-job={task.taskId} className="flex min-w-0 flex-col">
       <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2 pl-px">
-        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal', ROW_MARK)}>
+        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openTasks(panes)} className={cn('min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal', ROW_MARK)}>
           <StatusGlyph kind="running" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
           <Truncate data-bg-name className={cn(NAME, 'text-left')} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
           <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
@@ -257,7 +257,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
     const what = count > 1 ? CALM_SCREEN.copy.alive(0, count) : tasks[0] ? plainJobName(jobTitle(tasks[0], messages)) : bg.ownRunning[0]!.name;
     return (
       <div data-working-tasks data-tasks-folded className="flex min-w-0">
-        <QuietLine onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)}>
+        <QuietLine onClick={() => openTasks(panes)}>
           <span className="min-w-0 truncate">{WORDS.work.inDetails(count > 1 ? what : WORDS.work.taskInBackground(what))}</span>
         </QuietLine>
       </div>
@@ -268,7 +268,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
       {tasks.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}
       {bg.ownRunning.map((p) => (
         <li key={`${p.pid}:${p.startedAt}`} data-chat-agent={p.pid} className="flex min-w-0">
-          <Button look="text" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
+          <Button look="text" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openTasks(panes)} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
             <StatusGlyph kind="running" label={stateWords(p, now)} title={stateWords(p, now)} />
             <Truncate className={cn(NAME, 'text-left')} text={p.name} />
             <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground">{stateWords(p, now)}</span>
