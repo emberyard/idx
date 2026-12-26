@@ -67,7 +67,7 @@ describe('ticket 935 / clean chat rows', () => {
     // the project sits in its own column on every row
     expect(rows.map((o) => o.querySelector('[data-palette-project]')?.textContent)).toEqual(['billing-api', 'billing-api', 'stenograph', 'billing-api']);
     // every row wears its state glyph (an idle chat too), so the titles share one left edge
-    for (const r of rows) expect(within(r).getByRole('img')).toBeInTheDocument();
+    for (const r of rows) expect(within(r).getAllByRole('img').filter((i) => !i.hasAttribute('data-cli-mark'))).toHaveLength(1);
     // ticket 1941: no Needs you group; a waiting chat is a chat row with its own mark
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     expect(within(chats).getByRole('option', { name: /Pricing copy review/ })).toBeInTheDocument();

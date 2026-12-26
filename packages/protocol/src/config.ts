@@ -6075,7 +6075,7 @@ export const SIDEBAR_ITEMS = [
   // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'The logo of the agent each chat runs on. Off hides it.', default: true },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
   { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.

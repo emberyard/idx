@@ -49,7 +49,7 @@ Button: **secondary by default**, one primary per surface, quiet, danger; sizes 
 
 ## Mac
 
-**Left.** New chat, Search, projects and chats, a quiet foot with the Inbox number. No queues, buttons, progress or tips. A chat row's agent mark is shown only for another agent than the person's usual one. A title takes the whole row; the time takes room only when shown; hover says the whole title. The only "needs you" numbers: the Inbox button (and rail) and the Dock badge. The menu bar and Dock menu stay as outside doors. No number in the window title, Projects table, All chats, New chat, Command K, Quick entry, chat header or Details button.
+**Left.** New chat, Search, projects and chats, a quiet foot with the Inbox number. No queues, buttons, progress or tips. Every chat row shows its agent's mark, the person's usual agent too: many agents share one list. A title takes the whole row; the time takes room only when shown; hover says the whole title. The only "needs you" numbers: the Inbox button (and rail) and the Dock badge. The menu bar and Dock menu stay as outside doors. No number in the window title, Projects table, All chats, New chat, Command K, Quick entry, chat header or Details button.
 
 **Chat, top to bottom**
 

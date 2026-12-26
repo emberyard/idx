@@ -1,0 +1,6 @@
+{
+  "headline": "Every chat shows its agent's icon again",
+  "improved": [
+    "Each chat in the sidebar, All chats, search and the iPhone lists shows the icon of the agent it runs on, Claude too. You can hide it in Settings, Appearance, Chat list."
+  ]
+}
