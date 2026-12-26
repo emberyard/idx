@@ -429,7 +429,7 @@ export async function loadHome(c: Connection): Promise<void> {
     c.call('profile.list', {}).then((profiles) => put({ profiles })),
     c.call('snooze.list', {}).then((snoozes) => put({ snoozes })),
   ]);
-  const facts = Promise.all([loadSafety(c), loadLabs(c), loadUsage(c)]);
+  const facts = Promise.all([loadSafety(c), loadLabs(c), loadUsage(c), loadPicks(c)]);
   let r;
   try { r = await lists; } finally { stop(); }
   if (!fresh()) return;
@@ -449,6 +449,14 @@ export async function loadSafety(c: Connection): Promise<void> {
   const s = await c.call('safety.get', {}).catch(() => null);
   if (wave !== phoneLoadWave || seq !== safetySeq) return;
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
+}
+
+/** IDX-2057: the Mac's starred models and marks. An older Mac refuses the method: the lists then show no stars. */
+export async function loadPicks(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const picks = await c.call('modelPicks.get', {}).catch(() => null);
+  if (wave !== phoneLoadWave) return;
+  if (picks?.starred) useApp.setState({ picks });
 }
 
 /** IDX-747 P6: asks the Mac for the Usage glance. An older Mac refuses the method: that reads as "no usage screen", never an error. */

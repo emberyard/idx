@@ -31,7 +31,7 @@ describe('one limit view on the iPhone app (IDX-1529)', () => {
 
   it('the chat\'s limit, the Usage screen and the inbox read the shared view', () => {
     const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
-    expect(read('chat/ChatLimit.tsx')).toMatch(/chatLimitView\(/);
+    expect(read('chat/ChatLimit.tsx')).toMatch(/planWord\(/);
     expect(read('chat/ChatLimit.tsx')).not.toMatch(/provider === session\?\.kind/);
     expect(read('screens/Work.tsx')).toMatch(/chatLimitGauge\(/);
     expect(read('screens/Work.tsx')).not.toMatch(/near\[r\.session\.kind\]/);

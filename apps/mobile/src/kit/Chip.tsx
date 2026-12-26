@@ -16,13 +16,13 @@ export const CHIP_SIZES = { md: 32 } as const;
 const CHIP_SLOP = (44 - CHIP_SIZES.md) / 2;
 
 /** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter' }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** A permission mode. Every mode, including Bypass, is ink. Every mode draws its bars. */ mode?: string; variant?: ChipVariant }) {
+export function Chip({ label, on, onPress, testID, mark, mode, variant = 'filter', disabled }: { /** Nothing to show behind it: dimmed in place. */ disabled?: boolean; label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** A permission mode. Every mode, including Bypass, is ink. Every mode draws its bars. */ mode?: string; variant?: ChipVariant }) {
   const { c } = useTheme();
   const m = modeInk(c, mode, on ? c['foreground-strong'] : c.foreground);
   const probe = useProbe('target', testID, label, { slop: { top: CHIP_SLOP, bottom: CHIP_SLOP } });
   return (
-    <Pressable ref={probe} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
-      style={({ pressed }) => [st.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? st.pressed : null]}>
+    <Pressable ref={probe} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={{ top: CHIP_SLOP, bottom: CHIP_SLOP }}
+      style={({ pressed }) => [st.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? st.pressed : null, disabled ? st.off : null]}>
       {mark ? <BrandMark id={mark} size={16} /> : null}
       <T style={[TYPE.subhead, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
       {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
@@ -55,5 +55,6 @@ export function Badge({ text, tone = 'neutral', testID }: { text: string; tone?:
 const st = StyleSheet.create({
   chip: { minHeight: CHIP_SIZES.md, maxWidth: '100%', flexShrink: 1, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
   pressed: { opacity: 0.6 },
+  off: { opacity: 0.38 },
   badge: { minHeight: BADGE_SIZES.md, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACE.xs, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.sm },
 });

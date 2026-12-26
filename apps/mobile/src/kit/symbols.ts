@@ -6,6 +6,9 @@ export const SF_SYMBOL = {
   inbox: 'tray',
   folder: 'folder',
   search: 'magnifyingglass',
+  /** IDX-2057: a model that is not, or is, a favourite. */
+  star: 'star',
+  'star-on': 'star.fill',
   pulse: 'waveform.path.ecg',
   plus: 'plus',
   /** New chat (the floating button on the Inbox). */

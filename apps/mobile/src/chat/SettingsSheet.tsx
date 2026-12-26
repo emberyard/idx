@@ -14,8 +14,9 @@ import { Chevron, Grouped, limitTone, MenuRow, Press, Row, T, type IconName, typ
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { PHONE_GRID } from '@idx/tokens';
 import { Sheet } from '../kit';
-import { ProviderMark, providerMarkFor } from '../ProviderMark';
+import { ProviderMark } from '../ProviderMark';
 import { modeChoices, type ModeChoice } from './modes';
+import { useAccountModels, useModelItems, useModelSheet } from './ModelSheet';
 import { BypassConfirmBody } from './BypassConfirm';
 import { ChatActionRow, type ChatAction } from './ChatMenu';
 import { prLine, SendFailure } from './ShipCard';
@@ -25,6 +26,7 @@ const C = PHONE_CHAT_V2.copy;
 const D = PHONE_WEB.copy.details;
 const H = PHONE_CHAT.copy.helpers;
 const NO_MESSAGES: readonly Message[] = [];
+const NO_IDS: readonly string[] = [];
 const NO_SESSIONS: Readonly<Record<string, Session | undefined>> = {};
 const NO_WAITING: Readonly<Record<string, unknown>> = {};
 export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'helpers';
@@ -94,7 +96,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
     const state = stateOf(s);
     return state === 'needs' ? PHONE_WORDS.state.needs_you : state === 'failed' ? H.state.failed : state === 'working' ? (online ? H.state.running : H.lastSeen) : H.chat;
   };
-  const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
+  const currentMode = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   // The account by its id, never the first account of its CLI (IDX-1529).
   const accountLabel = profiles.find((p) => p.id === session?.profileId)?.label ?? null;
@@ -103,13 +105,25 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
   const modelText = compactModelName(modelName ?? session?.model ?? C.modelUnknown, 28);
   // Not memoised: the Mac's rule for Run without asking is read every time the list is drawn.
   const choices = modeChoices(session?.kind, safety.bypassHeld);
+  // IDX-2057: the model page is the shared model sheet, for this chat's own agent only; what it may offer is still the Mac's rule
+  // (`modelPickOf`: its own list, never a billed model).
+  const kind = session?.kind ?? '';
+  const offered = useMemo(() => new Set(models.map((m) => m.id)), [models]);
+  const read = useAccountModels(conn, online, visible && page === 'model' && onModel && session?.profileId ? [session.profileId] : NO_IDS);
+  const raw = session?.profileId ? read[session.profileId] : undefined;
+  const byAgent = useMemo(() => ({ [kind]: (raw ?? models.map((m) => ({ value: m.id, displayName: m.label }))).filter((m) => offered.has(m.value)) }), [kind, raw, models, offered]);
+  const items = useModelItems(byAgent, true);
+  const current = items[kind]?.find((m) => m.value === session?.model) ?? items[kind]?.find((m) => m.label === modelName);
+  const modelSheet = useModelSheet({ conn, online, visible: visible && page === 'model', agents: kind ? [kind] : [], items, selected: current ? { agent: kind, value: current.value } : null, picking,
+    onPick: (_, value) => onModel?.(value), testRow: (value) => `sheet-model-${value}` });
+  const listed = page === 'model' && !confirming && onModel !== undefined && models.length > 0;
   const choose = (mode: PermissionModeId) => {
     // IDX-1343: Run without asking asks once per project, as on the Mac (none where the Mac or this phone already confirmed it). Every Bypass call carries the flag.
     if (mode === 'bypass' && bypassAskNeeded(safety, session?.projectId)) { setConfirming(true); return; }
     onMode(mode, mode === 'bypass');
   };
   const close = () => { setConfirming(false); onClose(); };
-  const mode = permissionModeInfo(current);
+  const mode = permissionModeInfo(currentMode);
   const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
   // Without a diff to open, the changed files are named on their own page.
   const fileCount = !changes && facts ? facts.files.length + facts.hiddenFiles : 0;
@@ -147,24 +161,24 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
   );
   return (
     <Sheet visible={visible} onClose={close} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
-      onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}>
+      onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}
+      {...(listed ? { header: modelSheet.header ?? undefined, footer: modelSheet.footer, fill: true } : {})}>
       {confirming ? (
         <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
       ) : page === 'model' ? (
         <View style={st.root}>
-          <Grouped testID="sheet-models">
-            {onModel && models.length > 0 ? models.map((m, i) => {
-              const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, busy: picking === m.id, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
-              return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
-            }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />}
-          </Grouped>
           {failure}
+          {listed ? modelSheet.body : (
+            <Grouped testID="sheet-models">
+              <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />
+            </Grouped>
+          )}
         </View>
       ) : page === 'mode' ? (
         <View style={st.root}>
           <Grouped testID="sheet-modes">
             {choices.map((m, i) => {
-              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === current, busy: picking === m.id, disabled: !m.available && m.id !== current, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
+              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === currentMode, busy: picking === m.id, disabled: !m.available && m.id !== currentMode, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             })}
           </Grouped>
