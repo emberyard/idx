@@ -99,7 +99,7 @@ export function Job({ task, sessionId, messages, now, block = false }: { task: T
   const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   const meta = (
-    <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
+    <span data-bg-meta className={cn('shrink-0 tabular-nums', !block && 'text-muted-foreground')}>
       {formatDuration(elapsed)}
       {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
       {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
@@ -136,12 +136,12 @@ export function Job({ task, sessionId, messages, now, block = false }: { task: T
       <li data-overview-task={task.taskId} data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 flex-col pt-px type-meta">
         {command ? <CommandWell command={command} /> : null}
         <div className="flex min-h-7 min-w-0 items-center gap-2">
-          <span className="flex min-w-0 flex-1 items-center gap-1 text-subtle-foreground">
+          <span className="flex min-w-0 flex-1 items-center text-subtle-foreground">
             <Truncate text={title} full={hover !== title ? hover : undefined} data-bg-name className="min-w-0" />
-            <span aria-hidden>{'\u00b7'}</span>
+            <span aria-hidden className="whitespace-pre">{' \u00b7 '}</span>
             {meta}
-            {task.taskType.includes('monitor') ? <span data-bg-state className="shrink-0">{stateWord}</span> : null}
-            {stuckLabel}
+            {task.taskType.includes('monitor') ? <span data-bg-state className="ml-1 shrink-0">{stateWord}</span> : null}
+            {stuckLabel ? <span className="ml-1 shrink-0">{stuckLabel}</span> : null}
           </span>
           {opens}
           {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop data-overview-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button></Tooltip> : null}
