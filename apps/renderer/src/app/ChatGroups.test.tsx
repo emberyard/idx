@@ -120,10 +120,10 @@ describe('chat groups', () => {
       expect(Number.parseFloat((el.querySelector('[data-group-chat]') as HTMLElement).style.width)).toBeGreaterThanOrEqual(GROUPS.chatMin);
       expect(el.className).toContain('shrink-0');
     }
-    // Focus is shown by the title's ink alone: no bar, no ring.
+    // ticket 2029: focus is shown by the head's quiet fill: no bar, no ring, and every title keeps its full ink.
     expect(document.querySelector('[data-focus-bar]')).toBeNull();
-    const titles = [...document.querySelectorAll<HTMLElement>('[data-testid="header-title"]')];
-    expect(titles.filter((t) => t.className.includes('text-muted-foreground'))).toHaveLength(1);
-    expect(titles.filter((t) => t.className.includes('text-foreground'))).toHaveLength(1);
+    const heads = [...document.querySelectorAll<HTMLElement>('[data-column-head]')];
+    expect(heads).toHaveLength(2);
+    expect(heads.filter((h) => h.className.includes('bg-hover'))).toHaveLength(1);
   });
 });

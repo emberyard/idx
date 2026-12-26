@@ -481,6 +481,13 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: calc(var(--spacing) * 4.5);
   font-weight: 600;
 }
+/* ticket 2032, 2044: the title of a waiting card on the message box: what runs, and where. */
+@utility request-title {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 600;
+  color: var(--idx-foreground);
+}
 @utility approval-title {
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);
@@ -920,8 +927,8 @@ html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
-/* The engine's line is one surface with the box: no top corners under it. The box's state bar keeps its own shadow. */
-[data-engine-slot] + .composer-surface { border-start-start-radius: 0; border-start-end-radius: 0; }
+/* The engine's line, or the line of work scrolled away, is one surface with the box: no top corners under it. The box's state bar keeps its own shadow. */
+[data-engine-slot] + .composer-surface, [data-slot-item]:not([hidden]):has(> [data-live-above]) + .composer-surface { border-start-start-radius: 0; border-start-end-radius: 0; }
 .composer-surface[data-rail] { --lift: var(--idx-shadow-composer); }
 /* Typed text and placeholder: 16/26. One line is 42 tall with the 16 above it. */
 .composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4); line-height: calc(var(--idx-size-spacing) * 6.5); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 10.5); }
@@ -963,9 +970,9 @@ button[data-picker].text-danger-text {
 /* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
-.composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+.composer-surface [data-send][data-ready]:not([data-waits]):hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 /* The engine is silent: the press is kept (the message waits and is sent once), drawn as off. */
-.composer-surface [data-send][data-ready][data-waits], .composer-surface [data-send][data-ready][data-waits]:hover { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
+.composer-surface [data-send][data-ready][data-waits], .composer-surface [data-send][data-ready][data-waits]:hover { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); }
 .composer-surface [data-open-terminal] { width: auto; min-width: 0; padding-inline: calc(var(--idx-size-spacing) * 4); background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-open-terminal]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {

@@ -9,6 +9,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { sidebarWidthFor } from '../shell/layout';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { UPDATE_RESTART_SHEET } from '#config';
 import { resetRestartSheet, sheetState } from '../shell/restartSheetState';
@@ -287,7 +288,7 @@ describe('IDX-1183 (R2A2, UX-60): the resize handles are not Tab stops; the side
   it('⌃⌘→ / ⌃⌘← nudge the sidebar by the handle step and stop at its bounds', async () => {
     const { user, store } = renderWithIdx(<Probe />, { state: { ...state('idle'), sidebarOpen: true } });
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
-    const before = store.getState().sizes.sidebar;
+    const before = sidebarWidthFor(store.getState().sizes.sidebar, 1600); // ticket 2029: never dragged = the width drawn for this window
     await user.keyboard('{Control>}{Meta>}{ArrowRight}{/Meta}{/Control}');
     expect(store.getState().sizes.sidebar).toBe(before + 16);
     await user.keyboard('{Control>}{Meta>}{ArrowLeft}{ArrowLeft}{/Meta}{/Control}');

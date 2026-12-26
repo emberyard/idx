@@ -390,7 +390,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               if (e.kind === 'separator') return <div key={e.id} role="separator" className="my-1 h-px bg-border" />;
               if (e.kind === 'label') {
                 return (
-                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 type-caption font-semibold text-subtle-foreground">
+                  <div key={e.id} role={e.busy ? 'status' : undefined} className="flex items-center gap-2 px-2 pt-1.5 pb-0.5 sidebar-head text-subtle-foreground">
                     {e.glyph ?? null}{e.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}{e.label}
                   </div>
                 );

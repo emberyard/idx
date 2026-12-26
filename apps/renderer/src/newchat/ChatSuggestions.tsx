@@ -73,7 +73,7 @@ export function ChatSuggestions() {
   return (
     <DropdownMenu label={SUGGEST.copy.heading} side="bottom" align="end" entries={entries} trigger={(p) => (
       <Tooltip label={WORDS.newChat.pastHelp(title(first), formatAge(now - first.lastAt))} className="min-w-0">
-        <Button variant="ghost" size="sm" look="text" {...p} data-chat-suggestions className="min-w-0 gap-1.5 px-2 text-meta text-muted-foreground [&_svg]:size-icon-sm">
+        <Button variant="ghost" size="sm" look="text" {...p} data-chat-suggestions className="min-w-0 gap-1.5 text-meta text-muted-foreground [&_svg]:size-icon-sm">
           <Clock aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 truncate">{WORDS.newChat.pastLikeThis(shown.length)}</span>
         </Button>

@@ -79,7 +79,7 @@ export function FrameHead({ tier, title, hint, who, lead }: { tier: RiskTier; ti
   return (
     <header className="flex min-w-0 shrink-0 flex-col gap-2">
       <CardKind who={who}><RiskLabel tier={tier} hint={hint} lead={lead} className="request-kind" /></CardKind>
-      <h3 data-headline className="type-verb min-w-0 break-words text-foreground">{title}</h3>
+      <h3 data-headline className="request-title min-w-0 break-words">{title}</h3>
     </header>
   );
 }

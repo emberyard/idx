@@ -84,12 +84,6 @@
     "reason": "Column sort, a short 'show more' in a JSON value, and a tree row. Each is a line in a preview, not a Button."
   },
   {
-    "path": "apps/renderer/src/newchat/ChatSuggestions.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Suggestion rows fill the width of the new-chat list."
-  },
-  {
     "path": "apps/renderer/src/panel/BrowserViewConsole.tsx",
     "what": "button",
     "count": 1,

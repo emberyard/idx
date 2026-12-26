@@ -228,7 +228,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
         {changes ? (
           files.length > 0 ? (
             <Tooltip label={C.showChanges}>
-              <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 px-0 text-foreground">
+              <Button look="row" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 text-foreground">
                 <span className="type-ui font-medium">{head}</span>
                 <ChevronRight aria-hidden className={cn('size-icon-sm! shrink-0 transition-quick', list.open && 'rotate-90')} />
               </Button>

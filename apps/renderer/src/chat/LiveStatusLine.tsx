@@ -25,7 +25,6 @@ import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { scrollGlide } from '../lib/flip';
-import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
@@ -147,8 +146,6 @@ function useHelpersInDetails(): boolean {
 
 const MARK = 'inline-flex size-icon-status shrink-0 items-center justify-center';
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
-/** A row is a small button, whose own icon size would blow the 12 px state mark up to 16. */
-const ROW_MARK = '[&_[role=img]_svg]:size-icon-status!';
 
 function HelperMark({ entry }: { entry: RosterEntry }) {
   if (isActive(entry.state)) return <StatusGlyph kind={entry.state === 'needs' ? 'input' : entry.state === 'queued' ? 'idle' : 'running'} label={entry.word} title={entry.word} />;
@@ -161,8 +158,8 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
   const open = () => { const actions = { openPanel: (t: 'info') => panes.open(t) }; if (entry.run) showAgentRun(actions, sessionId, entry.run.id); else openWork(actions, sessionId); };
   const detail = entry.line ?? '';
   return (
-    <Button look="text" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
-      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
+    <Button look="row" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
+      {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="w-full">
       <HelperMark entry={entry} />
       <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
       <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-subtle-foreground" text={detail} />
@@ -185,14 +182,14 @@ function Helpers({ sessionId }: { sessionId: string }) {
   const folded = done.length > AGENT_RUNS.doneShownUpTo && !allDone;
   return (
     <div data-working-helpers={rows.length + extra} className="flex min-w-0 flex-col">
-      <Button look="text" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="h-auto min-h-0 justify-start self-start px-0 py-0.5 text-meta font-normal text-subtle-foreground">
+      <Button look="flush" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="my-0.5 self-start">
         {inDetails ? WORDS.work.inDetails(words) : words}
       </Button>
       {inDetails ? null : (
         <>
           {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} />)}
           {done.length > AGENT_RUNS.doneShownUpTo ? (
-            <Button look="text" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="self-start px-px font-normal text-subtle-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
+            <Button look="row" variant="quiet" size="sm" data-agents-done-fold aria-expanded={allDone} aria-label={AGENT_RUNS.doneFoldLabel(done.length, allDone)} onClick={() => setAllDone((v) => !v)} className="self-start text-subtle-foreground">{AGENT_RUNS.doneFold(done.length)}</Button>
           ) : null}
         </>
       )}
@@ -215,8 +212,8 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
   const stoppable = !task.detached || task.pid !== undefined;
   return (
     <li data-bg-job={task.taskId} className="flex min-w-0 flex-col">
-      <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2 pl-px">
-        <Button look="text" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('min-w-0 flex-1 basis-54 justify-start gap-2 px-0 font-normal', ROW_MARK)}>
+      <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2">
+        <Button look="row" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="flex-1 basis-54">
           <StatusGlyph kind="running" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
           <Truncate data-bg-name className={cn(NAME, 'text-left')} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
           <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
@@ -251,7 +248,7 @@ function Tasks({ sessionId }: { sessionId: string }) {
       {tasks.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}
       {bg.ownRunning.map((p) => (
         <li key={`${p.pid}:${p.startedAt}`} data-chat-agent={p.pid} className="flex min-w-0">
-          <Button look="text" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
+          <Button look="row" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="w-full">
             <StatusGlyph kind="running" label={stateWords(p, now)} title={stateWords(p, now)} />
             <Truncate className={cn(NAME, 'text-left')} text={p.name} />
             <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground">{stateWords(p, now)}</span>
@@ -299,28 +296,25 @@ function showBlock(el: HTMLElement): void {
   scroller.scrollBy?.({ top, behavior: scrollGlide() });
 }
 
-/** Only while the working block is scrolled away: one line above the message box, with the way back to it. */
+/** Only while the working block is scrolled away: one line joined to the top of the message box, with the way back to it. */
 export function LiveAboveBox({ sessionId }: { sessionId: string }) {
   const away = useAway((s) => s.byChat[sessionId]);
-  const width = useReadingWidth();
   const now = useNow(away ? RENDERER.clockTickMs : 0);
   if (!away) return null;
   return (
     <SlotItem rank="quiet" line={away.words}>
-      <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-        <div data-live-above {...railProps(away.mark === 'working' ? 'working' : undefined)} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2">
-          <StatusGlyph kind={away.mark} label={away.words} title={away.words} />
-          <span className="min-w-0 truncate type-ui font-semibold text-foreground">{away.words}</span>
-          {away.since !== null ? <span className="shrink-0 type-meta tabular-nums text-subtle-foreground">{formatDuration(Math.max(0, now - away.since))}</span> : null}
-          <Tooltip label={WORDS.work.showHelp} className="ml-auto shrink-0"><Button size="sm" variant="quiet" data-live-show className="text-meta [&_svg]:size-icon-sm!" onClick={() => showBlock(away.el)}><ArrowDown />{WORDS.work.show}</Button></Tooltip>
-        </div>
+      <div data-live-above {...railProps(away.mark === 'working' ? 'working' : undefined)} className="-mb-2 flex min-w-0 items-center gap-2 rounded-t-xl border border-b-0 border-border bg-card px-4 py-2">
+        <StatusGlyph kind={away.mark} label={away.words} title={away.words} />
+        <span className="min-w-0 truncate type-verb text-foreground">{away.words}</span>
+        {away.since !== null ? <span className="shrink-0 type-meta tabular-nums text-subtle-foreground">{formatDuration(Math.max(0, now - away.since))}</span> : null}
+        <Tooltip label={WORDS.work.showHelp} className="ml-auto shrink-0"><Button size="sm" variant="quiet" look="action" data-live-show className="[&_svg]:size-icon-sm!" onClick={() => showBlock(away.el)}><ArrowDown />{WORDS.work.show}</Button></Tooltip>
       </div>
     </SlotItem>
   );
 }
 
 const HEAD = 'flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-subtle-foreground';
-const HEAD_WORD = 'shrink-0 font-semibold text-foreground';
+const HEAD_WORD = 'shrink-0 type-verb text-foreground';
 
 /** The steps toggle and the turn's time: "5 steps · 4m 12s". */
 function HeadMeta({ since, now }: { since: number | null; now: number }) {

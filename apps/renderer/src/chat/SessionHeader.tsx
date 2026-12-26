@@ -341,7 +341,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   if (!session || !sessionId) return null;
 
   const noDrag = embedded || inBar ? 'app-no-drag' : undefined;
-  const Row = embedded || inBar ? 'div' : 'header';
+  const Head = embedded || inBar ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
@@ -526,7 +526,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   );
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
-    <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
+    <Head ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
       data-chat-state={state} data-column-head={multi || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
         : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', state === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
@@ -541,7 +541,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         <div className="flex min-w-0 items-center gap-1">
           {crumb ? (
             <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
-              <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
+              <Button size="sm" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
               {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
               {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate chat-title text-foreground">{crumb.itemTitle}</span> : null}
             </span>
@@ -624,7 +624,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <McpServers sessionId={sessionId} />
         </Dialog>
       ) : null}
-    </Row>
+    </Head>
   );
   return inBar ? createPortal(<><SlotClaim />{row}</>, slotEl) : row;
 });

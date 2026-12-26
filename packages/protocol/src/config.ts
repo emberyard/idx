@@ -377,7 +377,7 @@ export const WORDS = {
     returnAfterAnswer: '↵ sends this after your answer. Deny sends it with the refusal',
     /** The same line when the card's own button does not take the words: an answer is already picked. */
     returnAfterPick: '↵ sends this after your answer',
-    returnAddsToTurn: '↵ adds this to the running turn, read at the next pause',
+    returnAddsToTurn: '↵ adds this to the running reply, read at the next pause',
     sendingWaits: 'Sending waits',
   },
 
@@ -3290,7 +3290,7 @@ export const GLOSSARY = {
     /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, /Edits only/, /Claude logins/, // the mode is Allow edits
     // ticket 1945: one word per idea (Inbox, To review, Helper, Background task, Later, Undo, Terminal, Usage, Scratch folder)
     /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
-    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode/,
+    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Shell mode/,
     // ticket 2026: the words the new look replaced (`WORDS`).
     /Submit answer|Mark all as reviewed|Copy handoff|Copy the exact command|Review before allowing|Deny and send note/, /[Tt]he background service(?! it loaded)|['"`]Background service(?!', args)/, // the launchctl line in email/facts.ts is about other apps' services
     /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,

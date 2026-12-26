@@ -15,7 +15,6 @@ import { homeTargetProject, isListedProject, isQuickChat, projectLabel } from '.
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { SurfaceSwitch } from './SurfaceSwitch';
 import { Button, DropdownMenu, Tooltip, Truncate, toast } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
 
@@ -89,7 +88,7 @@ function PlaceLine({ view }: { view: boolean }) {
       {view ? <SurfaceSwitch /> : null}
       <span className="ml-auto flex min-w-0 items-center gap-2">
         <ChatSuggestions />
-        {noProjectYet ? <Button size="sm" variant="secondary" className={CARD_BUTTON} data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
+        {noProjectYet ? <Button size="sm" variant="secondary" look="card" data-add-project onClick={() => { void actions.addFolder(); }}>{WORDS.newChat.addProject}</Button> : null}
       </span>
     </div>
   );

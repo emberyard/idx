@@ -5,7 +5,6 @@ import { cn } from '../lib/cn';
 import { loadMessages } from '../store/hydrate';
 import { useClient, useIdxStore } from '../store/context';
 import { Button, Skeleton, Tooltip } from '../ui';
-import { CARD_BUTTON } from '../ui/cardButton';
 
 /** The shape of a chat: two messages from the person (right) and two replies with a block of code. Widths are shares of the column. */
 const SHAPE: readonly (readonly [kind: 'me' | 'line' | 'code', share: string])[] = [
@@ -32,7 +31,7 @@ export function LoadingChat({ sessionId, className }: { sessionId: string; class
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <p data-loading-line className="type-meta text-subtle-foreground">{machine ? WORDS.mac.readingFrom(machine, sec) : WORDS.mac.reading(sec)}</p>
         <Tooltip label={WORDS.mac.loadAgainHelp}>
-          <Button size="sm" variant="secondary" className={CARD_BUTTON} data-load-again onClick={() => void loadMessages(client, store, sessionId)}>{WORDS.mac.loadAgain}</Button>
+          <Button size="sm" variant="secondary" look="card" data-load-again onClick={() => void loadMessages(client, store, sessionId)}>{WORDS.mac.loadAgain}</Button>
         </Tooltip>
       </div>
     </div>

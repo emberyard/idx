@@ -173,7 +173,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
       {/* What happens next, for a screen reader. */}
       <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
       <div data-answer-row className="-mt-1 flex min-h-control-sm min-w-0 flex-wrap items-center gap-2">
-        <DropdownMenu label={W.more} entries={menu} openOn="first" trigger={(t) => <IconButton {...t} size="sm" variant="quiet" label={W.more} data-testid="limit-more" className="-ml-1.5 px-0!"><Ellipsis aria-hidden /></IconButton>} />
+        <DropdownMenu label={W.more} entries={menu} openOn="first" trigger={(t) => <IconButton {...t} size="sm" variant="quiet" label={W.more} data-testid="limit-more" className="-ml-1.5"><Ellipsis aria-hidden /></IconButton>} />
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           {/* The host continues the chat once at the reset (armed here, or by itself when the limit hit). Pressing it again clears it. */}
           <Tooltip label={atReset}><Button size="sm" variant="secondary" data-testid="limit-at-reset" aria-pressed={armed !== undefined} aria-disabled={(noTime && !armed) || undefined} aria-description={atReset}
