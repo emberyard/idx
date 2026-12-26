@@ -1,5 +1,6 @@
 import { paneOfTab, viewOfTab } from '../panes/filesViews';
 import { filesViewOf, usePaneStore } from '../panes/paneStore';
+import { detailsMemory } from '../details/detailsMemory';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
@@ -140,6 +141,7 @@ describe('ticket 530: a shortcut per right-panel tab, and Pop out panel uses the
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
     const { store } = renderWithIdx(<Probe />, { state: state('idle') });
     const fire = (c: MenuCommand) => { for (const f of fires) f(c); };
+    detailsMemory.open('s1', { kind: 'file', id: 'a.md' }); // ticket 2049: Opened comes only with something in it
     const tabs = ['files', 'browser', 'diff', 'terminal', 'details'] as const;
     tabs.forEach((tab, i) => {
       fireEvent.keyDown(window, { key: String(i + 1), code: `Digit${i + 1}`, metaKey: true, ctrlKey: true });

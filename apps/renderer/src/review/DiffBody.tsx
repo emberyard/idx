@@ -24,7 +24,7 @@ export interface DiffBodyHandle {
 function AddSlot({ path, side, line, hunkHash, pins, sign = '' }: { path: string; side: Side; line: number | null; hunkHash: string; pins: readonly import('../host/rpc').ReviewComment[]; /** ticket 2034: the line's +/− stands in the same slot; the button covers it. */ sign?: string }) {
   const b = useBody();
   return (
-    <span style={{ width: VIEW.pinSlot, height: VIEW.rowPx.line }} className="relative inline-grid shrink-0 place-items-center self-start">
+    <span style={{ width: VIEW.pinSlot }} className="relative inline-grid h-5 shrink-0 place-items-center self-start">
       {sign && pins.length === 0 ? <span aria-hidden data-diff-sign="" data-reveal-rest="" className={cn('pointer-events-none absolute', sign === '+' ? 'text-success-foreground' : 'text-diff-del')}>{sign}</span> : null}
       {pins.length > 0 ? <Pin comment={pins[0]!} /> : line === null ? null : (
         <button type="button" data-testid="comment-add" aria-label={`Comment on line ${line}`} tabIndex={-1}
