@@ -4,7 +4,7 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, use
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
-import { ProjectColourDot } from '../shell/PlaceIcon';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -76,15 +76,11 @@ export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
  * ticket 1756: the indent guide of an open project's chats, a file tree's hairline: 1 px, the neutral sidebar border token (never amber or red, never a state),
  * full height of the list, in the gap left of the chat rows under the project's chevron column. It is not a state bar and carries no meaning of its own.
  */
-export function IndentGuide({ shelf = false }: { /** ticket 1757: under a shelf heading (the chats with no project) the guide hangs from the heading's icon, one step left of a project's. */ shelf?: boolean }) {
-  return <span aria-hidden data-indent-guide className={cn('pointer-events-none absolute inset-y-0 w-px bg-sidebar-border', shelf ? 'left-[calc(--spacing(2)+var(--spacing-icon)/2)]' : 'left-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)/2)]')} />;
+export function IndentGuide() {
+  return <span aria-hidden data-indent-guide className="pointer-events-none absolute inset-y-0 left-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)/2)] w-px sidebar-guide" />;
 }
-/**
- * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
- * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
- */
-/** ticket 1877: a project heading with no folder icon. Ticket 1899: a quiet label (13 px, medium, second ink), so it never shouts over the chats under it, which are what a person clicks. */
-const PROJECT_HEADING = '[&_[data-row-title]]:type-meta [&_[data-row-title]]:font-medium [&_[data-row-title]]:text-sidebar-muted-foreground';
+/** ticket 2053 (owner): a project line is a folder and a strong name, so it is never taken for a chat; its chats hang one step in under its line. */
+const PROJECT_HEADING = '[&_[data-row-title]]:type-meta [&_[data-row-title]]:project-title [&_[data-row-title]]:text-sidebar-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -174,6 +170,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       <div className="group/proj relative">
         <Row
           variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay
+          leading={<PlaceIcon project={project} open={expanded} className="size-icon" />}
           editor={renaming ? (
             <InlineEdit value={project.name} label={SANDBOX_NAMING.renameLabel} className="w-full" onDone={(next) => {
               setRenaming(false);
@@ -193,13 +190,13 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           // ticket 1757: ONE icon on the row (the folder, open when its chats are listed), one level in under the shelf heading; the chevron is gone (the row folds on click, → and ←).
           meta={
             // ticket 1757 right grid: R2 a quiet mark (what waits on you, else the working ring), R1 what a folded project says: how many wait, how many work, when it was last used. An open project says nothing (its chats do).
-            <><ProjectColourDot projectId={project.id} /><RowEnd r2Replaced r1Replaced
+            <RowEnd r2Replaced r1Replaced
               r2={mark ? <RowMark kind={mark} label={markWords} />
                 : fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}
               r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
                 : folded && workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
                 : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
-                : <span data-project-count={summary.chats}>{summary.chats}</span>} /></>
+                : <span data-project-count={summary.chats}>{summary.chats}</span>} />
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
@@ -230,6 +227,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
+          <IndentGuide />
           <MasterRow projectId={project.id} nested />
           <TryRows projectId={project.id} />
           {/* ticket 1329: a row with workers under it is taller than one line, so such a list is not windowed. */}

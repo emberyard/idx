@@ -1162,8 +1162,17 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 /* ticket 1813: a question card docked on the message box is drawn inside the box's own surface (one joined surface); a hairline separates it from the text area. */
 [data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
 
-/* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
-[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
+/* ticket 2053 (owner): what belongs to what is seen at a glance: a project one step in, its chats a second step under a line from its folder. The step was 0
+ * for a while ("calmer") and every row looked the same. ticket 1894: always with its unit; a bare 0 makes every calc() that adds to it invalid. */
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 1rem; }
+/* ticket 2053: the line from a parent to what is under it: strong enough to be followed, never a state colour. */
+@utility sidebar-guide {
+  background-color: color-mix(in oklab, var(--idx-sidebar-foreground) 26%, transparent);
+}
+/* ticket 2053: a project's name reads as a folder line, not as a chat. */
+@utility project-title {
+  font-weight: 600;
+}
 [data-calm] [data-section-toggle] > :first-child { display: none; }
 /* ticket 1903: one text edge: New chat, work rows, chats and their "more" lines all start 24 px in (a 16 px mark and an 8 px gap). */
 [data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; }

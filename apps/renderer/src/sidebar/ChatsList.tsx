@@ -20,7 +20,7 @@ import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
 import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
-import { IndentGuide, ShowAllChats } from './ProjectRow';
+import { ShowAllChats } from './ProjectRow';
 import { AllChatsLine, ChatListTail, useChatListLimits } from './ChatListTail';
 import { useAllChatsCount } from '../browse/outside';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
@@ -260,7 +260,6 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
         // ticket 1757: the ⋯ menu (All chats page, the chat sort) in R1. ticket 1899: no New chat here, the row at the top of the sidebar starts the same chat.
         menu={(m) => <ChatsMenu open={m.open} onOpenChange={m.setOpen} hint={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} />}>
         <div className="relative">
-          <IndentGuide shelf />
           <ul ref={listRef} aria-label={SIDEBAR_COLUMN.chats} className="flex flex-col gap-0">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
