@@ -121,7 +121,7 @@ describe('ticket 1602: the range control', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     for (const label of ['Today', '7 days', '30 days', 'This month', 'All time', 'Custom']) expect(within(last7()).getByRole('radio', { name: label })).toBeInTheDocument();
     const words = screen.getByTestId('activity-period').textContent ?? '';
-    expect(words).toMatch(/^\d{1,2} [A-Z][a-z]{2} – \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(words).toMatch(/^\d{1,2}(–| [A-Z][a-z]{2} – )\d{1,2} [A-Z][a-z]{2} \d{4}$/); // ticket 2044: a month is written once
     expect(screen.getByTestId('activity-period').className).toMatch(/whitespace-nowrap/);
   });
   it('All time asks from the first record and says since when', async () => {
@@ -153,7 +153,7 @@ describe('ticket 1602: the range control', () => {
     await user.clear(to);
     await user.type(to, '3 Nov 2026');
     await user.click(screen.getByTestId('range-apply'));
-    await waitFor(() => expect(screen.getByTestId('activity-period')).toHaveTextContent('2 Nov – 3 Nov 2026'));
+    await waitFor(() => expect(screen.getByTestId('activity-period')).toHaveTextContent('2–3 Nov 2026'));
     await user.click(screen.getByTestId('activity-period'));
     await screen.findByTestId('range-apply');
     await user.keyboard('{Escape}');

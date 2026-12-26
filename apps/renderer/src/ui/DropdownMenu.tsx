@@ -515,7 +515,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
       ) : null}
       {subEntry && subRow.current ? (
         <MenuBox key={subEntry.id} label={subEntry.label} entries={subEntry.submenu!} open descriptions={descriptions}
-          nested={{ row: subRow.current, byKey: subByKey.current, back: () => { setSubId(null); (searchRef.current ?? menu.current)?.focus({ preventScroll: true }); }, done: (refocus) => { setSubId(null); close(refocus); } }} />
+          nested={{ row: subRow.current, byKey: subByKey.current, back: () => { setSubId(null); returnFocus(searchRef.current ?? menu.current); }, done: (refocus) => { setSubId(null); close(refocus); } }} />
       ) : null}
     </>
   );
