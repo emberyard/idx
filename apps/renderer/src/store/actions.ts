@@ -503,10 +503,12 @@ function openingTab(s: IdxState): PanelTab {
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
-  const { getState, setState: set } = store;
+  const { getState } = store;
   /** ticket 2035: set only while an action of a reader starts (never across an await): "the chat in front" is then the one being read. */
   let aim: Reading | null = null;
   const get = (): IdxState => (aim ? readingState(getState(), aim) : getState());
+  /** Whatever listens to the store is told the truth, also about a change such an action makes. */
+  const set: IdxStore['setState'] = (part: Parameters<IdxStore['setState']>[0]) => { const was = aim; aim = null; try { store.setState(part); } finally { aim = was; } };
   /** ticket 1930: the panel as asked for. Changes, Reports and Opened are views of Files. */
   const panelOn = (tab: PanelTab, view: FilesViewName | null = viewOfTab(tab)): { open: true; tab: PanelTab } => {
     const key = paneKey(get());
