@@ -29,6 +29,7 @@ import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { Screen, useKeyboardHeight } from '../ui';
 import { rowAge, undoHidden, useAside, useHeldSaid, useResultFacts } from '../workList';
 import { useMarks, type Mark } from './chatMarks';
+import { FirstRun } from './FirstRun';
 import { MessageHits } from './MessageHits';
 import { LaterFold } from './PutAway';
 import { MacLine } from './Work';
@@ -374,7 +375,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
                 <MessageHits conn={conn} query={query} named={results} hidden={hidden}
                   actions={(x, tone) => rowActions(x, tone === 'needs' || tone === 'error', actions.away.has(x.id), actions.ctx)} />
               </>
-            ) : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="chats-welcome" />
+            ) : firstRun ? <FirstRun testID="chats-welcome" />
               : (
                 <>
                   {pinned.length > 0 ? <View><ListHead title={PHONE_WORK.copy.pinned} />{pinned.map((x) => chat(x, true))}</View> : null}

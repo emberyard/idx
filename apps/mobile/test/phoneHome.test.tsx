@@ -1,7 +1,7 @@
 /**
  * Ticket 1375 (owner, 23 Nov: "mobile home page should not be new chat"), with tickets 1904 and 1942: the Inbox is a queue. What needs you first
  * (answerable in place), then results to review, then what is running (live step and time); New chat is a bar at the foot, one tap away.
- * A first-time person with no chats sees a welcome with New chat in the middle and no bar. A link or notification still lands in its chat,
+ * A first-time person with no chats reads that there are none, and starts one from the dock. A link or notification still lands in its chat,
  * and Back from that chat returns to the Inbox.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -190,12 +190,11 @@ describe('the dock', () => {
 });
 
 describe('first run', () => {
-  it('no chats at all: a welcome with New chat in the middle, over the dock', async () => {
+  it('no chats at all: says so, and New chat is in the dock', async () => {
     useApp.setState({ sessions: {}, attention: [], waiting: {}, projects: [] });
     await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('inbox-welcome')).toHaveTextContent(I.welcomeTitle, { exact: false });
-    expect(screen.getByTestId('new-chat')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('inbox-welcome-action'));
+    expect(screen.getByTestId('inbox-welcome')).toHaveTextContent(WORDS.phone.noChats, { exact: false });
+    fireEvent.press(screen.getByTestId('new-chat'));
     expect(useApp.getState().route).toEqual({ name: 'new-chat' });
   });
 });

@@ -45,8 +45,6 @@ export const PHONE_NATIVE = {
     title: 'Inbox',
     newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
     newChatIn: 'New chat in…',
-    welcomeTitle: 'Start your first chat',
-    welcomeHint: 'The Inbox shows Needs you first, then To review, then Working.',
     /** Chats exist, but none moved in the last day (the Recent window). */
     nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
@@ -151,6 +149,10 @@ export const PHONE_NATIVE = {
     alertsSaveFailed: 'That change did not save. Try again.',
     loading: 'Loading…',
     removeRow: 'Forget this Mac',
+    forgetHint: 'Asks you to confirm before this phone forgets the Mac.',
+    version: 'Version',
+    versionBoth: (v: string): string => `${v} on iPhone and Mac`,
+    versionEach: (phone: string, mac: string): string => `${phone} on iPhone \u00b7 ${mac} on Mac`,
     /** Ticket 1819: what Forget this Mac really does. The phone is cleared at once; the Mac is asked to remove it when it can be reached. */
     forgetConfirm: 'This iPhone forgets this Mac and asks the Mac to remove it. If the Mac cannot be reached now, remove this iPhone in IDX Settings, Phone, on the Mac. Pair again to use it.',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
@@ -163,9 +165,9 @@ export const PHONE_NATIVE = {
     macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
-      finished: 'A chat finished',
-      failed: 'A chat failed',
-      stopped: 'A chat was stopped',
+      finished: 'Finished',
+      failed: 'Failed',
+      stopped: 'Stopped',
       supervisor: 'A chat looks stuck',
       limit: 'A usage limit',
       bypass: 'A risky action',

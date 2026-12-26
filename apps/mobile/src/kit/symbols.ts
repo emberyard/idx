@@ -60,6 +60,9 @@ export const SF_SYMBOL = {
   share: 'square.and.arrow.up',
   check: 'checkmark',
   model: 'cpu',
+  /** Ticket 2041: the account a new chat runs on. */
+  user: 'person',
+  offline: 'wifi.slash',
   mode: 'hand.raised',
   /** Phone v2: the ⋯ menu, the list filter, attach, the jump-to-latest arrow, Usage, Projects. */
   more: 'ellipsis',

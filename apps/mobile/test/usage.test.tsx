@@ -71,7 +71,9 @@ describe('Settings limits', () => {
       { label: 'A', provider: 'claude', windows: [{ id: 'five_hour', percent: 91 }, { id: 'seven_day', percent: 45 }, { id: 'seven_day_sonnet', percent: 10 }], reportedAt: now },
     ] } });
     await render(wrap(<LimitSections />));
-    expect(screen.getByTestId('usage-limit-0-five_hour-figure')).toHaveTextContent(/^9% left · Running low$/);
+    // Ticket 2041: the figure stands alone; its one word leads the reset line under the bar.
+    expect(screen.getByTestId('usage-limit-0-five_hour-figure')).toHaveTextContent(/^9% left$/);
+    expect(screen.getByTestId('usage-limit-0-five_hour-reset')).toHaveTextContent(/^Running low/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-five_hour-bar-fill').props.style)).toMatchObject({ width: '9%' });
     expect(screen.getByTestId('usage-limit-0-seven_day-figure')).toHaveTextContent(/^55% left$/);
     expect(StyleSheet.flatten(screen.getByTestId('usage-limit-0-seven_day-bar-fill').props.style)).toMatchObject({ width: '55%' });

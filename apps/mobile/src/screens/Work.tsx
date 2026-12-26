@@ -28,7 +28,7 @@ import { allowSentHaptic } from '../haptic';
 import { asked, loadHome } from '../net';
 import { macLineOf } from '../macOnly';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
-import { openNewChat } from '../newChatOpen';
+import { FirstRun } from './FirstRun';
 import { HeadButton, RootTitle } from '../RootHead';
 import { useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
@@ -41,7 +41,7 @@ import { go, useApp } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, clock, failReason, s, useLate } from '../ui';
 import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, CliMark, cliName, EmptyState, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
+import { Button, CliMark, cliName, HeldMenu, Icon, limitTone, limitWords, Loader, MacCard, menuAccess, Meter, Press, Rail, Row, Sheet, Skeleton, T, TextButton, Toast, type MenuItem, type RailColor } from '../kit';
 import { heldOnly } from '../kit/ContextMenu';
 
 const A = PHONE_REMOTE.app;
@@ -564,7 +564,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     </View>
   );
 
-  // A first-time person (the Mac answered and has no chats at all, archived ones aside): a welcome with New chat in the middle, and no field at the foot.
+  // A first-time person (the Mac answered and has no chats at all, archived ones aside): the same first page as Chats, over the dock.
   const firstRun = loaded && online && !hasChats;
   const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const title = (
@@ -583,7 +583,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       {!loaded
         // Away or removed, the Mac card above says so and offers the one next step.
         ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)
-        : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="inbox-welcome" />
+        : firstRun ? <FirstRun testID="inbox-welcome" />
           // Offline it is only true as of the saved lists, so it says when.
           : parts[0]?.id !== 'needs' && online ? (
             <View style={st.nothing} testID="needs-you-empty">
@@ -606,7 +606,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top}
         viewabilityConfig={ON_SCREEN} onViewableItemsChanged={takeInView}
-        contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: dock.listEnd }]}
+        contentContainerStyle={[st.list, { paddingBottom: dock.listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
@@ -656,8 +656,6 @@ export function MacLine() {
 const st = StyleSheet.create({
   /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
-  /** The first-run welcome, a clear step under the title. Not centred: the system counts the title's own room in the list's height, and the middle of that is too low. */
-  listFirst: { flexGrow: 0, paddingTop: SPACE.xxl * 3 },
   list: { flexGrow: 1 },
   quiet: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
   /** At the largest text the action takes a line of its own; the title is never squeezed. */

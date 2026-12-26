@@ -3,10 +3,9 @@ import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, useWind
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_GRID } from '@idx/tokens';
-import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Press } from './Press';
 import { Icon, IconTile, T, type IconName } from './base';
-import { ROW_SIZES } from './Row';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native fields on the shared contract: Input, Textarea, SearchField, Field (label, hint, error), Switch and Segmented.
@@ -97,7 +96,7 @@ export function SearchField({ value, onChange, placeholder, label, testID, onCan
   );
 }
 
-/** A settings switch row. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
+/** A settings switch row. On is a green track with a tick (ticket 2041), so it never reads like off. */
 export function Switch({ label, hint, value, onChange, disabled, testID, first, icon, showHint }: {
   label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
   /** A leading symbol tile (Settings rows). */ icon?: IconName; /** Show the hint as a line under the label (Settings), not only to VoiceOver. */ showHint?: boolean;
@@ -107,10 +106,13 @@ export function Switch({ label, hint, value, onChange, disabled, testID, first, 
     <View testID={testID} style={[st.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
       {icon ? <IconTile name={icon} color={c.foreground} fill={c.muted} /> : null}
       <View style={st.grow}>
-        <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+        <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{label}</T>
         {hint && showHint ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{hint}</T> : null}
       </View>
-      <NativeSwitch style={st.noShrink} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+      <View style={st.noShrink}>
+        <NativeSwitch accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c['ok-text'] }} thumbColor={value ? c.background : c['foreground-strong']} ios_backgroundColor={c.muted} />
+        {value ? <View style={st.tick} pointerEvents="none"><Icon name="check" color={c.background} size={SPACE.md} /></View> : null}
+      </View>
     </View>
   );
 }
@@ -119,13 +121,14 @@ export function Switch({ label, hint, value, onChange, disabled, testID, first, 
 export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
   const { c } = useTheme();
   return (
-    <View style={[st.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" testID={testID}>
+    <View style={[st.segment, { backgroundColor: c.fill }]} accessibilityRole="radiogroup" testID={testID}>
       {options.map((o) => {
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={({ pressed }) => [st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null, pressed ? { opacity: 0.6 } : null]}>
-            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            style={({ pressed }) => [st.segmentPart, on ? { backgroundColor: c.lift } : null, pressed ? { opacity: 0.6 } : null]}>
+            {on ? <Icon name="check" color={c['foreground-strong']} size={SPACE.lg} /> : null}
+            <T style={[TYPE.secondary, on ? SEMIBOLD : null, st.segmentText, { color: c['foreground-strong'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}
@@ -146,7 +149,9 @@ const st = StyleSheet.create({
   searchLarge: { paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   searchInput: { padding: 0, minHeight: HIT, lineHeight: undefined },
   clear: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center', marginRight: -SPACE.md },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
-  segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
-  segmentPart: { flex: 1, minHeight: SEGMENTED_SIZES.regular, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT + SPACE.xs, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.md },
+  tick: { position: 'absolute', left: SPACE.sm, top: 0, bottom: 0, justifyContent: 'center' },
+  segment: { flexDirection: 'row', padding: SPACE.xs, borderRadius: RADIUS.control, gap: SPACE.xs },
+  segmentPart: { flex: 1, /** A target is never under 44 pt on a touch screen, whatever the contract's size. */ minHeight: HIT, flexDirection: 'row', gap: SPACE.sm - SPACE.xs / 2, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.well, paddingHorizontal: SPACE.sm },
+  segmentText: { flexShrink: 1 },
 });

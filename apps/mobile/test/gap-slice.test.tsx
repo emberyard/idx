@@ -75,6 +75,9 @@ describe('IDX-1113 New chat', () => {
   it('the mode picker lists all four modes in the desktop words; Run without asking can be picked (after the confirmation on the phone)', async () => {
     const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
     await render(wrap(<NewChatScreen conn={conn} />));
+    // Ticket 2041: with words left from a failed start the rows are folded to one line, which opens them.
+    const folded = screen.queryByTestId('new-chat-folded');
+    if (folded) await act(async () => { fireEvent.press(folded); });
     await act(async () => { fireEvent.press(screen.getByTestId('mode-word')); });
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass']) expect(screen.getByTestId(`mode-${id}`)).toBeTruthy();
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);

@@ -103,6 +103,13 @@ export class Connection {
   private lastGood: string | null = null;
   /** When the socket in use went online (one that drops at once must not start a tight loop). */
   private onlineAt = 0;
+  private heard = 0;
+  /**
+   * The last moment the Mac was known to answer on the socket in use (a push, a ping), and when that socket went online: what is on screen is
+   * that fresh, however much later a dead socket is noticed.
+   */
+  get heardAt(): number { return this.heard; }
+  get onlineSince(): number { return this.onlineAt; }
   /** Calls waiting on a socket: refused at once when it is given up, not when the system reports its close (a dead one can take a minute). */
   private readonly waiting = new WeakMap<RpcClient, Set<() => void>>();
   /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
@@ -231,7 +238,7 @@ export class Connection {
       if (!client || this.state !== 'online') return;
       void client.call('host.ping', {}, { timeoutMs: PHONE_REMOTE.app.resumePingMs }).then(() => true, () => false).then((alive) => {
         if (this.client !== client || this.stopped) return;
-        if (alive) this.scheduleKeepalive();
+        if (alive) { this.heard = Date.now(); this.scheduleKeepalive(); }
         else this.replaceDead(client); // a dead socket may never report its close: move on now
       });
     }, every);
@@ -305,6 +312,7 @@ export class Connection {
     this.moveTo(i);
     this.lastGood = this.urls[i]!;
     this.onlineAt = Date.now();
+    this.heard = this.onlineAt;
     this.attempt = 0;
     if (n) {
       this.compat = n;
@@ -321,7 +329,7 @@ export class Connection {
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
     for (const [event, set] of this.handlers) {
       // `set.has(h)`: a handler removed after this socket opened stops here (its own off() reached only the socket it was added on).
-      for (const h of set) attach(event, (payload) => { if (this.client === client && set.has(h)) h(payload); });
+      for (const h of set) attach(event, (payload) => { if (this.client === client && set.has(h)) { this.heard = Date.now(); h(payload); } });
     }
   }
 
@@ -536,6 +544,7 @@ export class Connection {
       this.replaceDead(client);
       return 'reconnected';
     }
+    this.heard = Date.now();
     this.endRound();
     // IDX-1344: back in front on a less preferred address: the preferred ones are tried now (the phone may be home again).
     void this.tryBetter();
@@ -578,6 +587,7 @@ export class Connection {
     const current = this.client;
     const off = current?.on(event, ((payload) => {
       if (this.client !== current || !set.has(handler as AnyHandler)) return;
+      this.heard = Date.now();
       handler(payload);
     }) as (payload: EventPayload<E>) => void);
     return () => { set.delete(handler as AnyHandler); off?.(); };
