@@ -164,6 +164,7 @@ describe('snooze.* over the host', () => {
     const reply = await a.call('session.create', { projectId: project.id, kind: 'claude' });
     const later = Date.now() + 5 * HOUR;
     await a.call('snooze.set', { sessionId: timed.id, wakeAt: later });
+    await new Promise((r) => { setTimeout(r, 5); }); // the list stands by when each was snoozed; the same millisecond would fall back to the chat id
     const list = await a.call('snooze.set', { sessionId: reply.id, wakeAt: null });
     expect(list.map((x) => [x.sessionId, x.wakeAt])).toEqual([[timed.id, later], [reply.id, null]]);
     await waitFor(() => (heard.length >= 2 ? true : undefined));
