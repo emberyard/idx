@@ -1,7 +1,7 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type CellRendererProps, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
@@ -162,8 +162,9 @@ export function cardsInView() {
   };
 }
 const InView = createContext<ReturnType<typeof cardsInView> | null>(null);
+interface CellProps extends ViewProps { item?: unknown }
 /** One cell of the list. A request's cell says where it stands in the list, and that it is gone. */
-function Cell({ item, onLayout, children, style, onFocusCapture }: CellRendererProps<unknown>) {
+function Cell({ item, onLayout, children, style, onFocusCapture }: CellProps) {
   const view = useContext(InView);
   const card = item as Partial<Item> | undefined;
   const id = card?.t === 'needs' ? card.id : undefined;
