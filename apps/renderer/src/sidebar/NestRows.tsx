@@ -44,7 +44,7 @@ export function NestFoldLine({ open, text, label, onToggle, parentId }: { open: 
 // each row starts one 16 px step in (ROW_UNDER) and the elbow ends just before it.
 const NEST_IN = 'ms-[calc(var(--spacing-tree-indent)*2+--spacing(2))]';
 const GUIDE_X = 'left-[calc(var(--spacing-icon)/2)]';
-const GUIDE = 'pointer-events-none absolute bg-sidebar-border';
+const GUIDE = 'pointer-events-none absolute sidebar-guide';
 const GUIDE_MID = 'h-[calc(var(--spacing-control)/2)]';
 const ELBOW = 'top-[calc(var(--spacing-control)/2)] h-px w-2.5';
 
