@@ -999,10 +999,11 @@ function useCanHandOff(chatId: string | null): boolean {
 /** The room left on one account, every window it reports, resets on hover; `name` leads the line when several are listed. An account with no reading says nothing (never 0). */
 function RoomLine({ profile, name }: { profile: Profile; name?: string | undefined }) {
   const usage = useAccountMeta((s) => s.usage[profile.id]);
+  const status = useAccountMeta((s) => s.status[profile.id]);
   const chatId = useChatSessionId();
   const model = useIdx((s) => (chatId ? latestUsage(s.messages[chatId] ?? [])?.model ?? s.sessions[chatId]?.model ?? null : null));
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
-  if (capabilitiesOf(profile).usageStyle !== 'plan-windows') return null;
+  if (capabilitiesOf(profile).usageStyle !== 'plan-windows' || accountSignedOut(status, usage)) return null;
   const refused = accountRefusal(usage);
   if (refused !== undefined) return <p data-tray-room className={cn('px-2.5 py-1 type-caption', limitTextTone('reached'))}>{ACCOUNT_REFUSED.hover(profile.label, refused)}</p>;
   const windows = limitView(usage, now, { model }).windows.filter((w) => w.used !== undefined);
