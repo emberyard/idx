@@ -16960,7 +16960,7 @@ export const NEW_CHAT_CLI = {
   default: 'last' as StartCliId,
   label: 'New chats start with',
   /** IDX-2036: Settings ▸ Chats: the one row with the three things a new chat starts with. */
-  rowCopy: { label: 'A new chat starts with', help: 'A project can choose its own', agent: 'Agent', opens: 'Opens as', permissions: 'Permissions', linksTitle: 'Titles, links and files', labs: 'Labs', labsHelp: 'Features still being tried' },
+  rowCopy: { label: 'A new chat starts with', help: 'A project can choose its own', agent: 'Agent', opens: 'Opens as', permissions: 'Permissions', linksTitle: 'Titles, links and files', voice: 'Voice and dictation', labs: 'Labs', labsHelp: 'Features still being tried' },
   lastLabel: 'Last used',
   hint: 'The agent a new chat opens on. Last used follows the chat you started most recently.',
   projectHint: 'Overrides Settings for this project only.',

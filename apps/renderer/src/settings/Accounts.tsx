@@ -600,7 +600,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
-          {outLine || identity === account.label || identity === AGENT_CHOICE_LABEL[info.agent] ? null : (
+          {outLine || (!details && builtIn && alone) || identity === account.label || identity === AGENT_CHOICE_LABEL[info.agent] ? null : (
             <Tooltip bare label={info.label ?? ''}>
               <p data-testid="account-auto-label" className="type-meta text-subtle-foreground [overflow-wrap:anywhere]">{identity}</p>
             </Tooltip>

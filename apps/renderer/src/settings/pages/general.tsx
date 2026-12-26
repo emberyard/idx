@@ -110,7 +110,7 @@ function MoreBlock() {
   return (
     <Section name="More">
       <div data-advanced="general" className="flex flex-col">
-      <MoreBlockRow id="voice" label={DICTATION.copy.settings.name} wanted={voice || fold}>
+      <MoreBlockRow id="voice" label={W.voice} wanted={voice || fold}>
         <VoiceNotesCard name={DICTATION.copy.settings.name} title={DICTATION.copy.settings.title} intro={DICTATION.copy.settings.intro} />
       </MoreBlockRow>
       {hasLabs ? (
