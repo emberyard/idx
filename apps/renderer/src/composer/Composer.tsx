@@ -380,7 +380,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => {
     if (!insert || !focused) return;
     endSearch();
-    editText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
+    // A command only works at the start: it goes in front of what is typed, once.
+    editText((t) => insert.command ? (t.startsWith(insert.text) ? t : `${insert.text}${t}`) : `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
     idxStore.setState({ composerInsert: null });
   }, [insert, focused, idxStore, editText, endSearch]);
 

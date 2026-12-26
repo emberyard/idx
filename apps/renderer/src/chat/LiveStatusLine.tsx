@@ -3,11 +3,12 @@ import { useEngine } from '../app/engine';
 import { useStopChat } from './stopChat';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
-import { ArrowDown, Check, ChevronRight, Copy, LifeBuoy, Square, X } from 'lucide-react';
+import { ArrowDown, ChevronRight, Copy, LifeBuoy, Square } from 'lucide-react';
 import { createContext, memo, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { openWork, showAgentRun } from '../agentruns/agentsMemory';
+import { RunMark } from '../agentruns/AgentsRoster';
 import { isActive, type RosterEntry } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
 import type { AgentItem } from '../details/agentFacts';
@@ -149,16 +150,9 @@ const useHelpersInDetails = (): boolean => useDetailsTab() === 'work';
 /** Overview and Helpers both list the background tasks, so the block folds them. */
 const useTasksInDetails = (): boolean => { const t = useDetailsTab(); return t === 'overview' || t === 'work'; };
 
-const MARK = 'inline-flex size-icon-status shrink-0 items-center justify-center';
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
 /** A row is a small button, whose own icon size would blow the 12 px state mark up to 16. */
 const ROW_MARK = '[&_[role=img]_svg]:size-icon-status!';
-
-function HelperMark({ entry }: { entry: RosterEntry }) {
-  if (isActive(entry.state)) return <StatusGlyph kind={entry.state === 'needs' ? 'input' : entry.state === 'queued' ? 'idle' : 'running'} label={entry.word} title={entry.word} />;
-  const Icon = entry.state === 'failed' ? X : Check;
-  return <span role="img" aria-label={entry.word} className={MARK}><Icon aria-hidden className={cn('size-icon-status!', entry.state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
-}
 
 function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string }) {
   const panes = usePaneCommands();
@@ -167,7 +161,7 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
   return (
     <Button look="text" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
       {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className={cn('w-full min-w-0 justify-start gap-2 px-px font-normal', ROW_MARK)}>
-      <HelperMark entry={entry} />
+      <RunMark state={entry.state} label={entry.word} />
       <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
       <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-subtle-foreground" text={detail} />
       {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(entry.ranMs)}</span> : null}

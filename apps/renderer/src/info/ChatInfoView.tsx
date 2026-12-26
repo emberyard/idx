@@ -166,6 +166,8 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
         { kind: 'item', id: 'hide', label: L.hide, disabled: lockedWork || tabs.length <= 1, onSelect: () => hideInfoTab(id) },
       ]);
     })();
+  // A link to another tab is a click asking for it, so a hidden one comes back.
+  const goTo = (t: InfoTab): void => { showInfoTab(t); set(t); };
   const onContextMenu = (e: MouseEvent<HTMLElement>) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-info-tab]');
     if (!el) return;
@@ -193,11 +195,11 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
         ) : null}
         <TopLine sessionId={sessionId} />
         <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className={cn('focus-visible:outline-2 focus-visible:outline-ring', (tab === 'usage' || tab === 'tools') && 'pt-3')}>
-          {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
+          {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={goTo} />
             : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
             : tab === 'usage' ? <UsageTab sessionId={sessionId} />
             : tab === 'tools' ? <ToolsPart sessionId={sessionId} />
-            : <ContextTab sessionId={sessionId} goTo={set} />}
+            : <ContextTab sessionId={sessionId} goTo={goTo} />}
         </div>
       </div>
     </section>

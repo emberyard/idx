@@ -107,7 +107,7 @@ function Missing({ sessionId, noCost }: { sessionId: string; noCost: boolean }) 
   if (!canGoal) return <p data-overview-missing className="type-meta flex min-h-7 items-center text-muted-foreground">{words}</p>;
   return (
     <div>
-      <Button size="sm" variant="quiet" data-overview-missing className="-ml-3 text-muted-foreground" onClick={() => actions.mentionInComposer(T.goalCommand)}><ChevronRight aria-hidden />{words}</Button>
+      <Button size="sm" variant="quiet" data-overview-missing className="-ml-3 text-muted-foreground" onClick={() => actions.mentionInComposer(T.goalCommand, { command: true })}><ChevronRight aria-hidden />{words}</Button>
     </div>
   );
 }

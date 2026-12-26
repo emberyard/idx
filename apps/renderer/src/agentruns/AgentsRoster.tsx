@@ -63,9 +63,10 @@ export function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string
   );
 }
 
-/** A helper's mark, the same shapes as in the thread's working block. */
-function RunMark({ state, label }: { state: RosterEntry['state']; label: string }) {
+/** A helper's mark, here and in the thread's working block. A stopped one wears the empty ring, never the finished check. */
+export function RunMark({ state, label }: { state: RosterEntry['state']; label: string }) {
   if (isActive(state)) return <StatusGlyph kind={state === 'needs' ? 'input' : state === 'queued' ? 'idle' : 'running'} label={label} title={label} />;
+  if (state === 'stopped') return <StatusGlyph kind="idle" hollow label={label} title={label} />;
   const Icon = state === 'failed' ? X : Check;
   return <span role="img" aria-label={label} className="inline-flex size-icon-status items-center justify-center"><Icon aria-hidden className={cn('size-icon-status!', state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
 }

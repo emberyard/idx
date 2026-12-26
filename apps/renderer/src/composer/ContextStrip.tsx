@@ -3,6 +3,7 @@ import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { ChevronDown, GitBranch, Server } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { registerHeaderBranch } from '../ship/shipStore';
 import { useHostUi } from '../host/hostSession';
 import { copyText } from '../lib/clipboard';
 import { ProjectMenu, useDraftBranch } from '../newchat/InRow';
@@ -107,6 +108,8 @@ export function HeaderBranch({ sessionId, compact, tight = false, className, lea
   const branchName = badge?.branch ?? null;
   const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
   const visible = ownCopy || !branchName ? projectBranch : branchName;
+  const said = !!visible && !compact && !(tight && !ownCopy);
+  useEffect(() => (said ? registerHeaderBranch(sessionId) : undefined), [said, sessionId]);
   // ticket 2008: with no room, only a chat in its own copy keeps the button (icon): it is the one way to bring its changes in.
   if (!visible || (tight && !ownCopy)) return null;
   const chip = branchChipText(shortBranch(visible), ownCopy);
