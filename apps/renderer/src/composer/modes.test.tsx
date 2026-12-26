@@ -28,8 +28,9 @@ describe('permission mode picker (IDX-12)', () => {
     expect(screen.getByRole('menuitem', { name: MODE_MENU.more })).toBeInTheDocument();
     const bypass = items[2]!;
     expect(within(bypass).getByText(MODE_MENU.lines.bypass)).not.toHaveClass('sr-only');
-    // IDX-1183 R3-34: Bypass is not a red label; the shield stays.
-    expect(bypass).not.toHaveClass('text-danger-text');
+    // ticket 2055: the one red row.
+    expect(bypass).toHaveClass('text-danger-text');
+    expect(items[0]).not.toHaveClass('text-danger-text');
     expect(bypass.className).not.toMatch(/warning|attn/);
     expect(bypass.querySelector('svg')).toHaveClass('lucide-shield-alert');
     expect(items.every((i) => i.querySelector('svg'))).toBe(true);
@@ -112,10 +113,10 @@ describe('permission mode picker (IDX-12)', () => {
     expect(usePrefs.getState().runWithoutAskingSeen).toBe(true);
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 
-    // The host echoes the new mode; the chip stays the same ink as every other mode (the bypass colour rule).
+    // The host echoes the new mode; the chip carries the mark styles.css paints red (ticket 2055).
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Run without asking' });
-    expect(chip.className).not.toMatch(/danger/);
+    expect(chip).toHaveAttribute('data-mode-caution');
     expect(chip).not.toHaveClass('bg-danger-surface');
     expect(chip.className).not.toMatch(/warning|attn/);
     expect(chip).not.toHaveClass('text-muted-foreground'); // cn() drops the grey: no CSS-order fight

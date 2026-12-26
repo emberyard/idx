@@ -131,6 +131,24 @@ export const PHONE_NATIVE = {
     choose: (what: string): string => `Choose the ${what.toLowerCase()}`,
     account: 'Account',
   },
+  /** IDX-2057: the one model sheet and the account and context line beside it. Agent, place and account words are `COMPOSER_PICKERS`. */
+  picker: {
+    /** New chat's account row when there is one account to speak of. */
+    limit: 'Limit',
+    search: 'Search agents and models',
+    searchModels: 'Search models',
+    noFavourites: 'No favourites yet. The star on a model keeps it here.',
+    favouritesOldMac: 'Favourites need IDX 0.1.103 on your Mac.',
+    starFailed: 'The Mac did not save that. Try again.',
+    addStar: (model: string): string => `Add ${model} to favourites`,
+    removeStar: (model: string): string => `${model}: remove from favourites`,
+    contextHeading: 'This chat\u2019s context',
+    contextUsed: (pct: number): string => `${pct}% used`,
+    contextSpoken: (pct: number): string => `Context ${pct}% used`,
+    contextUpdating: 'Updating after compaction',
+    contextNotReported: 'Context not reported yet',
+    opens: 'Shows this chat\u2019s context and your limits',
+  },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
     verdict: (state: string, left: number, window: string): string => `${state} · ${left}% left of ${window}`,

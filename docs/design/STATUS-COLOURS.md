@@ -34,7 +34,7 @@ Red is only:
 
 - a destructive action (delete, the danger button, a high-risk word)
 - a failed result
-- a chat that runs without asking (the word on the box and in the header pill)
+- a chat that runs without asking (the mode's words on the message box and in its menu; a chat shown as its terminal says it in the header, because it has no box)
 
 Red is not any other mode, not a stopped or paused chat, and not Hold to allow.
 

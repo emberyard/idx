@@ -91,9 +91,9 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
             />
           ) : null}
         </svg>
-        {/* ticket 1259: the ring is never a bare glyph: with a reading it carries its number; without one the popover says why. */}
+        {/* ticket 2057: a plain ring until the chat is nearly full; then it says how full, always with "used" (the plan says "left"). */}
         {text !== undefined ? <span data-context-pct={known || undefined} data-short={short || undefined} className={cn('type-meta tabular-nums whitespace-nowrap', !known && 'text-subtle-foreground')}>{text}</span>
-          : known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
+          : near || full ? <span data-context-pct className="type-meta tabular-nums whitespace-nowrap">{CONTEXT_RING.used(Math.round(pct))}</span> : null}
       </button>
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start" className="w-80" fromAnchor>

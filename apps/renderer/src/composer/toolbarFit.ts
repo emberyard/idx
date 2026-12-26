@@ -125,11 +125,11 @@ const width = (el: Element | null): number => el?.getBoundingClientRect().width 
  */
 const asideWidth = (el: Element): number => width(el) - Array.from(el.querySelectorAll('[data-picker]')).reduce((sum, c) => sum + width(c), 0);
 
-/** ticket 2035: what gives way when the row cannot hold every word, in this order. The account goes before the model is cut; its mark and the hover still say it. */
+/** ticket 2035, ticket 2057: what gives way when the row cannot hold every word, in this order. The account's name goes before the model is cut;
+ * what is left always stays, and the hover still says the name. */
 const FOLD_ORDER = ['hint', 'effort', 'account', 'mode'] as const;
-/** Near a plan limit the account's name outlasts the limit's words: a limit with no account beside it says nothing. Its window goes first, then the figure
- * (the amber and the hover stay). */
-const FOLD_ORDER_NEAR = ['hint', 'effort', 'mode', 'window', 'left', 'account'] as const;
+/** Near a plan limit the account's name outlasts the mode's word: a limit with no account beside it says less. */
+const FOLD_ORDER_NEAR = ['hint', 'effort', 'mode', 'account'] as const;
 
 /** Lists on the row (`data-tight`) the words that must go so the model's name is whole. The right cluster is measured at the width it would like to have.
  * False: this row has no right cluster, or no width yet. */
@@ -143,7 +143,7 @@ function foldWords(el: HTMLElement, room: number, gap: number): boolean {
     const kids = Array.from(el.children).filter((c) => getComputedStyle(c).position !== 'absolute').map(width).filter((w) => w > 0);
     return kids.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, kids.length - 1) > room + 0.5;
   };
-  const order: readonly string[] = el.querySelector('[data-picker-left]') ? FOLD_ORDER_NEAR : FOLD_ORDER;
+  const order: readonly string[] = el.querySelector('[data-picker="account"]:is([data-low], [data-reached])') ? FOLD_ORDER_NEAR : FOLD_ORDER;
   for (let n = 1; n <= order.length && over(); n++) el.dataset.tight = order.slice(0, n).join(' ');
   trail.style.removeProperty('flex');
   trail.style.removeProperty('width');
@@ -170,8 +170,6 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => {
     delete c.dataset.iconOnly;
     c.querySelector<HTMLElement>('[data-picker-label]')?.style.removeProperty('display');
-    // ticket 1573: the account chip's own steps: name and time first, then the figure too (mark only).
-    c.querySelectorAll<HTMLElement>('[data-picker-extra], [data-account-figure]').forEach((x) => x.style.removeProperty('display'));
   });
   const contentW = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
   const folded = foldWords(el, contentW, gap);
@@ -188,13 +186,6 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
     f.chip.dataset.iconOnly = 'true';
     const label = f.chip.querySelector<HTMLElement>('[data-picker-label]');
     if (label) label.style.display = 'none';
-    // ticket 1573: the account chip keeps its percent ("74%") when only the words give way; the mark alone when even that does not fit.
-    f.chip.querySelectorAll<HTMLElement>('[data-picker-extra]').forEach((x) => { x.style.display = 'none'; });
-    if (f.role === 'account') {
-      const trail = f.chip.closest<HTMLElement>('[data-trail]');
-      const over = el.scrollWidth > el.clientWidth + 1 || (trail !== null && trail.scrollWidth > trail.clientWidth + 1);
-      if (over) { f.chip.dataset.iconOnly = 'mark'; f.chip.querySelectorAll<HTMLElement>('[data-account-figure]').forEach((x) => { x.style.display = 'none'; }); }
-    }
   }
   const raw = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');

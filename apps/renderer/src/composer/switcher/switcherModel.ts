@@ -4,12 +4,14 @@ import { veniceIdOf } from '@idx/protocol/config-venice';
 import { limitBar, limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, LIMIT_REACHED, CHAT_OPTIONS, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
 import type { AccountStatus, AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
+import { costOf, namedUncensored, placeOf, uncensoredSource } from './places';
+import { isLocalRow } from './pickerScope';
 import { formatTokens } from '../../lib/format';
 import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
 import { isReached, topWindow } from '../../accounts/meta';
@@ -25,7 +27,7 @@ import { accountShortNames } from '@idx/protocol/account-label';
  * ticket 1266: the pure half of the one model picker. Everything the tray draws is computed here from plain data (accounts, their usage
  * readings, each account's model list, the chat in front), so the rules are unit-tested without a DOM: limit state per account, the
  * rows per account and across every agent for a search, favourites, the ⌘1–⌘9 rows, the options of the highlighted model, what a pick
- * does (in place, another account, carry the chat to another agent, or refused with the reason) and the mode a carried chat starts in.
+ * does (in place, another account, another agent, or refused with the reason).
  */
 
 const C = MODEL_SWITCHER.copy;
@@ -148,12 +150,14 @@ export interface PickRow {
   accountShort?: string;
   value: string; label: string; description?: string; tags: string[]; auto: boolean; custom: boolean; billed: boolean;
   mark?: string;
+  /** ticket 2057: the person's own uncensored mark; the model runs on this Mac; its provider says it is free. */
+  marked?: boolean; local?: boolean; free?: boolean; /** The name of the place it runs, as its heading says it. */ home?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
   /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
   venice?: NonNullable<ModelInfo['venice']>;
   /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
-  header?: { provider: string; count: number; open: boolean };
+  header?: { provider: string; count: number; open: boolean; /** ticket 2057: "Show all N" of one place of OpenCode's list. */ place?: string };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean; /** Ticket 1752: a group of one provider's models: its rows show the model name only; the provider is the heading. */ provider?: string }
 
@@ -172,8 +176,19 @@ export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | und
   if (r.venice === undefined) return [V.notReported];
   return [r.venice.privacy ? V.privacyHover[r.venice.privacy] : '', V.priceHover(r.venice.inputPerM ?? null, r.venice.outputPerM ?? null), r.venice.uncensored === true ? V.uncensoredHover : ''].filter((t) => t !== '');
 };
-/** True for a Venice model Venice marks uncensored (the Uncensored filter). */
-export const isUncensoredRow = (r: { venice?: PickRow['venice'] | undefined; auto: boolean; header?: unknown }): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
+/** ticket 2057: an uncensored model (the person's mark, else Venice's flag, else its own words). */
+export const isUncensoredRow = (r: Pick<PickRow, 'value' | 'auto'> & { header?: PickRow['header'] | undefined; venice?: PickRow['venice'] | undefined; label?: string; marked?: boolean | undefined }): boolean => r.header === undefined && !r.auto && uncensoredSource({ ...r, label: r.label ?? '' }) !== null;
+
+/** A row with the person's mark, where it runs and its known cost, and the Uncensored tag said once (not where its own name already says it). */
+export function describedRow(r: PickRow, marked: boolean | undefined, account: Pick<SwitchAccount, 'agent' | 'profile'> | undefined, custom?: ReadonlyMap<string, string>): PickRow {
+  if (r.auto) return r;
+  const place = account?.agent === 'opencode' ? placeOf(r, custom) : undefined;
+  const row: PickRow = { ...r, ...(marked !== undefined ? { marked } : {}), ...(place?.kind === 'mac' || isLocalRow(r, account) ? { local: true } : {}), ...(place && costOf(r, place) === 'free' ? { free: true } : {}), ...(place ? { home: place.label } : {}) };
+  const source = uncensoredSource(row);
+  const tag = COMPOSER_PICKERS.venice.uncensoredTag;
+  const tags = row.tags.filter((t) => t !== tag);
+  return { ...row, tags: source === null || (source === 'name' && namedUncensored({ value: '', label: row.label })) ? tags : [...tags, tag] };
+}
 
 const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
   key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, accountShort: a.short ?? a.label, value: r.value, label: r.label,
@@ -221,7 +236,7 @@ export function sectionsOf(a: SwitchAccount, menu: ModelMenu, o: { latestFirst: 
 /** What search reads of a row. An agent's Default row is found by its own name or the agent's, never by words in its explanation ("picks Pro or Flash"). */
 export const searchInput = (r: PickRow): ModelRankInput => (r.auto
   ? { id: r.label, name: r.label, extra: `${r.cliName} ${r.accountLabel}` }
-  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags].join(' ') });
+  : { id: r.value, name: r.label, extra: [r.cliName, r.accountLabel, r.description ?? '', r.facts ?? '', ...r.tags, isUncensoredRow(r) ? 'uncensored' : '', r.local ? 'local' : '', r.free ? 'free' : '', r.home ?? ''].join(' ') });
 
 /**
  * ticket 1370: search across every agent with the one model matcher (`@idx/protocol/model-search`): case and separators do not matter, a
@@ -281,23 +296,6 @@ export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>
     }
   }
   return out;
-}
-
-/**
- * recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
- * and the keys in `skip` are left out (they are drawn above), and at most `max` are kept.
- */
-export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], recent: readonly string[], currentAccountId: string | null, skip: ReadonlySet<string>, max: number): PickRow[] {
-  const out: PickRow[] = [];
-  for (const id of recent) {
-    for (const g of groups) {
-      const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
-      const row = acc ? byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto) : undefined;
-      if (row && !skip.has(row.key) && !out.some((o) => o.key === row.key)) out.push(row);
-    }
-    if (out.length >= max) break;
-  }
-  return out.slice(0, max);
 }
 
 /**
@@ -459,18 +457,6 @@ export function modesOf(agent: AgentChoice): readonly string[] {
   }
 }
 
-/**
- * The mode a carried chat starts in: the target agent's own remembered (or default) mode for this project, never the old chat's.
- * A mode the agent does not offer falls back to the default; a dangerous mode the project never confirmed is never started silently.
- */
-export function carryMode(a: { resolved: PermissionMode; offered: readonly string[]; confirmed: boolean }): PermissionMode {
-  const fallback = a.offered.includes(DEFAULT_PERMISSION_MODE) ? DEFAULT_PERMISSION_MODE : (a.offered[0] as PermissionMode | undefined) ?? DEFAULT_PERMISSION_MODE;
-  const m = a.offered.includes(a.resolved) ? a.resolved : fallback;
-  return permissionModeInfo(m).dangerous && !a.confirmed ? fallback : m;
-}
-
-/** "9k" from the pack's characters (the same estimate the budget uses). */
-export const tokensText = (chars: number): string => formatTokens(Math.round(chars / CHAT_FORK.charsPerToken));
 
 /**
  * The explicit row an agent's default really runs (what answered last, else what its default resolves to), or null when the list does not

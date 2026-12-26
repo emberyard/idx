@@ -60,7 +60,7 @@ export type SheetDetent = 'medium' | 'large';
  * the room); pickers at `medium`.
  * Every sheet has the same top: the title on the left, at most one action, Close at the right. An inner page has Back at the left and no Close.
  */
-export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave, floating, titleInk }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null>; /** Ticket 2000: stands clear of the sides and the bottom edge, round on all corners. */ floating?: boolean; /** The title's colour when it names a risk. */ titleInk?: string }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave, floating, titleInk, header, fill }: { /** Fixed above the scrolling body (a row of filters). */ header?: ReactNode; /** The body takes the whole detent, so a list that narrows while he types does not move the sheet. */ fill?: boolean; visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null>; /** Ticket 2000: stands clear of the sides and the bottom edge, round on all corners. */ floating?: boolean; /** The title's colour when it names a risk. */ titleInk?: string }) {
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
@@ -129,10 +129,15 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom - lift, floating ? SPACE.md : SPACE.lg);
   const probe = useProbe('chrome', testID, title, { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
+  // A filled body is a list: pictures measure a row in it only when the list shows all of it.
+  const listId = `${testID}-list`;
+  const list = useProbe('viewport', listId, title);
   const [footH, setFootH] = useState(0);
   const [headH, setHeadH] = useState(SHEET_HEAD_H);
   const grab = SPACE.md * 2 + SPACE.xs;
-  const above = grab + headH;
+  const [fixedH, setFixedH] = useState(0);
+  const above = grab + headH + (header ? fixedH : 0);
+  const bodyH = Math.max(0, cap - above - (footer ? footH : 0));
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap + lift, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={out}>
@@ -170,8 +175,9 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             {onBack ? null : <GlassButton name="close" label={PHONE_CHAT_V2.copy.close} onPress={out} testID={closeTestID ?? `${testID}-close`} />}
           </View>
           {/* As tall as what is on it, laid out and not measured: a height read back from an earlier content left a request's command below the fold (ticket 2051). */}
-          <ScrollView style={{ maxHeight: Math.max(0, cap - above - (footer ? footH : 0)), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
-            <View style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
+          {header ? <View onLayout={(e) => setFixedH(e.nativeEvent.layout.height)} style={{ paddingBottom: SPACE.sm }} testID={`${testID}-fixed`}><ProbeLayer.Provider value={layer}>{header}</ProbeLayer.Provider></View> : null}
+          <ScrollView ref={fill ? list : undefined} style={{ ...(fill ? { height: bodyH } : { maxHeight: bodyH }), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
+            <View style={{ gap: SPACE.md }}><ProbeLayer.Provider value={fill ? layerIn(layer, listId) : layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
           {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}
         </Animated.View>

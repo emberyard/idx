@@ -154,6 +154,7 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => onAttention(p.items)),
       conn.on('snooze.changed', (p) => onSnoozes(p.items)),
+      conn.on('modelPicks.changed', (picks) => useApp.setState({ picks })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
       // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the app never polls.

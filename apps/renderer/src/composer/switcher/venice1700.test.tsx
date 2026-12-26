@@ -67,16 +67,13 @@ describe('Venice row words (pure)', () => {
 });
 
 describe('Venice rows in the model picker', () => {
-  it('shows price and privacy on Venice rows and an Uncensored filter that keeps only uncensored models', async () => {
+  it('shows price and privacy on Venice rows and an Uncensored switch that keeps only uncensored models (IDX-2057)', async () => {
     const { user, tray } = await open(LIST);
-    await waitFor(() => expect(screen.getByTestId('model-show-uncensored')).toBeInTheDocument());
-    // IDX-1700: `All` is the list as before; the badge text and price are on the row.
-    await user.click(screen.getByTestId('model-show-all'));
+    await waitFor(() => expect(optionNames(tray).join('\n')).toContain('$0.20 / $0.90'));
     const all = optionNames(tray).join('\n');
-    expect(all).toContain('$0.20 / $0.90');
     expect(all).toContain(V.privacy.e2ee);
     expect(all).toContain(V.privacy.anonymized);
-    await user.click(screen.getByTestId('model-show-uncensored'));
+    await user.click(within(tray).getByRole('button', { name: COMPOSER_PICKERS.places.uncensored, pressed: false }));
     const only = optionNames(tray);
     expect(only).toHaveLength(2);
     expect(only.join('\n')).toContain('Venice Uncensored 1.2');
@@ -85,10 +82,11 @@ describe('Venice rows in the model picker', () => {
     expect(only.join('\n')).not.toContain('Big Pickle');
   });
 
-  it('offers no Uncensored filter when no model carries the tag (Venice not read, or other providers only)', async () => {
-    const { tray } = await open([m('venice/unlisted-model', 'Venice/Unlisted'), m('opencode/big-pickle', 'OpenCode/Big Pickle')]);
+  it('with no uncensored model the switch leaves nothing, and no price is made up', async () => {
+    const { user, tray } = await open([m('venice/unlisted-model', 'Venice/Unlisted'), m('opencode/big-pickle', 'OpenCode/Big Pickle')]);
     await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
-    expect(screen.queryByTestId('model-show-uncensored')).toBeNull();
     expect(optionNames(tray).join('\n')).not.toMatch(/\$\d/);
+    await user.click(within(tray).getByRole('button', { name: COMPOSER_PICKERS.places.uncensored }));
+    expect(within(tray).queryAllByRole('option')).toHaveLength(0);
   });
 });

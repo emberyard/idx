@@ -3,7 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WORDS } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_GRID } from '@idx/tokens';
-import type { LimitBar } from '@idx/protocol/limit-view';
+import { contextLevel, type LimitBar } from '@idx/protocol/limit-view';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme, type Theme } from '../theme';
 import { useMacAway } from '../store';
 import { Press } from './Press';
@@ -100,7 +100,61 @@ export function LimitRow({ name, bar, reset, leading, testID, accessibilityLabel
   );
 }
 
+/**
+ * IDX-2057: how full this chat's context window is, as a small ring that fills with what is USED (the context meter alone fills with use):
+ * ink below `CONTEXT_METER.nearPercent`, amber from it, red from full. Two half discs, each clipping half a ring; the app has no SVG library.
+ */
+export function ContextRing({ percent, testID }: { /** null = not reported: an empty ring. */ percent: number | null; testID?: string }) {
+  const { c } = useTheme();
+  const away = useMacAway();
+  const level = contextLevel(percent).level;
+  const color = away ? c['ink-3'] : level === 'full' ? c.danger : level === 'near' ? c.attn : c['ink-2'];
+  const angle = percent === null ? 0 : (Math.min(100, Math.max(0, percent)) / 100) * 360;
+  const half = (left: boolean, shown: number) => (
+    <View style={[st.ringHalf, left ? st.ringLeft : st.ringRight]}>
+      <View style={[st.ring, left ? null : st.ringShift, { borderColor: 'transparent', borderTopColor: color, borderRightColor: color, transform: [{ rotate: `${shown - RING_ARC_OFFSET}deg` }] }]} />
+    </View>
+  );
+  return (
+    <View style={st.ringBox} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[st.ring, st.ringTrack, { borderColor: c.border }]} />
+      {angle > 0 ? half(false, Math.min(angle, 180)) : null}
+      {angle > 180 ? half(true, angle) : null}
+    </View>
+  );
+}
+
+/** IDX-2057: this chat's context as a bar that fills with what is used, with the figure in words. */
+export function ContextBar({ percent, words, testID }: { percent: number | null; words: string; testID: string }) {
+  const { c } = useTheme();
+  const away = useMacAway();
+  const step = contextLevel(percent);
+  const tone = away ? c['ink-3'] : step.level === 'full' ? c.danger : step.level === 'near' ? c.attn : c['ink-2'];
+  return (
+    <View style={st.row} testID={testID} accessible accessibilityLabel={[words, step.short].filter(Boolean).join(', ')}>
+      <T style={[TYPE.secondary, TYPE.num, { color: c['foreground-strong'] }]} testID={`${testID}-figure`}>{[words, step.short].filter(Boolean).join(' · ')}</T>
+      {percent === null ? null : (
+        <View style={[st.track, { backgroundColor: c.fill }]}>
+          <View style={[st.fill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: tone }]} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The arc a top and a right border draw starts 45 degrees before the top; turned this far it ends where the share does. */
+const RING_ARC_OFFSET = 135;
+const RING = SPACE.lg + SPACE.xs / 2;
+const RING_WIDTH = SPACE.xs / 2 + SPACE.xs / 8;
+
 const st = StyleSheet.create({
+  ringBox: { width: RING, height: RING },
+  ring: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: RING_WIDTH },
+  ringTrack: { position: 'absolute' },
+  ringHalf: { position: 'absolute', top: 0, width: RING / 2, height: RING, overflow: 'hidden' },
+  ringLeft: { left: 0 },
+  ringRight: { left: RING / 2 },
+  ringShift: { marginLeft: -RING / 2 },
   track: { height: LIMIT_BAR_HEIGHT, borderRadius: RADIUS.pill, overflow: 'hidden' },
   grow: { flexGrow: 1, flexShrink: 1 },
   fill: { height: LIMIT_BAR_HEIGHT },

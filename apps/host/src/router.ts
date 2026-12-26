@@ -53,6 +53,7 @@ import type { SignalsService } from './signals/signals-service.js';
 import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import type { MacPresence } from './phone/mac-presence.js';
+import type { ModelPicksService } from './settings/model-picks.js';
 import type { SafetyPrefsService } from './safety/safety-prefs.js';
 import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
@@ -164,6 +165,7 @@ export interface HostServices {
   /** IDX-742: the same presence report, for "Answer for me when away". */
   onPresence?: ((p: { idleMs: number; locked: boolean; asleep: boolean; appFocused?: boolean | undefined }) => void) | undefined;
   /** IDX-412 (optional so older test wiring keeps compiling; startHost always passes it). */
+  modelPicks?: ModelPicksService | undefined;
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
@@ -284,6 +286,12 @@ export function registerCoreHandlers(
     if (p.sessionId && p.on !== undefined) return { ids: s.keepAwake.setChat(p.sessionId, p.on) };
     return { ids: s.keepAwake.heldIds() };
   });
+  // IDX-2057: favourite models and uncensored marks, one host-owned value for every window and phone.
+  const picks = (): ModelPicksService => { if (!s.modelPicks) throw new RpcError(RpcErrorCode.Conflict, 'Favourite models are not available'); return s.modelPicks; };
+  server.handle('modelPicks.get', () => picks().get());
+  server.handle('modelPicks.setStar', (p) => picks().change({ kind: 'star', ...p }));
+  server.handle('modelPicks.setMark', (p) => picks().change({ kind: 'mark', ...p }));
+  server.handle('modelPicks.import', (p) => picks().import(p));
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));

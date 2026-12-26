@@ -47,18 +47,18 @@ describe('ticket 472: agent chip first, named by the agent', () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['agent', 'mode', 'model', 'all']); // ticket 1953: one model word ('model' is the hidden carrier of the ⌥P key)
+    expect(shown).toEqual(['mode', 'account', 'model', 'all']); // IDX-2057: no agent word; 'model' is the hidden carrier of the ⌥P key
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });
   it('ticket 1707: the terminal Start card has the same row as the message box', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     await waitFor(() => expect(document.querySelector('[data-picker=all]')).not.toBeNull());
-    expect(order()).toEqual(['mode', 'model', 'all']); // 'model' is the hidden carrier of the ⌥P key
+    expect(order()).toEqual(['mode', 'account', 'model', 'all']); // 'model' is the hidden carrier of the ⌥P key
   });
   it('ticket 1707: the Antigravity card has the same row (IDX-734: its Mode menu included)', async () => {
     renderWithIdx(<AntigravityStart />, { client: host(CLAUDE), state: draftState('agy') as never });
-    await waitFor(() => expect(order()).toEqual(['mode', 'model', 'all']));
+    await waitFor(() => expect(order()).toEqual(['mode', 'account', 'model', 'all']));
     expect(screen.getByRole('button', { name: /^Agent, account, model and effort: Antigravity/ })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
@@ -146,12 +146,19 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
     expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false });
     // ticket 1953: the one model list; on a terminal draft an agent that cannot start there says Chat only and picking it changes nothing.
     const tray = await openModelTray(user);
-    const first = (name: RegExp) => within(within(tray).getByRole('group', { name })).getAllByRole('option')[0]!;
-    expect(first(/^Gemini/)).toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
-    for (const name of [/^Antigravity/, /^Grok/, /^Cursor/]) expect(first(name)).not.toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
-    await user.click(first(/^Gemini/));
+    // IDX-2057: each agent's models show when it is chosen in the left column.
+    const first = async (name: RegExp) => {
+      await user.click(within(within(tray).getByTestId('agent-switch')).getByRole('button', { name }));
+      return within(within(tray).getByRole('group', { name })).getAllByRole('option')[0]!;
+    };
+    const gemini = await first(/^Gemini/);
+    expect(gemini).toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
+    await user.click(gemini);
     expect(store.getState().draft.profileId).toBe('personal');
-    await user.click(first(/^Grok/));
+    for (const name of [/^Antigravity/, /^Cursor/]) expect(await first(name)).not.toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
+    const grok = await first(/^Grok/);
+    expect(grok).not.toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
+    await user.click(grok);
     await waitFor(() => expect(store.getState().draft.profileId).toBe('grok'));
     expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
     expect(screen.getByTestId('terminal-draft')).toHaveTextContent(TERMINAL_DRAFT.copy.hint('Grok'));

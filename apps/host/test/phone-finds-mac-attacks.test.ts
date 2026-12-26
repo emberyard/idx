@@ -32,11 +32,24 @@ const ADDR = lanAddress();
 const TYPE = '_idx-test._tcp';
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const dec = (m: Uint8Array) => JSON.parse(new TextDecoder().decode(m)) as Record<string, unknown>;
-const freePort = (): Promise<number> => new Promise((ok, fail) => {
+const bindable = (port: number, host: string): Promise<number | null> => new Promise((ok) => {
   const s = createServer();
-  s.once('error', fail);
-  s.listen(0, '0.0.0.0', () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); });
+  s.once('error', () => ok(null));
+  s.listen(port, host, () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); });
 });
+/**
+ * A port nobody answers on, for the gateway and its sealed listener. A program bound to 127.0.0.1 alone does not stop a bind on every address,
+ * and then gets this test's own 127.0.0.1 connections: so loopback must be free too.
+ */
+const freePort = async (): Promise<number> => {
+  for (let i = 0; i < 50; i += 1) {
+    const p = await bindable(0, '0.0.0.0');
+    if (p === null || p + PHONE_FIND.sealedPortOffset > 65_535) continue;
+    const all = await Promise.all([bindable(p, '127.0.0.1'), bindable(p + PHONE_FIND.sealedPortOffset, '127.0.0.1')]);
+    if (all.every((x) => x !== null)) return p;
+  }
+  throw new Error('no free port');
+};
 function security(): DeviceSecurity & { pub: string } {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const pub = Buffer.from(publicKey.export({ format: 'der', type: 'spki' }).subarray(-65)).toString('base64');

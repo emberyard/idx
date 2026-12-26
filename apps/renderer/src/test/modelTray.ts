@@ -28,9 +28,8 @@ export async function openModelTray(user: UserEvent, chip?: string | RegExp): Pr
   return tray;
 }
 
-/** ticket 1953: the accounts of the agent in front sit behind the "Account: …" row at the foot of the model list. */
+/** ticket 2057: the accounts of the agent in front are behind the account control of the message box. */
 export async function openAccountList(user: UserEvent): Promise<HTMLElement> {
-  if (!screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })) await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
   await user.click(await screen.findByRole('button', { name: /^Account: / }));
   return screen.findByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel });
 }
@@ -39,9 +38,10 @@ export async function openAccountList(user: UserEvent): Promise<HTMLElement> {
 export const trayRows = (tray: HTMLElement): HTMLElement[] => within(tray).queryAllByRole('option');
 export const trayRow = (tray: HTMLElement, name: string | RegExp): HTMLElement => within(tray).getByRole('option', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : name });
 
-/** Ticket 1953: a new chat lists every agent in the one list; picking a model of another agent's group moves the draft there. */
+/** ticket 2057: a new chat takes another agent from the left column of the list; its models then show on the right. */
 export async function pickAgent(user: UserEvent, name: RegExp): Promise<void> {
   const tray = await openModelTray(user);
+  await user.click(within(within(tray).getByTestId('agent-switch')).getByRole('button', { name }));
   const group = await within(tray).findByRole('group', { name });
   await user.click(within(group).getAllByRole('option')[0]!);
   await user.keyboard('{Escape}');

@@ -98,9 +98,10 @@ describe('every mode in every place (ticket 1171)', () => {
       // ticket 1406, 1953: a chat on a mode under More shows its row in the main list too (checked).
       const item = screen.getAllByRole('menuitemcheckbox').find((i) => i.textContent?.startsWith(info(id).label))!;
       expect(item).toBeDefined();
-      // IDX-1183 R3-34: the mode menu is one line. Bars and the red Bypass label left this menu; the icon and the word stay.
+      // ticket 2055: the row of Run without asking is red, and only that one. No bars.
       expect(item.querySelector('[data-mode-bars]')).toBeNull();
-      expect(painted(item)).not.toMatch(/danger/);
+      if (id === 'bypass') expect(item).toHaveClass('text-danger-text');
+      else expect(painted(item)).not.toMatch(/danger/);
       expectIcon(item, id, 'mode menu row');
       expect(item).toHaveAttribute('aria-checked', 'true');
     });

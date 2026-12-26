@@ -27,12 +27,13 @@ beforeEach(() => {
 });
 
 describe('ticket 1804, 1953: the one model list', () => {
-  it('one press on the model word opens it: every agent, the account of this one, and effort at its foot', async () => {
+  it('IDX-2057: one press on the model word opens it: every agent in the left column, effort at its foot, the account outside it', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('personal') });
     await user.click(await screen.findByRole('button', { name: /^Agent, account, model and effort: / }));
     await waitFor(() => expect(document.querySelector('[data-model-tray] [data-tray-foot] [data-effort-picker]')).not.toBeNull());
-    expect(document.querySelector('[data-tray-account]')).not.toBeNull();
-    await waitFor(() => expect(Array.from(document.querySelectorAll('[data-model-tray] [role="option"]')).some((o) => o.id.includes('-opt-gem:'))).toBe(true));
+    expect(document.querySelector('[data-model-tray] [data-account-row]')).toBeNull();
+    expect(Array.from(document.querySelectorAll('[data-model-tray] [data-agent-option]')).map((b) => b.getAttribute('data-agent-option'))).toEqual(['fav', 'claude', 'gemini']);
+    expect(document.querySelector('[data-account-chip]')).not.toBeNull();
   });
 
   it('the model box is as tall as its rows until "All N models" is opened, and the agent mark sits once on the heading', async () => {

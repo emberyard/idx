@@ -106,53 +106,46 @@ describe('measureToolbar (responsive matrix regression)', () => {
   });
 });
 
-describe('ticket 1573: the account chip gives way to its mark and percent, then to its mark', () => {
-  /** A toolbar of the account chip (mark 20, name 60, " left · 4d" 50, "74%" 30, chevron 16) and the model chip (mark 20, name 90). Widths follow what is displayed. */
+describe('IDX-2057: the account control gives way to what is left', () => {
+  /** A toolbar of the account control (name 60, figure 60) and the model control (mark 20, name 90). Widths follow what is displayed. */
   const build = (content: number) => {
     const bar = document.createElement('div');
-    bar.innerHTML = '<div data-trail><button data-picker="account"><i></i><span data-picker-label></span><span data-account-figure>74%<span data-picker-extra></span></span><b></b></button>'
+    bar.innerHTML = '<div data-trail><button data-picker="account"><span data-picker-label></span><span data-account-figure></span></button>'
       + '<button data-picker="model"><i></i><span data-picker-label></span><b></b></button><div data-actions></div></div>';
     document.body.append(bar);
-    const shown = (el: Element | null) => (el && (el as HTMLElement).style.display !== 'none' ? 1 : 0);
     const account = bar.querySelector<HTMLElement>('[data-picker=account]')!;
+    const label = account.querySelector<HTMLElement>('[data-picker-label]')!;
     const model = bar.querySelector<HTMLElement>('[data-picker=model]')!;
-    const wAccount = () => 20 + 16 + shown(account.querySelector('[data-picker-label]')) * 60 + shown(account.querySelector('[data-account-figure]')) * (30 + shown(account.querySelector('[data-picker-extra]')) * 50);
-    account.getBoundingClientRect = () => ({ width: wAccount() }) as DOMRect;
-    account.querySelector<HTMLElement>('[data-picker-label]')!.getBoundingClientRect = () => ({ width: shown(account.querySelector('[data-picker-label]')) * 60 }) as DOMRect;
-    Object.defineProperty(account.querySelector('[data-picker-label]')!, 'scrollWidth', { value: 60 });
+    const nameW = () => (label.style.display === 'none' ? 0 : 60);
+    const all = () => 16 + nameW() + 60 + 126 + 40 + 8;
+    account.getBoundingClientRect = () => ({ width: 16 + nameW() + 60 }) as DOMRect;
+    label.getBoundingClientRect = () => ({ width: nameW() }) as DOMRect;
+    Object.defineProperty(label, 'scrollWidth', { value: 60 });
     model.getBoundingClientRect = () => ({ width: 126 }) as DOMRect;
     model.querySelector<HTMLElement>('[data-picker-label]')!.getBoundingClientRect = () => ({ width: 90 }) as DOMRect;
     Object.defineProperty(model.querySelector('[data-picker-label]')!, 'scrollWidth', { value: 90 });
     bar.querySelector<HTMLElement>('[data-actions]')!.getBoundingClientRect = () => ({ width: 40 }) as DOMRect;
     const trail = bar.querySelector<HTMLElement>('[data-trail]')!;
-    trail.getBoundingClientRect = () => ({ width: wAccount() + 126 + 40 }) as DOMRect;
+    trail.getBoundingClientRect = () => ({ width: all() - 8 }) as DOMRect;
     Object.defineProperty(bar, 'clientWidth', { value: content });
-    Object.defineProperty(bar, 'scrollWidth', { get: () => wAccount() + 126 + 40 + 8 });
+    Object.defineProperty(bar, 'scrollWidth', { get: all });
     Object.defineProperty(trail, 'clientWidth', { value: content });
-    Object.defineProperty(trail, 'scrollWidth', { get: () => wAccount() + 126 + 40 + 8 });
+    Object.defineProperty(trail, 'scrollWidth', { get: all });
     measureToolbar(bar);
-    const out = { account, label: account.querySelector<HTMLElement>('[data-picker-label]')!, extra: account.querySelector<HTMLElement>('[data-picker-extra]')!, figure: account.querySelector<HTMLElement>('[data-account-figure]')!, model };
-    return { ...out, done: () => bar.remove() };
+    return { account, label, figure: account.querySelector<HTMLElement>('[data-account-figure]')!, model, done: () => bar.remove() };
   };
-  it('roomy: name, percent and time all show', () => {
+  it('roomy: the name and what is left both show', () => {
     const t = build(500);
     expect(t.account.dataset.iconOnly).toBeUndefined();
-    expect(t.extra.style.display).toBe('');
+    expect(t.label.style.display).toBe('');
     t.done();
   });
-  it('short on room: the name and the words give way first (mark and percent stay)', () => {
-    const t = build(300); // full is 20+16+60+80 + 126 + 40 + 8 = 350; without name and words 20+16+30 + 126 + 48 = 240
+  it('short on room: the name gives way first; what is left stays and the model keeps its name', () => {
+    const t = build(280); // full is 16+60+60 + 126 + 40 + 8 = 310; without the name 250
     expect(t.account.dataset.iconOnly).toBe('true');
     expect(t.label.style.display).toBe('none');
-    expect(t.extra.style.display).toBe('none');
     expect(t.figure.style.display).toBe('');
-    expect(t.model.dataset.iconOnly).toBeUndefined(); // the account gives way before the model chip loses its name
-    t.done();
-  });
-  it('shorter still: only the mark is left', () => {
-    const t = build(200);
-    expect(t.account.dataset.iconOnly).toBe('mark');
-    expect(t.figure.style.display).toBe('none');
+    expect(t.model.dataset.iconOnly).toBeUndefined();
     t.done();
   });
 });
@@ -182,7 +175,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     const group = screen.getByRole('group', { name: 'Chat settings' });
     expect(Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['mode']);
     const trail = row.querySelector('[data-trail]')!;
-    expect(Array.from(trail.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['model', 'all']); // ticket 1953: one word ('model' is the hidden carrier of the ⌥P key)
+    expect(Array.from(trail.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker)).toEqual(['account', 'model', 'all']); // ticket 1953: one word ('model' is the hidden carrier of the ⌥P key)
     expect(row.querySelector('[data-lead] [data-plus]')).not.toBeNull();
     // The sliders chip left the row: its settings are in the "+" menu.
     expect(screen.queryByTestId('chat-settings-chip')).toBeNull();

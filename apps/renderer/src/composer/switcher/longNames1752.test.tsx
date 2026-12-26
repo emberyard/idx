@@ -26,7 +26,6 @@ describe('ticket 1752 model names in the picker', () => {
     const { user } = renderWithIdx(<Composer />, { client: host, state: state() });
     await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    await user.click(screen.getByTestId('model-show-all'));
     const titles = Array.from(tray.querySelectorAll('[data-option-title]')).map((t) => t.textContent);
     for (const n of NAMES) expect(titles).toContain(n);
     expect(titles.some((t) => t?.startsWith('Venice'))).toBe(false);

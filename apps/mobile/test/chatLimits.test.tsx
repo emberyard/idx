@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type * as React from 'react';
-import { StyleSheet } from 'react-native';
 import { describe, expect, it } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -45,8 +44,10 @@ describe('the chat\'s limit (ticket 2000)', () => {
     });
     await view();
     // 81% used = "19% left"; never Personal's 5%, and the Opus week does not bind a Sonnet chat.
-    expect(screen.getByTestId('chat-limit-text')).toHaveTextContent('Week 19% left');
-    expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '19%' });
+    expect(screen.getByTestId('chat-limit-text')).toHaveTextContent('19% left');
+    // IDX-2057: beside the context ring only what is left; the window's name is read out.
+    expect(screen.getByTestId('chat-limit').props.accessibilityLabel).toMatch(/^Week 19% left/);
+    expect(screen.getByTestId('chat-context-ring', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chat-limit'));
     expect(screen.getByTestId('usage-account-0')).toHaveTextContent(/Work/);
   });
@@ -60,7 +61,7 @@ describe('the chat\'s limit (ticket 2000)', () => {
     const live = { call: async (m: string) => { asked.push(m); return m === 'account.usage' ? [{ accountId: 'work', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, at: Date.now() }] }] : null; } } as never;
     await screen.unmount();
     await render(wrap(<Held conn={live} online />));
-    expect(await screen.findByText('Week 4% left')).toBeTruthy();
+    expect(await screen.findByText('4% left')).toBeTruthy();
     expect(screen.queryByTestId('chat-limit-age')).toBeNull();
     await act(async () => { emitWake(); });
     expect(asked.filter((m) => m === 'account.usage')).toHaveLength(2);
