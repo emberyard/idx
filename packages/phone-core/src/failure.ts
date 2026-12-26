@@ -23,14 +23,18 @@ export function failedTests(cards: readonly ToolCardData[]): { checkId: string; 
   return { checkId: TESTS, cardId: run.id, line: TOOL_FAILURE.testsLine(failed, same?.total ?? null, same?.test ?? null, whole ? whole[2] ?? null : same?.file ?? null) };
 }
 
+/** What a driver puts before the program's own output: "Claude Code process exited with code 1. stderr: ", "Cursor CLI stopped unexpectedly (exit 1): ". */
+const BEFORE_OUTPUT = /^[^\n]*?\b(?:process (?:exited|stopped|terminated|was killed)\b[^\n]*?\bstderr:|stopped unexpectedly(?: \([^)\n]*\))?(?::|\.\s*Last lines from [^\n]*:))\s*/i;
+/** A line that starts with the error itself ("TypeError: …"), before a stack or a source line that only mentions one. */
+const IS_ERROR = /^(?:\w*error|fatal|panic)\b[^:]*:/i;
 const NAMES_ERROR = /\b(?:\w*error|fatal|fail(?:ed|ure)?|cannot|can't|could not|not found|denied|refused|missing|invalid|panic|exception|exited|terminated)\b/i;
 /**
  * The line of a stopped run's own words that names the error, for a card whose sentence only says that it stopped. Null when there is none, or when the
  * sentence is that line already. A key in it is hidden.
  */
 export function firstErrorLine(raw: string, said: string | null): string | null {
-  const lines = raw.replace(/^(?:Start|Resume|Send) failed:\s*/, '').split('\n').map((l) => l.trim()).filter(Boolean);
-  const line = lines.find((l) => NAMES_ERROR.test(l)) ?? lines[0];
+  const lines = raw.replace(/^(?:Start|Resume|Send) failed:\s*/, '').replace(BEFORE_OUTPUT, '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const line = lines.find((l) => IS_ERROR.test(l)) ?? lines.find((l) => NAMES_ERROR.test(l)) ?? lines[0];
   if (!line || line.replace(/[.!?]+$/, '') === said?.replace(/[.!?]+$/, '')) return null;
   const shown = hideSecrets(line);
   return shown.length > STOP_ERROR.detailFoldChars ? `${shown.slice(0, STOP_ERROR.detailFoldChars - 1).trimEnd()}\u2026` : shown;

@@ -123,7 +123,7 @@ const base = (): Data => {
     ses('lg', 'p', 'claude', 'Long chat for the scroll measure', 'idle', 30 * min),
     ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
     ses('d2', 'p4', 'claude', L('Draft the follow-up email', `${'Draft the follow-up email'} and then check every screen size on the small phone before the release goes out`), 'idle', 45 * min),
-    ses('d3', 'p2', 'cursor', L('Fix the flaky sitemap test', `${'Fix the flaky sitemap test'} and then check every screen size on the small phone before the release goes out`), 'error', 2 * hour, { lastError: 'TypeError: Cannot read properties of undefined (reading "token")\n    at loadPairing (gateway.js:118:9)\nCursor Agent process exited with code 1' }),
+    ses('d3', 'p2', 'cursor', L('Fix the flaky sitemap test', `${'Fix the flaky sitemap test'} and then check every screen size on the small phone before the release goes out`), 'error', 2 * hour),
   ];
   return {
     sessions, projects: PROJECTS,
@@ -427,7 +427,8 @@ export const SCENES: Record<string, SceneDef> = {
   /** ticket 2000: Run without asking with the keyboard up: the mode word in the message box is red. */
   'chat-bypass-keyboard': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) }; }, focus: true, screen: chat('d1') },
   'chat-running-many': { data: base, screen: chat('r2') },
-  'chat-error': { data: base, screen: chat('d3') },
+  /** Ticket 2050: Claude Code crashed. The words are in the order its driver stores them: the exit first, the program's own output after it. */
+  'chat-error': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd3' ? { ...x, kind: 'claude' as const, model: 'opus', profileId: 'acct', lastError: 'Claude Code process exited with code 1. stderr: Error: ENOSPC: no space left on device, write\n    at writeSync (node:fs:918:3)\n    at append (cli.js:118:9)' } : x)) }; }, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },

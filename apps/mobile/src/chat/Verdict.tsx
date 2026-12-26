@@ -22,7 +22,7 @@ const C = CALM_SCREEN.copy;
  * what changed, then Mark reviewed on the last one. The pull request is in This chat. All read from the Mac's stored rows by rules, never a
  * model. What the agent said itself stands in the answer above and is not repeated. A row with nothing to say is not drawn.
  */
-export const Verdict = memo(function Verdict({ id, conn, result, tests, carded = false, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** What the failed test run says about itself, in place of "Tests failed". */ tests?: { checkId: string; line: string } | null | undefined; /** The stopped run's card stands under this and has its own way to ask for a fix. */ carded?: boolean | undefined; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
+export const Verdict = memo(function Verdict({ id, conn, result, tests, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** What the failed test run says about itself, in place of "Tests failed". */ tests?: { checkId: string; line: string } | null | undefined; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
   const { c } = useTheme();
   // With more to judge, the walk's row stands on the message box (`WalkBar`); the last one is a quiet button here.
   const judging = useReviewing(id);
@@ -53,7 +53,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, tests, carded =
                     <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg} />
                     <T style={[TYPE.secondary, s.shrink, { color: k.ok ? c['ok-text'] : c['danger-text'] }]}>{said(k)}</T>
                   </View>
-                  {k.id === firstFailed && !boxless && !carded ? <TextButton plain label={WORDS.result.askToFix} accessibilityLabel={`${WORDS.result.askToFix}. ${WORDS.result.askToFixHelp}`} onPress={fix} testID="verdict-ask-fix" /> : null}
+                  {k.id === firstFailed && !boxless ? <TextButton plain label={WORDS.result.askToFix} accessibilityLabel={`${WORDS.result.askToFix}. ${WORDS.result.askToFixHelp}`} onPress={fix} testID="verdict-ask-fix" /> : null}
                 </View>
               ))}
               {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, st.check, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}

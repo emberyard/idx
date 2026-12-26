@@ -4,6 +4,7 @@ import { chatRows, failedTests, firstErrorLine, has, mainRows, phoneCard, pxFrom
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PLAIN_FAILURE } from '@idx/protocol/config-plain-failure';
 import { PHONE_GRID } from '@idx/tokens';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
 import type { ChatLoad } from '../chatLoad';
@@ -518,7 +519,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const stop = failedWith ?? stopRaw;
   const gone = PROCESS_GONE.test(stop);
   const why = gone ? WORDS.held.processStopped : failReason(stop);
-  const stopLine = gone || why === STOP_ERROR.fallback ? firstErrorLine(stop.split('\n').filter((l) => !PROCESS_GONE.test(l)).join('\n'), why) : null;
+  const stopLine = gone || why === STOP_ERROR.fallback || why === PLAIN_FAILURE.crashed ? firstErrorLine(stop.split('\n').filter((l) => !PROCESS_GONE.test(l)).join('\n'), why) : null;
   const carded = failed && mine.length === 0;
   // Which tests failed, for the check line under the reply; a step that failed last says it itself, in the open.
   const tests = useMemo(() => {
@@ -539,11 +540,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   );
 
   const beforeAsk = said[askAt - 1]?.key;
-  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} tests={tests} carded={carded} boxless={boxless} />
+  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} tests={tests} boxless={boxless} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
     : item.key === marked ? <View style={{ backgroundColor: c.fill }} testID="found-message"><ThreadRow row={item} fresh={false} /></View>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, tests, carded, boxless, asResult, askKey, beforeAsk, marked, c]);
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, tests, boxless, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
