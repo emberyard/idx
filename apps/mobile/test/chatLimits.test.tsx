@@ -12,7 +12,7 @@ import { useApp } from '../src/store';
 
 /*
  * IDX-1529 (owner, 26 Nov: "usage limits on chats shown wrong") and ticket 2000: the figure at the top of a chat is the chat's own account (by
- * its id) and the window that binds this chat first; nothing reported says so and draws no bar (ticket 2038). A tap opens Settings' bars, this account first.
+ * its id) and the window that binds this chat first; with nothing reported there is nothing here: "This chat" says so (ticket 2050). A tap opens Settings' bars, this account first.
  */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
@@ -67,11 +67,10 @@ describe('the chat\'s limit (ticket 2000)', () => {
     await screen.unmount();
   });
 
-  it('says it is not reported when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {
+  it('draws nothing when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {
     useApp.setState({ profiles: [], usage: null, accountUsage: [{ accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 50 }] }] });
     await view();
-    expect(screen.getByTestId('chat-limit-text')).toHaveTextContent('Limit not reported');
-    expect(screen.queryByTestId('chat-limit-bar')).toBeNull();
+    expect(screen.queryByTestId('chat-limit')).toBeNull();
   });
 });
 

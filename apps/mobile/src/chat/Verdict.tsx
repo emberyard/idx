@@ -22,7 +22,7 @@ const C = CALM_SCREEN.copy;
  * what changed, then Mark reviewed on the last one. The pull request is in This chat. All read from the Mac's stored rows by rules, never a
  * model. What the agent said itself stands in the answer above and is not repeated. A row with nothing to say is not drawn.
  */
-export const Verdict = memo(function Verdict({ id, conn, result, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
+export const Verdict = memo(function Verdict({ id, conn, result, tests, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** What the failed test run says about itself, in place of "Tests failed". */ tests?: { checkId: string; line: string } | null | undefined; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
   const { c } = useTheme();
   // With more to judge, the walk's row stands on the message box (`WalkBar`); the last one is a quiet button here.
   const judging = useReviewing(id);
@@ -38,6 +38,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
   if (!lines && !files && !reviewing) return null;
   const failed = checks.filter((k) => !k.ok);
   const firstFailed = failed[0]?.id;
+  const said = (k: { id: string; label: string; ok: boolean }): string => (k.ok ? C.checkOk(k.label) : tests?.checkId === k.id ? tests.line : C.checkFailed(k.label));
   // One button for every failed check, and the words name them.
   const fix = () => { addToDraft(id, C.fixText(failed.map((k) => k.label).join(', '))); focusBox(id); };
   return (
@@ -48,9 +49,9 @@ export const Verdict = memo(function Verdict({ id, conn, result, boxless = false
             <View testID="verdict-checks">
               {checks.map((k) => (
                 <View key={k.id} style={st.check}>
-                  <View style={st.said} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
+                  <View style={st.said} accessible accessibilityLabel={said(k)} testID={`verdict-check-${k.id}`}>
                     <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg} />
-                    <T style={[TYPE.secondary, s.shrink, { color: k.ok ? c['ok-text'] : c['danger-text'] }]}>{k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)}</T>
+                    <T style={[TYPE.secondary, s.shrink, { color: k.ok ? c['ok-text'] : c['danger-text'] }]}>{said(k)}</T>
                   </View>
                   {k.id === firstFailed && !boxless ? <TextButton plain label={WORDS.result.askToFix} accessibilityLabel={`${WORDS.result.askToFix}. ${WORDS.result.askToFixHelp}`} onPress={fix} testID="verdict-ask-fix" /> : null}
                 </View>

@@ -4,28 +4,25 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_GRID } from '@idx/tokens';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Lift, Press, RoundButton, T, Textarea, TextButton, type MenuItem } from '../kit';
+import { HeldMenu, heldOnly, Lift, menuAccess, Press, RoundButton, T, Textarea, type MenuItem } from '../kit';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
-
-/** Another way to send, in words. */
-export interface Way { id: string; label: string; onPress: () => void; hint?: string | undefined }
 
 /**
  * The iPhone message box, one shape everywhere. At rest it is ONE floating pill: +, the text, the mic. With the keyboard up or words in it the text takes
  * the whole width and the buttons stand in one row under it: +, `row` (mode and model as words, or another way to send), the mic, Send. Above them are
- * one notice line (offline, a failed send, the voice state), the picture thumbnails, and `ways`, the other ways to send. Stop is not here: it is
- * above the box, so typing never hides it (ticket 1904).
+ * one notice line (offline, a failed send, the voice state) and the picture thumbnails. The other ways to send (`ways`) are on a long press of Send and
+ * among its VoiceOver actions (ticket 2050). Stop is not here: it is above the box, so typing never hides it (ticket 1904).
  *
  * `voice` is drawn over the text while a note is recorded or written down. `micSlot` stays mounted in every phase (a held press must not lose its button),
  * so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, sendWord, ways, waysNote, row, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments, onTyping }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, sendHint, sendWord, ways, row, rowLine, inputRef, optionsLabel, options, micSlot, notice, voice, autoFocus, attachments, onTyping }: {
   /** The text field got or lost the keyboard. */ onTyping?: ((on: boolean) => void) | undefined;
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string; /** Ticket 1899: what Send does now, read after its name (offline: the message waits here). */ sendHint?: string | undefined;
   /** Ticket 2039: Send says `sendLabel` in words instead of the arrow: it does something else than send a message. `tight` = with less room around them. */ sendWord?: 'wide' | 'tight' | undefined;
-  /** The other ways to send what is written, over the text; `waysNote` says what the arrow does. */ ways?: readonly Way[] | undefined; waysNote?: string | undefined;
-  /** Beside the + while he types. */ row?: ReactNode;
+  /** The other ways to send what is written: a long press of Send. */ ways?: readonly MenuItem[] | undefined;
+  /** Beside the + while he types; `rowLine`: it is too wide for that and takes the line above the buttons. */ row?: ReactNode; rowLine?: boolean | undefined;
   /** The text field, to put the keyboard up from elsewhere. */ inputRef?: RefObject<ComponentRef<typeof TextInput> | null> | undefined;
   /** What + offers (camera and library); absent: no room for it now. */ optionsLabel: string; options?: readonly MenuItem[] | undefined;
   /** The voice-note button. */
@@ -50,32 +47,24 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   /** The text over its buttons. */
   const open = !speaking && (typingNow || value !== '');
   const scale = Math.min(win.fontScale, MAX_SCALE);
-  // At large text the words of the row take a line of their own, between the text and the buttons.
   const large = win.fontScale > PHONE_CHAT.wrapFromScale;
-  /** The other ways to send stand over the text. At large text the box then keeps to the least it needs, so the working line and its Stop stay in view above it. */
-  const choosing = open && !!ways && hasText;
-  const ownLine = large && !choosing;
-  /** No room for them in words over the text: a button beside Send lists them. */
-  const folded = choosing && win.height / scale < PHONE_CHAT.composer.waysFromHeight;
-  const lines = large && choosing ? PHONE_CHAT.composer.choosingLines : PHONE_CHAT.composer.maxLines;
+  const ownLine = !!rowLine;
+  const { large: big, ...normal } = PHONE_CHAT.composer;
+  // With another way to send there is a working line or a request above the box.
+  const { maxLines, maxShare } = large ? { ...big, maxLines: ways ? big.besideLines : big.maxLines } : normal;
   // At rest the box holds only its hint: it grows as far as it keeps one line, so what stands above the box keeps its room.
   const line = open ? SPACE.xl * scale : TYPE.body.lineHeight! * Math.min(scale, CHROME_SCALE);
   const pad = open ? SPACE.sm : Math.max(SPACE.sm, (HIT - line) / 2);
-  const maxHeight = Math.max(line + pad * 2, Math.min(line * lines, win.height * PHONE_CHAT.composer.maxShare) + pad * 2);
+  const maxHeight = Math.max(line + pad * 2, Math.min(line * maxLines, win.height * maxShare) + pad * 2);
   // Ticket 1899: Send appears with something to send. With nothing typed the mic has the right edge (Send, dimmed, only where there is no mic).
   const send = hasText || sendEnabled || !micSlot;
+  const held = sendEnabled && hasText && ways && ways.length > 0 ? ways : undefined;
   const beside = open && row ? <View style={[st.words, ownLine ? st.wordsLine : null]} testID="composer-typing">{row}</View> : null;
   return (
     <View ref={probe} style={st.wrap} testID="composer-wrap"><ProbeLayer.Provider value={layer}>
       <Lift level="lift" fill="lift" radius={open ? RADIUS.composerOpen : RADIUS.composer} testID="composer-box" innerStyle={open ? st.open : st.rest}>
         {notice ? <View style={st.notice}>{notice}</View> : null}
         {attachments}
-        {choosing && !folded ? (
-          <View style={st.ways} testID="send-ways">
-            {ways.map((w) => <TextButton key={w.id} plain label={w.label} accessibilityLabel={w.hint ? `${w.label}. ${w.hint}` : w.label} disabled={!sendEnabled} onPress={w.onPress} testID={w.id} />)}
-            {waysNote && !large ? <T style={[TYPE.meta, st.waysNote, { color: c['ink-2'] }]}>{waysNote}</T> : null}
-          </View>
-        ) : null}
         {/*
           * The text field and the mic keep their place in the tree in every state: the keyboard must not drop and a held mic must not lose its press.
           * So only their styles change between the pill (the buttons stand over its two ends) and the open box (they follow the text on their own row).
@@ -92,14 +81,14 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
           {ownLine ? null : beside}
           <View style={[st.right, open ? st.rightOpen : st.atRight]} onLayout={(e) => { const w = Math.ceil(e.nativeEvent.layout.width); setSide((cur) => (cur === w ? cur : w)); }}>
             {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
-            {folded && !speaking ? <RoundButton icon="more" label={PHONE_WORK.copy.send.hold} disabled={!sendEnabled} menu={ways!.map((w) => ({ id: w.id, title: w.label, onPress: w.onPress }))} menuTitle={PHONE_WORK.copy.send.hold} testID="send-ways" /> : null}
             {send ? (
               <View key="go" style={[st.go, speaking ? st.unseen : null]} pointerEvents={speaking ? 'none' : 'auto'} accessibilityElementsHidden={speaking}>
                 {sendWord ? (
-                  <Press label={sendLabel} hint={sendHint} onPress={onSend} disabled={!sendEnabled} testID="send" hitSlop={0} style={[st.sendWord, sendWord === 'tight' ? st.sendTight : null, sendEnabled ? { backgroundColor: c.accent } : { borderWidth: HAIRLINE, borderColor: c['field-border'] }]}>
+                  <Press {...(held ? { onLongPress: heldOnly, ...menuAccess(held) } : {})} label={sendLabel} hint={sendHint} onPress={onSend} disabled={!sendEnabled} testID="send" hitSlop={0} style={[st.sendWord, sendWord === 'tight' ? st.sendTight : null, sendEnabled ? { backgroundColor: c.accent } : { borderWidth: HAIRLINE, borderColor: c['field-border'] }]}>
                     <T style={[TYPE.section, st.sendText, { color: sendEnabled ? c['on-accent'] : c['ink-2'] }]}>{sendLabel}</T>
+                    {held ? <HeldMenu items={held} testID="send-menu" title={PHONE_WORK.copy.send.hold} /> : null}
                   </Press>
-                ) : <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint ?? (large && choosing ? waysNote : undefined)} onPress={onSend} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
+                ) : <RoundButton icon="arrow-up" label={sendLabel} hint={sendHint} onPress={onSend} holdMenu={held} menuTitle={PHONE_WORK.copy.send.hold} testID="send" tone={hasText || sendEnabled ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
               </View>
             ) : null}
           </View>
@@ -122,8 +111,6 @@ const st = StyleSheet.create({
   text: { paddingHorizontal: SPACE.xs, backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 },
   textOpen: { width: '100%' },
   textLine: { paddingHorizontal: WORDS_IN - BUTTONS_IN, lineHeight: SPACE.xl },
-  ways: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.md, rowGap: SPACE.sm, paddingHorizontal: WORDS_IN - BUTTONS_IN },
-  waysNote: { marginLeft: 'auto' },
   words: { flex: 1, minWidth: 0, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginLeft: SPACE.sm },
   wordsLine: { flex: 0, flexBasis: 'auto', width: '100%', marginLeft: 0, paddingHorizontal: WORDS_IN - BUTTONS_IN, flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: 0, marginBottom: SPACE.lg },
   speaking: { minHeight: SPACE.xxl + SPACE.xl, justifyContent: 'center' },

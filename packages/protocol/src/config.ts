@@ -368,8 +368,6 @@ export const WORDS = {
     question: 'Or type another answer',
     plan: 'Or say what to change',
     sendsNext: 'Message, sends next',
-    /** Beside the other ways to send while the agent works: what the arrow does. */
-    arrowNext: 'Arrow: sends next',
     limitReached: 'Message · limit reached',
     denyAndSend: 'Deny and send',
     sendAnswer: 'Send answer',
@@ -487,6 +485,7 @@ export const WORDS = {
     resumeAll: 'Resume all',
     runStopped: 'The run stopped with an error',
     processStopped: 'The agent’s process stopped.',
+    noReason: 'No reason was reported.',
     sendsWhenBack: 'Sends when the Mac is back',
   },
 
@@ -11531,6 +11530,8 @@ export const TOOL_FAILURE = {
   tests: (n: number, files: readonly string[]): string => `${n} ${n === 1 ? 'test' : 'tests'} failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
   testsNoCount: (files: readonly string[]): string => `Tests failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
   somethingIn: (file: string): string => `Something failed in ${file}.`,
+  /** Ticket 2050: the tests check that failed, in one line: "Tests failed: 1 of 412, crops to a face" or "Tests failed: 3 of 118 in gateway.test.ts". */
+  testsLine: (failed: number, total: number | null, test: string | null, file: string | null): string => `Tests failed: ${failed}${total === null ? '' : ` of ${total}`}${test ? `, ${test}` : file ? ` in ${file}` : ''}`,
 } as const;
 
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */

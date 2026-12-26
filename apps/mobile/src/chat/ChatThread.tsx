@@ -1,9 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { chatRows, has, mainRows, phoneCard, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
+import { chatRows, failedTests, firstErrorLine, has, mainRows, phoneCard, pxFromEnd, repairReplays, runDidWork, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem, type SendDelivery } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PLAIN_FAILURE } from '@idx/protocol/config-plain-failure';
 import { PHONE_GRID } from '@idx/tokens';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
 import type { ChatLoad } from '../chatLoad';
@@ -13,7 +14,7 @@ import { useApp } from '../store';
 import { HIT, MAX_SCALE, reduceMotionNow, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, T, TextButton } from '../kit';
-import { echoesStopError, INTERRUPT, WORDS } from '@idx/protocol/config';
+import { echoesStopError, INTERRUPT, STOP_ERROR, WORDS } from '@idx/protocol/config';
 import { failReason, s, useKeyboardRef, useKeyboardUp } from '../ui';
 import { Approval } from './Approval';
 import { useBoxFocus } from './boxFocus';
@@ -514,22 +515,36 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
   const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={boxless ? undefined : takeMine} onRemove={takeMine} />;
 
+  // Why it stopped: a plain sentence, and the program's own line where that sentence only says that it stopped (ticket 2050).
+  const stop = failedWith ?? stopRaw;
+  const gone = PROCESS_GONE.test(stop);
+  const why = gone ? WORDS.held.processStopped : failReason(stop);
+  const stopLine = gone || why === STOP_ERROR.fallback || why === PLAIN_FAILURE.crashed ? firstErrorLine(stop.split('\n').filter((l) => !PROCESS_GONE.test(l)).join('\n'), why) : null;
+  const carded = failed && mine.length === 0;
+  // Which tests failed, for the check line under the reply; a step that failed last says it itself, in the open.
+  const tests = useMemo(() => {
+    if (!still) return null;
+    const from = askKey === undefined ? 0 : messages.findIndex((m) => m.id === askKey) + 1;
+    const hit = failedTests(messages.slice(from).flatMap((m) => m.parts.flatMap((p) => (p.type === 'tool_use' ? [cards.get(p.id)!] : []))));
+    return hit && !said.some((r) => r.kind === 'failed' && r.card.id === hit.cardId) ? hit : null;
+  }, [still, messages, cards, askKey, said]);
+
   const footer = (
     <View>
       <PausedCard sessionId={id} items={held} messages={messages} on={pausedOn} off={off} pictures={pictureResume} />
       {above.map(bubble)}
       <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={boxless ? undefined : edit} onRemove={remove} />
       {below.map(bubble)}
-      {failed && mine.length === 0 ? <RunFailed why={PROCESS_GONE.test(failedWith ?? stopRaw) ? WORDS.held.processStopped : failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
+      {carded ? <RunFailed why={why} line={stopLine} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
     </View>
   );
 
   const beforeAsk = said[askAt - 1]?.key;
-  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} boxless={boxless} />
+  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} tests={tests} boxless={boxless} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
     : item.key === marked ? <View style={{ backgroundColor: c.fill }} testID="found-message"><ThreadRow row={item} fresh={false} /></View>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, boxless, asResult, askKey, beforeAsk, marked, c]);
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, tests, boxless, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;

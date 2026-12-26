@@ -85,6 +85,9 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
   const broken = states.filter((x) => x === 'failed').length;
   const running = tasks.filter((t) => t.status === 'running').length + states.filter((x) => x === 'working').length;
   const inside = tasks.length + helperChats.length;
+  /** What each one is, said only where the list holds both. */
+  const mixed = tasks.some((t) => t.command) && (helperChats.length > 0 || tasks.some((t) => !t.command));
+  const helpersName = tasks.some((t) => t.command) ? H.row : WORDS.details.helpers;
   const insideText = needing > 0 ? H.needsYou(needing) : running > 0 ? (online ? H.running(running) : H.lastSeen) : broken > 0 ? H.failed(broken) : H.finished(inside);
   const helperText = (s: Session): string => {
     const state = stateOf(s);
@@ -109,7 +112,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
   const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
   // Without a diff to open, the changed files are named on their own page.
   const fileCount = !changes && facts ? facts.files.length + facts.hiddenFiles : 0;
-  const titles: Record<DetailsPage, string> = { root: session ? session.title || GLOSSARY.newChat : C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, helpers: H.row };
+  const titles: Record<DetailsPage, string> = { root: session ? session.title || GLOSSARY.newChat : C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, helpers: helpersName };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : titles[page];
   const failure = error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null;
   // Not memoised: a window past its reset must not keep its old figure. The same words as the header's chip.
@@ -134,7 +137,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
       </View>
     ) : null,
     facts && facts.pictures.length > 0 ? <Fact key="pictures" testID="sheet-pictures" name={D.pictures} onPress={() => setPage('pictures')}><Value text={String(facts.pictures.length)} /></Fact> : null,
-    inside > 0 ? <Fact key="helpers" testID="sheet-helpers" name={tasks.some((t) => t.command) ? H.row : WORDS.details.helpers} onPress={() => setPage('helpers')}><Value text={insideText} /></Fact> : null,
+    inside > 0 ? <Fact key="helpers" testID="sheet-helpers" name={helpersName} onPress={() => setPage('helpers')}><Value text={insideText} /></Fact> : null,
   ].filter(Boolean);
   const group = (rows: readonly ReactNode[], testID: string) => (
     <View style={[st.group, { backgroundColor: c.fill }]} testID={testID}>
@@ -175,7 +178,7 @@ export function SettingsSheet({ conn, online, visible, onClose, actions, onLimit
                 accessory={<Value text={helperText(s)} />}>{label(s.title || GLOSSARY.newChat)}</Row>
             ))}
             {tasks.map((t, i) => <Line key={t.id} first={i + helperChats.length === 0} bad={t.status === 'failed'} text={t.name}
-              tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={t.command ? H.command : H.helper} />)}
+              tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={mixed ? (t.command ? H.command : H.helper) : ''} />)}
           </Grouped>
           {tasks.length > 0 ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{H.from}</T> : null}
         </View>
@@ -226,17 +229,17 @@ function Fact({ name, children, onPress, spoken, testID }: { name: string; child
 
 const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
 
-/** One line of a page: a file, a picture, a check, or a helper (with what it is under its name). */
+/** One line of a page: a file, a picture, a check, or a helper (with what it is under its name; empty = nothing to tell apart). */
 function Line({ text, tail, first, bad, under }: { text: string; tail?: string; first?: boolean; bad?: boolean; under?: string }) {
   const { c } = useTheme();
   return (
     <View style={st.factRow}>
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
       <View style={st.factText}>
-        <T style={[TYPE.secondary, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode={under ? 'tail' : 'head'} cutOk>{text}</T>
+        <T style={[TYPE.secondary, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode={under !== undefined ? 'tail' : 'head'} cutOk>{text}</T>
         {under ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{under}</T> : null}
       </View>
-      {tail ? <T style={[under ? TYPE.meta : TYPE.code, { color: bad ? c['danger-text'] : c['ink-2'] }]}>{tail}</T> : null}
+      {tail ? <T style={[under !== undefined ? TYPE.meta : TYPE.code, { color: bad ? c['danger-text'] : c['ink-2'] }]}>{tail}</T> : null}
     </View>
   );
 }

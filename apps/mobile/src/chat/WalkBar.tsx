@@ -8,7 +8,7 @@ import type { Message, Permission } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Press, Rail, Sheet, T, TextButton } from '../kit';
 import { reviewNext, useReview } from '../review';
 import { useApp } from '../store';
-import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { PHONE_GRID, STATE_MARK } from '@idx/tokens';
 import { useDraft } from '../drafts';
 import { s } from '../ui';
@@ -52,10 +52,11 @@ function Works({ id, conn, stopping, onStop, messages, cards, held }: WalkBarPro
   const rest = useReviewRest(id);
   const said = workingParts(messages, cards, now);
   // At large text the step and what stands under it wrap instead of losing their words.
-  // While he types there is no room for that: one line each, so Stop stays in view above the message box.
+  // While he types there is no room for that: one line each, in the size of the header, so its words and Stop stay in view above the message box.
   const typing = useBoxFocus((x) => x.typing === id);
   const { fontScale } = useWindowDimensions();
   const lines = !typing && fontScale > PHONE_CHAT.wrapFromScale ? 3 : 1;
+  const cap = typing ? { maxFontSizeMultiplier: CHROME_SCALE } : null;
   const step = stopping ? PHONE_CHAT.copy.stopping : said.step;
   // Under the step: how long the turn has run, and the helpers still at work.
   const helpers = useMemo(() => tasksOf(messages as Message[]).filter((t) => !t.command && t.status === 'running').length, [messages]);
@@ -66,8 +67,8 @@ function Works({ id, conn, stopping, onStop, messages, cards, held }: WalkBarPro
       <Press label={under ? `${step}, ${under}` : step} hint={cards.length > 0 ? W.steps : undefined} disabled={cards.length === 0} onPress={() => setOpen(true)} testID="live-line" hitSlop={0} style={st.step}>
         <Loader size="tiny" color={c['ink-2']} testID="live-line-spinner" />
         <View style={st.words}>
-          <T style={[TYPE.secondary, { color: c.foreground }]} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk testID="live-step">{step}</T>
-          {under ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID="live-age">{under}</T> : null}
+          <T style={[TYPE.secondary, { color: c.foreground }]} {...cap} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk testID="live-step">{step}</T>
+          {under ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} {...cap} numberOfLines={lines} cutOk testID="live-age">{under}</T> : null}
         </View>
         {cards.length > 0 ? <Chevron color={c['ink-3']} dir="right" size={SPACE.lg} /> : null}
       </Press>
