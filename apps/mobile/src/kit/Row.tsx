@@ -101,8 +101,6 @@ export interface RowProps {
   macLine?: string | undefined;
   /** Chat rows: the rail's colour when it is not the state's (a request card's risk). */
   rail?: RailColor | undefined;
-  /** Chat rows: name the agent by its mark even when it is the default one (the Inbox). */
-  marked?: boolean;
   /** Chat rows: a card of its own, the `footer` buttons inside it and clear of the area that opens the chat. */
   card?: boolean;
   /** Cards: `detail` is words of any length (a question, an error): at most this many lines, on their own, the project under them (the age stays beside the title). */
@@ -126,11 +124,11 @@ const REACH = SPACE.xxl * 5;
 /** Text this large (the first accessibility size) puts a row's button under its words. */
 const ACTION_UNDER_SCALE = 1.5;
 
-/** A chat row names its agent by its mark where it is not the default one (as in the Mac's lists), or always when asked (`marked`). */
-function AgentMark({ kind, always }: { kind: string; always?: boolean | undefined }) {
+/** Every chat row names its agent by its mark, the usual agent too (ticket 2052, as in the Mac's lists). */
+function AgentMark({ kind }: { kind: string }) {
   const { c } = useTheme();
   const id = kind === 'shell' ? 'terminal' : kind;
-  return (always || id !== CLI_MARK.fallbackDefault) && isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
+  return isBrandIcon(id) ? <BrandMark id={id} size={14} mono={c['ink-3']} /> : null;
 }
 
 /** The thin line under a row at large text, where rows are tall and need the edge. It stands on the text edge of the row it is in. */
@@ -145,7 +143,7 @@ export function RowLine() {
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
  * the screen's text edge. At large text the age goes under the title.
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, titleMark, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, marked: always, detailCap }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, titleMark, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
@@ -165,7 +163,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone
   const tone = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' || detailTone === 'running' ? c['ink-2'] : c['ink-3'];
   const state = words ? <T style={[TYPE.meta, TYPE.num, detailTone === 'needs' ? SEMIBOLD : null, { color: tone }]}>{markText(words, detailMark, c['foreground-strong'])}</T> : null;
   const dot = quiet && words ? ' \u00b7 ' : '';
-  const agent = always || kind !== CLI_MARK.fallbackDefault;
+  const agent = !!kind;
   const when = age ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{age}</T> : null;
   const extras = (
     <>
@@ -181,7 +179,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone
       </View>
       {quiet || state || agent || bad ? (
         <View style={st.chatLine}>
-          <AgentMark kind={kind} always={always} />
+          <AgentMark kind={kind} />
           {/* Two lines: what tells two chats of one title apart is never cut away. A card's own words stay whole unless they are capped. */}
           <T style={[TYPE.meta, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={card ? detailCap : 2} cutOk>{state}{detailCap ? null : <>{dot}{quiet}</>}{bad ? <T style={[TYPE.meta, { color: c['danger-text'] }]}>{`${quiet || state ? ' \u00b7 ' : ''}${bad}`}</T> : null}{!quiet && !state && !bad ? cliName(kind) : null}</T>
         </View>

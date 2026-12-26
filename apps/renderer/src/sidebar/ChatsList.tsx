@@ -45,7 +45,7 @@ import { glyphFor } from './status';
 import { itemShown } from './layout';
 import { wholeTitle } from './displayedTitle';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel, useNeedsWord, useTitleLines } from './marks';
+import { Age, AgentSlot, RowState, rowMarkKind, rowWhenLine, SectionHead, SectionLabel, useTitleLines } from './marks';
 import { CHAT_ROW, LABEL_PAD_SHELF, SECTION_HEAD } from './geometry';
 import { distinctPreview, standsLine } from './rowDetail';
 import { reasonOfGlyph } from './nextUp';
@@ -88,11 +88,10 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
-  const word = useNeedsWord(rowMark === 'needs' && busy === 'needs_you', title);
   const titleLines = useTitleLines();
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} data-row-needs={busy === 'needs_you' ? 1 : undefined} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="sm" rail={rowMark === 'needs' || rowMark === 'failed' ? rowMark : undefined} selected={active} trailingOnHover={false} trailingOverlay className="w-full" titleLines={titleLines} {...word}
+      <Row variant="list" size="sm" selected={active} trailingOnHover={false} trailingOverlay className="w-full" titleLines={titleLines}
         editor={renaming ? (
           <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
@@ -102,13 +101,12 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
         ) : undefined} rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
-        // ticket 2030: the state mark leads the row, as under a project.
-        leading={<span data-mark-slot className="inline-flex size-icon-status items-center justify-center">{rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}</span>}
+        // ticket 2053: the agent's mark leads the row, its state or its time ends it, as under a project.
+        leading={<AgentSlot session={row.session} />}
         meta={
           <span className="inline-flex items-center justify-end [&>*:not(:empty)]:ml-2">
             {secondary ? <span data-chat-secondary className="max-w-32 truncate">{secondary}</span> : null}
-            {row.session ? <RowAgentMark session={row.session} /> : null}
-            {ageOn ? <Age at={lastAt} now={now} /> : null}
+            <RowState kind={rowMark} label={g.label} title={limitTip ? `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` : reason ? SIDEBAR_COLUMN.nextUp.reason[reason] : undefined}>{ageOn ? <Age at={lastAt} now={now} /> : null}</RowState>
           </span>
         }
         controlProps={{

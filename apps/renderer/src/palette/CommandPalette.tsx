@@ -683,7 +683,7 @@ export function CommandPalette() {
               : SettingIcon ? <SettingIcon aria-hidden className="size-icon-sm" />
               : state && mark ? <RowMark kind={mark} label={state.dot.label} />
               : null;
-            // The project and the agent mark are columns at the right (lists leave the default agent unmarked), then the age.
+            // The project and the agent mark are columns at the right (every chat has its mark), then the age.
             const columns = r.project === undefined ? undefined : (
               <>
                 <span data-palette-project className="w-50 shrink-0 text-right type-meta [overflow-wrap:anywhere] text-subtle-foreground group-aria-selected/opt:text-muted-foreground">{r.project}</span>

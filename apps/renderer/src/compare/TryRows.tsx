@@ -72,7 +72,7 @@ function TryRowItem({ row, nested, projectId }: { row: TryRow; nested: boolean; 
     />
     {/* After the row, not inside it: a hover on a run is not a hover on its try. */}
     {tree ? (
-      <NestList parentId={row.id} label={C.lanesLabel(row.task)}>
+      <NestList parentId={row.id} deep={nested} label={C.lanesLabel(row.task)}>
         <NestFoldLine parentId={row.id} open={open} text={C.lanesCount(lanes.length)} label={open ? C.lanesHide(lanes.length) : C.lanesShow(lanes.length)} onToggle={() => fold.set(!open)} />
         {!open ? null : lanes.map((x, i) => <LaneRow key={x.id} session={x} name={names[i] ?? x.title} selected={onChat && openTry === null && frontChat === x.id} />)}
       </NestList>

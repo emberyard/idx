@@ -42,21 +42,23 @@ export function NestFoldLine({ open, text, label, onToggle, parentId }: { open: 
 
 // The list starts at the parent control's inner edge (its margin plus its 8 px padding), so the guide drops from the middle of the parent's 16 px mark;
 // each row starts one 16 px step in (ROW_UNDER) and the elbow ends just before it.
-const NEST_IN = 'ms-[calc(var(--spacing-tree-indent)*2+--spacing(2))]';
+const NEST_IN = 'ms-2';
+/** The same under a chat that itself stands under a project. */
+const NEST_IN_DEEP = 'ms-8';
 const GUIDE_X = 'left-[calc(var(--spacing-icon)/2)]';
-const GUIDE = 'pointer-events-none absolute bg-sidebar-border';
+const GUIDE = 'pointer-events-none absolute sidebar-guide';
 const GUIDE_MID = 'h-[calc(var(--spacing-control)/2)]';
-const ELBOW = 'top-[calc(var(--spacing-control)/2)] h-px w-2.5';
+const ELBOW = 'top-[calc(var(--spacing-control)/2)] h-px w-2';
 
 /**
  * The rows under a parent, one level in. The guide starts under the parent's mark; each row gets its piece of the vertical line and an elbow at
  * the middle of its first line, and the line ends at the last row's elbow.
  */
-export function NestList({ label, parentId, children }: { label: string; parentId: string; children: ReactNode }) {
+export function NestList({ label, parentId, deep = false, children }: { label: string; parentId: string; /** The parent stands one step in (a chat under its project). */ deep?: boolean; children: ReactNode }) {
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <div role="group" aria-label={label} data-nest-list={parentId} className={cn(NEST_IN, 'flex min-w-0 flex-col')}>
+    <div role="group" aria-label={label} data-nest-list={parentId} className={cn(deep ? NEST_IN_DEEP : NEST_IN, 'flex min-w-0 flex-col')}>
       {rows.map((row, i) => (
         <div key={i} data-nest-item className="relative min-w-0">
           <span aria-hidden data-nest-guide className={cn(GUIDE, GUIDE_X, 'top-0 w-px', i === rows.length - 1 ? GUIDE_MID : 'bottom-0')} />

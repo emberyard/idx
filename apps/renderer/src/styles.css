@@ -1275,10 +1275,24 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 }
 [data-tree-guide][data-guide-active]::before { background-color: var(--idx-border); }
 
-/* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
-[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* ticket 1894: with its unit; a bare 0 makes every calc() that adds to it invalid */
-/* ticket 1903 / 2030: one text edge: New chat, the headings, projects and chats without a project start their words 20 px in (a 12 px mark slot and an 8 px gap). */
-[data-calm] [data-row-leading] { width: var(--idx-size-icon-status); padding-inline-end: 0; justify-content: center; }
+/* ticket 2053 (owner, option 1 "light lines"): one ladder. Every row has a 16 px mark and an 8 px gap before its words; what belongs to a row stands 24 px further in,
+ * under a line from its parent's mark: a project at 40, its chats at 64, their helpers at 88 (geometry.ts). Never 0 again: with no step every row looked the same. */
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* a section adds no step of its own; ticket 1894: with its unit */
+[data-calm] :is([data-section-toggle], [data-section-empty]) > :first-child { display: none; }
+[data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; justify-content: center; }
+/* ticket 2053: the line from a parent to what is under it: strong enough to be followed, never a state colour; stronger in the project you are in. */
+@utility sidebar-guide {
+  background-color: color-mix(in oklab, var(--idx-sidebar-foreground) 26%, transparent);
+}
+@utility sidebar-guide-front {
+  background-color: color-mix(in oklab, var(--idx-sidebar-foreground) 55%, transparent);
+}
+/* ticket 2053: a project's folder is lightly filled, so it is never read as an agent's mark. */
+@utility sidebar-folder {
+  fill: color-mix(in oklab, currentColor 22%, transparent);
+}
+/* ticket 2053: a chat with helpers has two buttons while pointed at (fold, menu). */
+[data-sidebar-edge] [data-chat-row]:has([data-r2-action]) { --row-cover: calc(var(--spacing) * 12.5); }
 [data-calm] [data-action-block] { --ps: calc(var(--spacing) * 8); }
 /* ticket 2030: "3 more" on a heading and the "more below" line: quiet caption words, 24 high. A plain rule, so it holds over the kit button's own. */
 [data-sidebar-edge] .sidebar-more { height: calc(var(--spacing) * 6); min-height: 0; padding-inline: 0; font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); font-weight: 400; }

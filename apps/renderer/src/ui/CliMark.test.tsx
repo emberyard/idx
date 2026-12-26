@@ -83,16 +83,16 @@ describe('agent identity mark (IDX-474)', () => {
     expect(document.querySelector('[data-cli-mark="dsh"]')).not.toBeNull();
   });
 
-  it('the default agent is unmarked: a Claude-only list is unchanged', () => {
+  it('ticket 2052 (owner): the usual agent has its mark too, in every list', () => {
     renderWithIdx(<CliMark session={makeSession({ profileId: 'personal', kind: 'claude' })} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark]')).toBeNull();
+    expect(document.querySelector('[data-cli-mark="claude"]')).not.toBeNull();
   });
 
-  it('follows the Settings default: with Cursor as default, Claude is the marked one', () => {
+  it('whatever the default agent is, every chat keeps its mark', () => {
     usePrefs.setState({ defaultProfileId: 'cur' });
     try {
       renderWithIdx(<><CliMark session={makeSession({ id: 'a', profileId: 'personal', kind: 'claude' })} /><CliMark session={makeSession({ id: 'b', profileId: 'cur', kind: 'cursor' })} /></>, { state: { profiles } });
-      expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
+      expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(2);
       expect(screen.getByRole('img', { name: /^Runs on Claude/ })).toBeInTheDocument();
     } finally { usePrefs.setState({ defaultProfileId: null }); }
   });
@@ -243,7 +243,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { useHeaderSlot.setState({ el: null, claimed: false }); }
   });
 
-  it('⌘K: only a chat on a non-default agent carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
+  it('⌘K: every chat carries its agent\'s mark, in one column (ticket 2052)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -257,10 +257,10 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
     const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
     expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-    expect(within(claude).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0);
+    expect(within(claude).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
     expect(grok.querySelector('[data-palette-agent] [data-cli-mark]')).not.toBeNull();
-    expect(claude.querySelector('[data-palette-agent]')).not.toBeNull(); // the empty cell keeps the column
+    expect(claude.querySelector('[data-palette-agent] [data-cli-mark="claude"]')).not.toBeNull();
   });
 
   it('Settings ▸ Appearance ▸ agent marks: preview of every mark, Colour / Monochrome sets the pref', async () => {

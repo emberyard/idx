@@ -406,7 +406,7 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   const later = () => act.later(id);
   return (
     <Swipe right={{ word: PW.good, run: good }} left={{ word: LATER.action, run: later }}>
-      <Row testID={`review-${id}`} kind={session.kind} marked title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={WORDS.state.reply} detailTone="new" bad={failed}
+      <Row testID={`review-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={WORDS.state.reply} detailTone="new" bad={failed}
         macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
         line={facts?.said || gauge ? (
           <>
@@ -432,7 +432,7 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const later = () => act.later(id);
   return (
     <Swipe left={{ word: LATER.action, run: later }}>
-      <Row testID={`chat-${id}`} kind={session.kind} marked title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(since)} detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} detailTone="running" macLine={macLineOf(session, profiles)}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={rowAge(since)} detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} detailTone="running" macLine={macLineOf(session, profiles)}
         line={gauge ? <Gauge g={gauge} testID={`chat-${id}-gauge`} /> : undefined}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }]} />
     </Swipe>

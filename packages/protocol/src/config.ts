@@ -433,6 +433,8 @@ export const WORDS = {
     openBeside: 'Open beside',
     closeColumn: 'Close column',
     moreInProject: (n: number): string => `${n} more`,
+    /** A folded project whose chats wait. */
+    needCount: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
     /** The last line of a list that does not fit: "4 more below · 1 needs you". */
     below: (n: number, needs: number): string => `${n} more below${needs > 0 ? ` · ${needs === 1 ? '1 needs you' : `${needs} need you`}` : ''}`,
     reading: (sec: number): string => `Reading this chat from this Mac · ${sec} s.`,
@@ -6413,9 +6415,9 @@ export const SIDEBAR_ITEMS = [
   // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on every chat row', help: 'Off marks only chats on another agent than your usual one.', default: false },
-  // IDX-1496 (H1) / 2030: when something was last said in a chat, at the row's right. Off unless chosen: the time is in the row's hover text.
-  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'The logo of the agent each chat runs on. Off hides it.', default: true },
+  // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a chat that needs you, works or failed says that there instead).
+  { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
   { id: 'emptyChats', kind: 'section', label: 'Offer to archive empty chats', help: 'One line at the end of the list when chats with nothing in them pile up. Nothing is archived until you click.', default: true },
 ] as const;

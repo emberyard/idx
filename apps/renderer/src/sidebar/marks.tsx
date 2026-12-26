@@ -165,35 +165,33 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
 }
 
 /**
- * The agent the chat runs on, 14 px, in company colours (Settings can make it monochrome). ticket 2019: in a list the person's usual agent is
- * unmarked, so a mark means "another one" (ticket 2030: at the row's right; the left slot is the state's). The stored choice stays: on = every row, off by hand = none, never chosen = only other agents.
+ * The agent the chat runs on, 14 px, in company colours (Settings can make it monochrome). ticket 2052 (owner): every row has it, the person's
+ * usual agent too: many agents share one list. Only the Settings switch, turned off by hand, takes it away.
  * A terminal-only chat has no agent and shows the terminal icon. Quiet at rest, full strength on a hovered or selected row.
  */
 export function RowAgentMark({ session }: { session: Session }) {
   const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
   const profiles = useIdx((st) => st.profiles);
-  const every = usePrefs((p) => p.sidebarItems.cliMark);
-  if (every === false) return null;
+  if (usePrefs((p) => p.sidebarItems.cliMark) === false) return null;
   // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex empty:hidden"><CliMark session={session} {...(own ? { agent: own } : {})} always={every === true} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex empty:hidden"><CliMark session={session} {...(own ? { agent: own } : {})} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 
 
 /** The same rule for a list row that has no chat behind it (a chat started outside the app). */
 export function ListAgentMark({ agent }: { agent: AgentChoice }) {
-  const every = usePrefs((p) => p.sidebarItems.cliMark);
-  return every === false ? null : <CliMark agent={agent} always={every === true} />;
+  return usePrefs((p) => p.sidebarItems.cliMark) === false ? null : <CliMark agent={agent} />;
 }
 
 /** The leading slot of a row that shows the agent there (tries, the Inbox's lines): a 16 px mark and an 8 px gap. */
 export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
 
-/** One fixed 16 px agent box, so every title after it starts on one edge (empty for an unmarked chat). */
+/** One fixed 16 px agent box, so every title after it starts on one edge (empty only with the marks switched off). */
 export function AgentSlot({ session }: { session: Session | undefined }) {
-  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session ? <RowAgentMark session={session} /> : null}</span>;
+  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:size-icon-status!">{session ? <RowAgentMark session={session} /> : null}</span>;
 }
 
 /** ticket 2030: how many lines a sidebar name may take before it ends in "…". */
@@ -201,34 +199,17 @@ export function useTitleLines(): 2 | 3 {
   return useMediaQuery(`(min-width: ${TITLE_WRAP_BELOW}px)`) ? 2 : 3;
 }
 
-const NEEDS_WORD = 'sidebar-state align-top text-attn-text';
+/** ticket 2053: "Needs you", "2 need you" (amber) or "Failed" (red) at a row's right edge; `title` says why on hover. */
+export function StateText({ kind, text, title }: { kind: 'needs' | 'failed'; text: string; title?: string | undefined }) {
+  const word = <span data-row-mark-kind={kind} {...(kind === 'needs' ? { 'data-needs-word': '' } : {})} className={cn('sidebar-state', kind === 'failed' ? 'text-danger-text' : 'text-attn-text')}>{text}</span>;
+  return title ? <Tooltip bare label={title}>{word}</Tooltip> : word;
+}
 /**
- * ticket 2030: a waiting row says "Needs you" after its name. The word runs on in the name's last line. When that line has no room for it (it
- * would be cut away) it takes a line of its own under the name, and leaves the name's box altogether, so a name that fits is never cut for it.
- * The row's menu may lie over the word while pointed at, as it does over the name: the mark and the rail still say it. Measured again when the box's width or the name changes. Hand `titleEnd` and `note` to the kit `Row`.
+ * ticket 2053: the right edge of a chat row has one job: what the chat needs or does, else when it last did something. Needs you and Failed are words, a working
+ * chat the ring, a new reply the dot; `children` is the time.
  */
-export function useNeedsWord(on: boolean, title: string): { titleEnd?: ReactNode; note?: ReactNode } {
-  const [word, setWord] = useState<HTMLSpanElement | null>(null);
-  const [box, setBox] = useState<HTMLElement | null>(null);
-  const [width, setWidth] = useState(0);
-  const [noRoom, setNoRoom] = useState('');
-  const key = `${width} ${title}`;
-  const own = noRoom === key;
-  useLayoutEffect(() => {
-    // A word this same commit took out of the name has no line any more: nothing to measure.
-    const line = word?.parentElement;
-    if (!word || !line) return;
-    setBox(line);
-    if (word.getBoundingClientRect().bottom > line.getBoundingClientRect().bottom + 1) setNoRoom(key);
-  }, [word, key]);
-  useLayoutEffect(() => {
-    if (!box || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setWidth(box.clientWidth));
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [box]);
-  if (!on) return {};
-  return own
-    ? { note: <span data-needs-word="" className={NEEDS_WORD}>{WORDS.state.needs}</span> }
-    : { titleEnd: <span ref={setWord} data-needs-word="" className={cn('ml-1', NEEDS_WORD)}>{WORDS.state.needs}</span> };
+export function RowState({ kind, label, quiet, title, children }: { kind: RowMarkKind | null; label: string; quiet?: boolean | undefined; title?: string | undefined; children?: ReactNode }) {
+  if (kind === null) return <>{children}</>;
+  if (kind === 'running' || kind === 'unread') return <span data-row-mark className="inline-flex"><RowMark kind={kind} label={label} quiet={quiet} title={title} /></span>;
+  return <span data-row-mark className="inline-flex"><StateText kind={kind} title={title} text={kind === 'failed' ? WORDS.state.failed : WORDS.state.needs} /></span>;
 }

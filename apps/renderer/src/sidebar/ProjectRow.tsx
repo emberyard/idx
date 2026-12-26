@@ -18,7 +18,7 @@ import { lookOf } from '../ui/attentionVisual';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
-import { ModeBadge, projectMarkKind, RowMark, rowWhenLine, useTitleLines } from './marks';
+import { ModeBadge, projectMarkKind, RowMark, StateText, rowWhenLine, useTitleLines } from './marks';
 import { glyphFor } from './status';
 import { ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
 import { RowEnd } from './RowEnd';
@@ -76,13 +76,16 @@ export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
  * ticket 1756: the indent guide of an open project's chats, a file tree's hairline: 1 px, the neutral sidebar border token (never amber or red, never a state),
  * full height of the list, in the gap left of the chat rows under the project's chevron column. It is not a state bar and carries no meaning of its own.
  */
-export function IndentGuide({ shelf = false }: { /** ticket 1757: under a shelf heading (the chats with no project) the guide hangs from the heading's icon, one step left of a project's. */ shelf?: boolean }) {
-  return <span aria-hidden data-indent-guide className={cn('pointer-events-none absolute inset-y-0 w-px bg-sidebar-border', shelf ? 'left-[calc(--spacing(2)+var(--spacing-icon)/2)]' : 'left-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)/2)]')} />;
+export function IndentGuide({ front = false }: { /** The project you are in: its line is stronger. */ front?: boolean }) {
+  return <span aria-hidden data-indent-guide data-guide-front={front || undefined} className={cn('pointer-events-none absolute top-0 bottom-1.5 left-4 w-px', front ? 'sidebar-guide-front' : 'sidebar-guide')} />;
 }
 /**
- * ticket 2030: the project line is a header: its folder and its whole name in the semibold second ink, 8 px above it; its chats sit one step in.
+ * ticket 2053 (owner, "light lines"): a project line is its folder and a strong name, one size over its chats, so it is never taken for a chat. A folded one is quieter:
+ * it says how many chats it holds.
  */
-const PROJECT_HEADING = 'min-h-6.5 py-1 [&_[data-row-title]]:type-meta [&_[data-row-title]]:project-title [&_[data-row-title]]:text-sidebar-muted-foreground [&_[data-row-leading]]:text-sidebar-muted-foreground [&_[data-row-meta]]:h-4';
+const PROJECT_HEADING = 'min-h-7.5 py-1.25 [&_[data-row-title]]:type-ui [&_[data-row-title]]:project-title [&_[data-row-meta]]:h-5';
+const PROJECT_OPEN = '[&_[data-row-title]]:text-sidebar-foreground [&_[data-row-leading]]:text-sidebar-foreground';
+const PROJECT_FOLDED = '[&_[data-row-title]]:text-sidebar-muted-foreground [&_[data-row-leading]]:text-sidebar-muted-foreground';
 
 /**
  * ticket 66: one project in the sidebar. The row opens the project (its newest chat); the chevron expands it in place to
@@ -176,7 +179,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       <div className="group/proj relative">
         <Row
           variant="list" size="sm" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay titleLines={titleLines}
-          leading={<PlaceIcon project={project} open={expanded} className="size-icon-status" />}
+          leading={<PlaceIcon project={project} open={expanded} className="size-icon sidebar-folder" />}
           editor={renaming ? (
             <InlineEdit value={project.name} label={SANDBOX_NAMING.renameLabel} className="w-full" onDone={(next) => {
               setRenaming(false);
@@ -194,12 +197,13 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           meta={
             // ticket 2030: an open project keeps only "3 more" free at rest; New chat and the menu lie over the end of its name while pointed at.
             expanded ? (more > 0 ? <span aria-hidden className="inline-block w-11" /> : null) : (
-              <RowEnd r2Replaced r1Replaced
-                r2={mark ? <RowMark kind={mark} label={markWords} />
-                  : fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}
-                r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} data-needs-count={mark === 'needs' ? waiting : undefined} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
-                  : workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
-                  : summary.chats === 0 ? null : <span data-project-count={summary.chats}>{summary.chats}</span>} />
+              <span className="inline-flex items-center gap-2 pr-2">
+                {fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}
+                {summary.chats === 0 ? null : <span data-project-count={summary.chats}>{SIDEBAR_FIND.projectChats(summary.chats)}</span>}
+                {mark === 'needs' ? <span data-project-summary="needs" data-needs-count={waiting}><StateText kind="needs" text={WORDS.mac.needCount(waiting || 1)} /></span>
+                  : mark === 'failed' ? <span data-project-summary="failed"><StateText kind="failed" text={WORDS.state.failed} title={markWords} /></span>
+                  : workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working" className="inline-flex"><RowMark kind="running" label={markWords} /></span></Tooltip> : null}
+              </span>
             )
           }
           trailing={
@@ -214,7 +218,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           controlProps={{
             // ticket 1837: double-click the project's name to rename it, like a chat row (single click still folds / unfolds).
             onDoubleClick: () => setRenaming(true),
-            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10', PROJECT_HEADING),
+            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10', PROJECT_HEADING, expanded || active ? PROJECT_OPEN : PROJECT_FOLDED),
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
@@ -235,6 +239,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
+          <IndentGuide front={active} />
           <MasterRow projectId={project.id} nested />
           <TryRows projectId={project.id} />
           {/* ticket 1329: a row with workers under it is taller than one line, so such a list is not windowed. */}
