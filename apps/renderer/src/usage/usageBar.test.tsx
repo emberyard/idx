@@ -109,8 +109,8 @@ describe('IDX-747: the usage bar', () => {
     const bar = screen.getByTestId('thin-usage-bar');
     const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
     expect(personal).toHaveTextContent('39% left');
-    // The one limit bar: fill = what is USED (61%); the even-pace mark lives only on Activity, where its hover words fit.
-    expect(within(personal).getByTestId('usage-bar-meter')).toHaveAttribute('data-used', '61');
+    // The one limit bar: fill = what is LEFT (39%); the even-pace mark lives only on Activity, where its hover words fit.
+    expect(within(personal).getByTestId('usage-bar-meter')).toHaveAttribute('data-left', '39');
     expect(within(personal).queryByTestId('usage-bar-even-pace')).toBeNull();
     // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
     expect(bar).not.toHaveTextContent('Gemini');
@@ -152,7 +152,7 @@ describe('IDX-747: the usage bar', () => {
     const panel = await screen.findByTestId('usage-bar-panel');
     expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company');
     const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
-    expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
+    expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '7');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
     expect(personal.querySelector('[data-usage-window-name]')?.textContent).toMatch(/5-hour|5h|5 h/i); // N10-81-05: the row names its window
     expect(personal).not.toHaveTextContent('100% left');

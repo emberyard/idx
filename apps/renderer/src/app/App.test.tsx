@@ -68,7 +68,7 @@ describe('App', () => {
     const down = await screen.findByTestId('host-down');
     expect(down.querySelector('.app-drag')).not.toBeNull();
     await waitFor(() => expect(down.querySelector('[data-traffic-inset]')).not.toBeNull());
-    expect(down).toHaveTextContent('The background service stopped');
+    expect(down).toHaveTextContent(HOST_WINDOW.title);
     expect(down).toHaveTextContent('Try again to connect');
     // The raw error is behind one toggle, never in the sentence.
     expect(down).not.toHaveTextContent('ECONNREFUSED');

@@ -54,7 +54,7 @@ describe('IDX-1191 batch C: settings surface', () => {
     const help = row.querySelector('[data-setting-help]') as HTMLElement;
     expect(help).not.toHaveAttribute('data-help-rest');
     expect(help.textContent).not.toBe('');
-    expect(help.className).toMatch(/\btext-muted-foreground\b/);
+    expect(help.className).toMatch(/\btext-subtle-foreground\b/);
   });
 
   it('nothing hides a settings hint until the pointer arrives', () => {

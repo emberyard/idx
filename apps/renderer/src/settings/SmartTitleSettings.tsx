@@ -41,7 +41,7 @@ export function SmartTitleRow() {
   const offer = useHomeValue<'yes' | 'no' | null>('smartTitlesOffer');
   const offered = engine === 'off' && offer.value == null && offer.ready;
   const problem = engine === 'local' ? problemOf(seen, chosen) : null;
-  const row = <SegmentedRow<SmartTitleEngine> k="smartTitles" options={ENGINES} {...(problem ? { help: problem } : {})} more={`${C.settingsHelp} ${C.caps(SMART_TITLES.dailyCap)} ${C.costNote(SMART_TITLES.usdInPerMillion, SMART_TITLES.usdOutPerMillion, SMART_TITLES.typicalInTokens, SMART_TITLES.typicalOutTokens)}`} />;
+  const row = <SelectRow<SmartTitleEngine> k="smartTitles" width="w-auto" options={ENGINES} {...(problem ? { help: problem } : {})} more={`${C.settingsHelp} ${C.caps(SMART_TITLES.dailyCap)} ${C.costNote(SMART_TITLES.usdInPerMillion, SMART_TITLES.usdOutPerMillion, SMART_TITLES.typicalInTokens, SMART_TITLES.typicalOutTokens)}`} />;
   if (!offered) return row;
   return (
     <>

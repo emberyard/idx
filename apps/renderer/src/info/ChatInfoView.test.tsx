@@ -49,7 +49,7 @@ describe('Details column (v5)', () => {
     expect(near.className).toContain('text-attn-text');
     expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
   });
-  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say what is left', async () => {
+  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is LEFT, as the words say', async () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -64,7 +64,7 @@ describe('Details column (v5)', () => {
     await openTab(user, 'Usage');
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
     expect([...own.querySelectorAll('[data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day', 'seven_day_model_fable']);
-    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['12%', '81%', '14%']);
+    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['88%', '19%', '86%']);
     expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['88% left', '19% left', '86% left']);
     expect(within(section('Limits')).queryByRole('button', { name: /more limit/i })).toBeNull();
     expect(section('Limits').querySelector('[data-limit-more], [data-limit-near]')).toBeNull();
@@ -93,8 +93,8 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: geminiState([reading]) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('5.0% of the window is used');
-    expect(block.querySelector('[data-context-window]')).toHaveTextContent('50k / 1M');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('5.0% used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('free of 1M');
     expect(within(block).queryByText(/Not reported/)).toBeNull();
     expect(block.querySelector('[data-context-estimate]')).toBeNull();
   });
@@ -112,7 +112,6 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row="yours"]')).toHaveTextContent('Your messages');
     expect(block.querySelector('[data-bucket-row="replies"]')).toHaveTextContent('Agent replies');
     expect(block.querySelector('[data-bucket-row="other"]')).toHaveTextContent('Everything else');
-    expect(block.querySelector('[data-context-free]')).toHaveTextContent(/^Free: /);
   });
 
   it('Context fills up and has its own steps: 40% plain, 82% and 90% amber "Close to full", 97% red "Almost full", never a plan-limit word', async () => {
@@ -138,7 +137,7 @@ describe('Details column (v5)', () => {
     expect(`${near.word} ${full.word}`).not.toMatch(/Limit reached|Near limit|Running low|left/);
   });
 
-  it('Context: "N% of the window is used", the window in mono, ONE list by kind biggest first with a bar each, the free space as one line', async () => {
+  it('Context: "N% used · N free of N", ONE list by kind biggest first with a bar each, the free space in the head line', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 134_500, maxTokens: 1_000_000, percentage: 13.5 }] as never });
     const client = createFakeHost({
       'mcp.status': () => ({ sessionId: null, servers: [] }) as never,
@@ -150,20 +149,19 @@ describe('Details column (v5)', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base('claude', { messages: { s1: [ctx] } }) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('13% of the window is used');
-    expect(block.querySelector('[data-context-window]')).toHaveTextContent('134.5k / 1M');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('13% used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('free of 1M');
     expect(block.querySelector('[data-context-estimate]')).toBeNull(); // reported by the agent: no tag
     await within(block).findByText('Memory and instructions');
     expect([...block.querySelectorAll('[data-bucket-row]')].map((r) => r.getAttribute('data-bucket-row'))).toEqual(['messages', 'other', 'memory', 'servers', 'tools']);
     expect(block.querySelectorAll('[data-bucket-row] [role="img"]')).toHaveLength(5);
-    expect(block.querySelector('[data-context-free]')).toHaveTextContent('Free: 865.5k');
   });
-  it('Context of an agent that reports only a total: the bar and "N% of the window is used", no rows', async () => {
+  it('Context of an agent that reports only a total: the bar and "N% used", no rows', async () => {
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: Date.now(), parts: [{ type: 'context', usedTokens: 200_000, maxTokens: 1_000_000, percentage: 20 }] as never });
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('codex', { messages: { s1: [ctx] } }) });
     await openTab(user, 'Context');
     const block = screen.getByRole('tabpanel');
-    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('20% of the window is used');
+    expect(block.querySelector('[data-context-window-used]')).toHaveTextContent('20% used');
     expect(block.querySelectorAll('[role="img"]')).toHaveLength(1);
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
   });
@@ -179,13 +177,13 @@ describe('Details column (v5)', () => {
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('Context is one line: the share of the window and the window in mono', async () => {
+  it('Context is one line: the share used, what is free and the window', async () => {
     const msgs = [makeMessage({ id: 'c', sessionId: 's1', role: 'assistant', parts: [{ type: 'context', usedTokens: 61_200, maxTokens: 272_000, percentage: 22.5 }] as never })];
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: base('codex', { messages: { s1: msgs } }) });
     await openTab(user, 'Context');
     const ctx = screen.getByRole('tabpanel');
-    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('23% of the window is used');
-    expect(within(ctx).getByText('61.2k / 272k')).toBeInTheDocument();
+    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('23% used');
+    expect(ctx.querySelector('[data-context-window-used]')).toHaveTextContent('free of 272k');
   });
 
   it('nothing waiting: there is no top line and no sentence about it', () => {
@@ -287,7 +285,7 @@ describe('Details column (v5)', () => {
     await user.click(screen.getByRole('button', { name: /^Show all \(/ }));
     const limits = section('Limits');
     expect([...limits.querySelectorAll('[data-use-first-item]')].map((r) => r.getAttribute('data-use-first-item'))).toEqual(['c', 'e']);
-    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 This week \u00b7 80% left \u00b7 resets in 10h');
+    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 Week 80% left \u00b7 resets in 10h');
     expect(limits.querySelector('[data-limits-account="c"] [data-limit-use-before]')).toHaveTextContent('Use before it resets');
     expect(limits.querySelector('[data-limits-account="a"] [data-limit-use-before]')).toBeNull();
     expect(limits.querySelectorAll('[data-limit-use-before]')).toHaveLength(2);

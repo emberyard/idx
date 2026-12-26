@@ -26,8 +26,9 @@ import { pickers } from './chat/attach';
 import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
+import { REQUEST_SCENES } from './shots-request';
 import { Under, WORK_SCENES } from './shots-work';
-import { largeOptions, chatsOptions, pushedOptions, workOptions } from './nav';
+import { bareOptions, chatsOptions, pushedOptions, workOptions } from './nav';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -249,7 +250,7 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: `${Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n')}\n\n      Tests  3 failed | 409 passed (412)`, isError: true }] },
     ] as Message[];
   }
   return [
@@ -295,7 +296,7 @@ let waitingSeed: Record<string, Permission> = {};
 const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
     if (method === 'session.messages') return { messages: chatMessages(params.id ?? 'd1'), pendingPermissions: pendingFor[params.id ?? ''] ?? (waitingSeed[params.id ?? ''] ? [waitingSeed[params.id ?? '']!] : []) };
-    if (method === 'session.result') return result;
+    if (method === 'session.result') return params.id === 'd3' ? { ...result, outcome: 'failed', detail: { ...result.detail!, checks: [{ id: 'tests', label: 'Tests', ok: false }] } } : result;
     if (method === 'phone.usage') return useApp.getState().usage;
     if (method === 'account.usage') return useApp.getState().accountUsage;
     if (method === 'pr.checks') { const r = prFor[(params as { sessionId?: string }).sessionId ?? '']; return r ?? null; }
@@ -342,10 +343,10 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model' | 'mode' | 'limits'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ /** ticket 2000: how old the account reading is. */ usageAgeMs?: number; find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
 /** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
-const projectPage = (node: React.ReactNode) => <Under options={largeOptions('idx')} pushed>{node}</Under>;
+const projectPage = (node: React.ReactNode) => <Under options={bareOptions()} pushed>{node}</Under>;
 const chatsPage = (node: React.ReactNode) => <Under options={chatsOptions()}>{node}</Under>;
 const page = (title: string, node: React.ReactNode) => <Under options={pushedOptions(title)} pushed>{node}</Under>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
@@ -393,9 +394,9 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => inbox(<WorkScreen conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
   'ship-changed': { data: base, screen: chat('sh1') },
-  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
-  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
-  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
+  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, page: 'root', screen: chat('sh1') },
+  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, page: 'root', screen: chat('sh1') },
+  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, page: 'root', screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => page(PHONE_REMOTE.app.changesTitle, <ChangesScreen conn={conn} id="d1" summaryId="sum" />) },
   'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => inbox(<WorkScreen conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
@@ -405,8 +406,9 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   /** Ticket 2020: Always allow on an edit says that it lets every file change through, deletes too. */
   'chat-edit': { data: base, pending: { n1: [P_EDIT] }, screen: chat('n1') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
   'chat-details-sheet': { data: base, page: 'root', screen: chat('d1') },
+  /** Ticket 2051: the Mac is away: the low plan limit is the last known one, and quiet. */
+  'chat-details-away': { data: base, net: 'offline', page: 'root', screen: chat('d1') },
   'chat-model-sheet': { data: base, page: 'model', screen: chat('d1') },
   'chat-mode-sheet': { data: base, page: 'mode', screen: chat('d1') },
   'chat-limits-sheet': { data: base, page: 'limits', screen: chat('d1') },
@@ -414,7 +416,6 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-limit-old': { data: base, usageAgeMs: 2 * hour, screen: chat('d1') },
   'new-mode-sheet': { data: base, newPicker: 'mode', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   'new-project-sheet': { data: base, newPicker: 'project', screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
@@ -428,7 +429,8 @@ export const SCENES: Record<string, SceneDef> = {
   /** ticket 2000: Run without asking with the keyboard up: the mode word in the message box is red. */
   'chat-bypass-keyboard': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) }; }, focus: true, screen: chat('d1') },
   'chat-running-many': { data: base, screen: chat('r2') },
-  'chat-error': { data: base, screen: chat('d3') },
+  /** Ticket 2050: Claude Code crashed. The words are in the order its driver stores them: the exit first, the program's own output after it. */
+  'chat-error': { data: () => { const d = base(); return { ...d, sessions: d.sessions.map((x) => (x.id === 'd3' ? { ...x, kind: 'claude' as const, model: 'opus', profileId: 'acct', lastError: 'Claude Code process exited with code 1. stderr: Error: ENOSPC: no space left on device, write\n    at writeSync (node:fs:918:3)\n    at append (cli.js:118:9)' } : x)) }; }, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },
@@ -461,6 +463,7 @@ export const SCENES: Record<string, SceneDef> = {
   ...ANSWER_SCENES,
   ...WORK_SCENES,
   ...CHAT_SCENES,
+  ...REQUEST_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };
@@ -484,7 +487,7 @@ export function seed(id: string): void {
   pendingFor = sc.pending ?? {};
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
-  useShotSheet.setState({ sheet: sc.sheet ?? null });
+  useShotSheet.setState({ always: false, confirm: null });
   useShotMenu.setState({ page: sc.page ?? null, newPicker: sc.newPicker ?? null });
   useShotFocus.setState({ focus: !!sc.focus });
   // IDX-1356: pictures never browse the real Wi-Fi. A find scene shows one made-up Mac; every other scene has no finder (as before).

@@ -298,6 +298,8 @@ export const hostUrl = (port: number, token: string | null, address = '127.0.0.1
 export interface ReconnectingHostClient extends HostClient {
   /** Point at a new endpoint (host restarted, or another machine) and reconnect now. */
   setEndpoint(port: number, token: string | null, address?: string): void;
+  /** The person asked: try the dropped connection again at once instead of waiting for the next try. */
+  retryNow(): void;
 }
 
 /** ticket 2014: host news that redraws the window. Many chats ending together send a long run of it, one socket message each. */
@@ -363,7 +365,10 @@ export function createHostClient(opts: { port: number; token: string | null; add
       gate.pass(event, payload, () => handlers.get(event)?.forEach((h) => h(payload)));
     }));
   };
+  /** The next try while the socket is down: `retryNow` runs it at once. */
+  let pending: (() => void) | undefined;
   const connect = () => {
+    pending = undefined;
     const mine = generation;
     rawSubs.forEach((u) => u());
     rawSubs.clear();
@@ -384,12 +389,13 @@ export function createHostClient(opts: { port: number; token: string | null; add
       if (disposed) return;
       clearTimeout(timer);
       const delay = Math.min(RENDERER.reconnect.maxMs, RENDERER.reconnect.baseMs * 2 ** attempt++);
-      timer = setTimeout(() => {
+      pending = () => {
         if (disposed || mine !== generation) return;
         setStatus('connecting');
         if (disposed || mine !== generation) return;
         connect();
-      }, delay);
+      };
+      timer = setTimeout(() => pending?.(), delay);
     });
   };
   connect();
@@ -421,6 +427,11 @@ export function createHostClient(opts: { port: number; token: string | null; add
     onStatus(handler) {
       statusHandlers.add(handler);
       return () => { statusHandlers.delete(handler); };
+    },
+    retryNow() {
+      if (!pending) return;
+      clearTimeout(timer);
+      pending();
     },
     setEndpoint(port, token, address) {
       url = hostUrl(port, token, address);

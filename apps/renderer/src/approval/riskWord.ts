@@ -3,6 +3,7 @@ import { judgeContextOf as sharedJudgeContext, requestReason, requestTier, shell
 import type { JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Permission } from '../host/rpc';
+import { tildePath } from '../chat/paths';
 import { commandIrreversible, type RiskLevel } from '../chat/risk';
 
 /**
@@ -29,6 +30,12 @@ export function riskTier(p: Judged, ctx?: JudgeContext | null): RiskTier {
 /** The sentence under the chip. The host's sentence stays when the command did not raise the level. */
 export function riskReason(p: Judged, ctx?: JudgeContext | null): string | null {
   return requestReason(p, ctx);
+}
+
+/** The folder the request runs in, as a person reads it (`~/code/site`). Null when the host did not say. */
+export function requestFolder(p: Pick<Permission, 'judgeCwd' | 'judgeHome'>): string | null {
+  if (!p.judgeCwd) return null;
+  return p.judgeHome && p.judgeCwd.startsWith(`${p.judgeHome}/`) ? `~${p.judgeCwd.slice(p.judgeHome.length)}` : tildePath(p.judgeCwd);
 }
 
 /** "Low risk" / "Medium risk" / "High risk", the phone's words. */

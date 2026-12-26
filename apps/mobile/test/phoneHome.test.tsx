@@ -1,7 +1,7 @@
 /**
  * Ticket 1375 (owner, 23 Nov: "mobile home page should not be new chat"), with tickets 1904 and 1942: the Inbox is a queue. What needs you first
  * (answerable in place), then results to review, then what is running (live step and time); New chat is a bar at the foot, one tap away.
- * A first-time person with no chats sees a welcome with New chat in the middle and no bar. A link or notification still lands in its chat,
+ * A first-time person with no chats reads that there are none, and starts one from the dock. A link or notification still lands in its chat,
  * and Back from that chat returns to the Inbox.
  */
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -10,6 +10,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
 import { SIDEBAR_NAV } from '@idx/protocol/config';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
@@ -57,13 +58,13 @@ afterEach(() => { resetPendingAllows(); setLiveConnection(null); jest.useRealTim
 const ids = () => screen.getAllByTestId(/^(work-(needs|review|working)|needs-(old|new)|review-(fin|quiet)|chat-(run|fin|quiet))$/).map((n) => String(n.props.testID));
 
 describe('Inbox as the app root', () => {
-  it('shows Needs you, then To review, then Working, with the newest request first; a chat with nothing to do is not listed', async () => {
+  it('shows Needs you, then To review, then Working, with the oldest request first; a chat with nothing to do is not listed', async () => {
     await render(wrap(<InboxV2 />));
     const order = ids();
     expect(order.indexOf('work-needs')).toBe(0);
     expect(order.indexOf('work-needs')).toBeLessThan(order.indexOf('work-review'));
     expect(order.indexOf('work-review')).toBeLessThan(order.indexOf('work-working'));
-    expect(order.indexOf('needs-new')).toBeLessThan(order.indexOf('needs-old'));
+    expect(order.indexOf('needs-old')).toBeLessThan(order.indexOf('needs-new'));
     expect(order).toEqual(expect.arrayContaining(['review-fin', 'chat-run']));
     expect(order).not.toContain('chat-quiet');
     expect(screen.getByTestId('work-working')).toHaveTextContent(PHONE_WORK.copy.working, { exact: false });
@@ -92,13 +93,11 @@ describe('Inbox as the app root', () => {
     expect(screen.getByTestId('mac-card-offline')).toBeTruthy();
   });
 
-  it('offline with a Tailscale address, the card asks if Tailscale is on and the Mac awake (IDX-1682)', async () => {
+  it('offline, the Mac card keeps to one line whatever the address; Settings asks about Tailscale (IDX-1682)', async () => {
     const base = useApp.getState().hosts?.[0];
     useApp.setState({ conn: 'offline', hosts: [{ ...(base ?? { deviceId: 'd', token: 'a'.repeat(64), label: 'Mac', pairedAt: 1 }), origin: 'https://mac.tail1.ts.net' }] });
     await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.awayUnreachable);
-    await act(async () => { useApp.setState({ hosts: [{ ...useApp.getState().hosts![0]!, origin: 'http://mac.local:47625' }] }); });
-    // ticket 2024: at home the one line says enough.
+    // ticket 2024: with lists to show the one line says enough.
     expect(screen.queryByTestId('mac-asleep')).toBeNull();
   });
 
@@ -134,9 +133,9 @@ describe('Inbox as the app root', () => {
     await render(wrap(<InboxV2 />));
     const row = () => screen.getByTestId('chat-run');
     expect(row()).toHaveTextContent('Running pnpm test', { exact: false });
-    expect(row()).toHaveTextContent('1m 12s', { exact: false });
-    await act(async () => { jest.advanceTimersByTime(3000); });
-    expect(row()).toHaveTextContent('1m 15s', { exact: false });
+    expect(row()).toHaveTextContent(WORDS.age.minutes(1), { exact: false });
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(row()).toHaveTextContent(WORDS.age.minutes(2), { exact: false });
   });
 
   it('the New chat bar opens New chat; holding it offers New chat in a recent project', async () => {
@@ -179,23 +178,23 @@ describe('a failed run', () => {
   });
 });
 
-describe('the New chat band', () => {
-  it('stands under the list, never over it, and steps aside while the Mac is away', async () => {
+describe('the dock', () => {
+  it('floats over the list; with the Mac away New chat is off and the way to Chats stays', async () => {
     await render(wrap(<InboxV2 />));
     const dock = ([] as Array<Record<string, unknown>>).concat(screen.getByTestId('inbox-dock').props.style).flat();
-    expect(dock.some((x) => x?.position === 'absolute')).toBe(false);
+    expect(dock.some((x) => x?.position === 'absolute')).toBe(true);
     await act(async () => { useApp.setState({ conn: 'offline' }); });
-    expect(screen.queryByTestId('inbox-dock')).toBeNull();
+    expect(screen.getByTestId('new-chat').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId('tab-chats')).toBeTruthy();
   });
 });
 
 describe('first run', () => {
-  it('no chats at all: a welcome with New chat in the middle, and no bar at the foot', async () => {
+  it('no chats at all: says so, and New chat is in the dock', async () => {
     useApp.setState({ sessions: {}, attention: [], waiting: {}, projects: [] });
     await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('inbox-welcome')).toHaveTextContent(I.welcomeTitle, { exact: false });
-    expect(screen.queryByTestId('new-chat')).toBeNull();
-    fireEvent.press(screen.getByTestId('inbox-welcome-action'));
+    expect(screen.getByTestId('inbox-welcome')).toHaveTextContent(WORDS.phone.noChats, { exact: false });
+    fireEvent.press(screen.getByTestId('new-chat'));
     expect(useApp.getState().route).toEqual({ name: 'new-chat' });
   });
 });

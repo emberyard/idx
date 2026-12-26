@@ -114,7 +114,7 @@ export function workOf(s: Listed, ask: WorkAsk = {}): WorkLists {
   const later = new Set(s.snoozes.map((z) => z.sessionId));
   const began = (x: Session): number => x.turnStartedAt ?? x.createdAt;
   const working = workingChats(s, links).filter((r) => !used.has(r.session.id) && !later.has(r.session.id))
-    .sort((a, b) => began(b.session) - began(a.session) || a.session.id.localeCompare(b.session.id));
+    .sort((a, b) => began(a.session) - began(b.session) || a.session.id.localeCompare(b.session.id));
   return { needs, review, working };
 }
 

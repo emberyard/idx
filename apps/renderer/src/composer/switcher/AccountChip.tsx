@@ -1,5 +1,6 @@
 import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { accountSignedOut, limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
 import { Check, ChevronDown, Laptop } from 'lucide-react';
@@ -22,12 +23,12 @@ import { Button, LimitMeter, limitTextTone, Popover, Row, TextLink, Tooltip } fr
 import { CliMark } from '../../ui/CliMark';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
-import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
+import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, reachSaid, switchAccount, type SwitchAccount } from './switcherModel';
 
 /**
  * ticket 1573: the account control, its own chip left of the model chip. It shows the agent mark, the account's name and what is left
  * ("Main · 74% left"), amber near a limit and red at it (the Limits block's own rule, ticket 1562). Its menu lists every account grouped
- * by agent, higher plans first, each with a thin bar that fills with what is USED and the words "N% left · resets in 4d 2h". Choosing
+ * by agent, higher plans first, each with a thin bar that fills with what is LEFT and the words "N% left · resets in 4d 2h". Choosing
  * one follows the one rule: a new chat switches at once; a started chat asks first (ticket 288) and only accounts of its own agent are offered.
  * Hidden when the chat's agent has one account.
  */
@@ -37,11 +38,11 @@ const MENU_MARGIN = 8;
 const T = LIMITS_TABLE.copy;
 
 /** The mark of an account: the agent's own mark (an added agent keeps its two letters). */
-export function AccountMark({ profile }: { profile: Profile }) {
+export function AccountMark({ profile, className }: { profile: Profile; className?: string | undefined }) {
   const agent = kindInfo(profile).agent;
   if (agent === 'acp') return <span aria-hidden data-agent-mark className="inline-grid size-icon-sm shrink-0 place-items-center type-caption">{(profile.config?.acpMark || 'Aa').slice(0, 2)}</span>;
   const choice = brandIconForAccountKind(profile.kind ?? profile.provider) as AgentChoice | null;
-  return choice ? <CliMark agent={choice} always surface="panel" bare /> : <span aria-hidden className="size-icon-sm shrink-0" />;
+  return choice ? <CliMark agent={choice} always surface="panel" bare {...(className ? { className } : {})} /> : <span aria-hidden className="size-icon-sm shrink-0" />;
 }
 
 interface Entry {
@@ -111,7 +112,7 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
       // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
       const cap = modelCaps[p.id];
-      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach || row.reached ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, reachedText: reach || row.reached ? MODEL_SWITCHER.copy.limit.limited(reach?.resetsAt !== undefined ? whenText(reach.resetsAt, now) : row.resetDate ?? null) : undefined, refusal: undefined };
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach || row.reached ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, reachedText: reach ? MODEL_SWITCHER.copy.limit.limited(reach.resetsAt !== undefined ? whenText(reach.resetsAt, now) : row.resetDate ?? null, reachSaid(reach)) : tight?.reached ? MODEL_SWITCHER.copy.limit.limited(row.resetDate ?? null, LIMIT_VIEW.copy.named(tight.short, LIMIT_VIEW.copy.reached)) : undefined, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -160,7 +161,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
   const { groups, profile } = choices;
   const client = useClient();
   const actions = useActions();
-  /** ticket 1864: the Sign in of Settings ▸ Agents, started from here. */
+  /** ticket 1864: the Sign in of Settings ▸ Agents and accounts, started from here. */
   const signIn = (p: Profile) => { onPicked(); actions.openSettings('profiles'); startSignIn(client, p); };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -180,7 +181,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
           </div>
           {g.entries.map((a) => {
             const inUse = a.profile.id === profile.id;
-            const figure = a.signedOut ? C.signedOut : a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? (a.reachedText ?? C.reached) : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
+            const figure = a.signedOut ? C.signedOut : a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reachedText !== undefined ? a.reachedText : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
               <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '', ...(a.signedOut ? { className: 'type-ui text-muted-foreground' } : {}) }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
@@ -189,8 +190,9 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                   {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                    <Tooltip label={a.left !== undefined && !a.reached && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
+                    <Tooltip label={a.left !== undefined && a.reachedText === undefined && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
+                    {choices.chatId !== null && !inUse && !a.signedOut ? <span data-account-moves className="type-meta text-subtle-foreground">{C.movesChat}</span> : null}
                     {a.useFirst && !a.reached ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
                 </span>}

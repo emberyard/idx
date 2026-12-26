@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { rpcReason, agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, macNameOf, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
+import { rpcReason, agentLineFor, bypassFlag, has, imagePreviewParams, lastSentByPerson, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutPicture, type SessionImageParams } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -17,7 +17,7 @@ import { ChatBar } from '../chat/ChatBar';
 import { ChatBox } from '../chat/ChatBox';
 import { ChatLookupCtx } from '../chat/ChatChip';
 import { ChatLimit } from '../chat/ChatLimit';
-import { ChatMenu } from '../chat/ChatMenu';
+import { useChatActions } from '../chat/ChatMenu';
 import { ChatThread } from '../chat/ChatThread';
 import { FindSheet } from '../chat/FindSheet';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
@@ -68,8 +68,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const profiles = useApp((x) => x.profiles);
   const compat = useApp((x) => x.compat);
   const online = useApp((x) => x.conn === 'online');
-  const link = useApp((x) => x.conn);
-  const host = useApp((x) => x.hosts?.[0]);
   // A finished result keeps its mark while he looks at it (ticket 1904). A failed run's item goes when the chat is opened (ticket 1375).
   const doneAt = useApp((x) => x.attention.find((a) => a.sessionId === id && a.kind === 'done')?.since ?? null);
   const failedMark = useApp((x) => x.attention.some((a) => a.sessionId === id && SEEN_ON_OPEN.has(a.kind))) && doneAt === null;
@@ -90,6 +88,9 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [settings, setSettings] = useState<DetailsPage | null>(() => { const page = useShotMenu.getState().page; return page === 'limits' ? null : page; });
 
+  const [limits, setLimits] = useState(() => useShotMenu.getState().page === 'limits');
+  const openLimits = useCallback(() => setLimits(true), []);
+  const closeLimits = useCallback(() => setLimits(false), []);
   const [finding, setFinding] = useState(false);
   const openFind = useCallback(() => { Keyboard.dismiss(); setFinding(true); }, []);
 
@@ -237,6 +238,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   // IDX-1884: a chip for a chat this phone's list does not hold asks the Mac once (archived chats too).
   const chatLookup = useMemo(() => ({ key: conn, all: () => conn.call('session.list', { includeArchived: true }) }), [conn]);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+  const { actions, renameSheet } = useChatActions({ id, conn, online, onNote: setNote, onStopError: setError, onFind: openFind });
   useEffect(() => {
     if (!note) return undefined;
     const t = setTimeout(() => setNote(null), PHONE_CHAT.noteMs);
@@ -260,17 +262,11 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
 
   // A chat the phone's list does not hold yet has no name to show; one it holds without a name is a new chat.
   const title = session ? session.title || GLOSSARY.newChat : '';
-  // Ticket 2000: which Mac this chat runs on, and whether it is there, in words.
-  const macName = macNameOf(host) ?? PHONE_NATIVE.mac.fallbackName;
-  // Ticket 2020: an unreachable or removed Mac is said once, by the line under this row; here it keeps its name and a grey dot.
-  // ticket 2024: the Mac's name says something only when it is not there, or this phone knows more than one.
-  const manyMacs = useApp((x) => (x.hosts?.length ?? 0) > 1);
-  const mac = session && (!online || manyMacs) ? { words: link === 'offline' || link === 'unpaired' ? macName : W.mac[link](macName), online } : undefined;
   const retryLink = useCallback(() => conn.retryNow(), [conn]);
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <View>
-        <ChatBar title={title} agent={session?.kind} project={project} mac={mac} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} />} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} onFind={openFind} />} />
+      <View style={st.head}>
+        <ChatBar id={id} title={title} agent={session?.kind} project={project} asks={first !== undefined} onBack={back} onTitle={openSettings} limit={<ChatLimit conn={conn} online={online} session={session} open={limits} onOpen={openLimits} onClose={closeLimits} />} />
         <ConnectionLine onRetry={retryLink} />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
@@ -281,16 +277,17 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           <View style={st.foot}>
             {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} />
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError}
-                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} asked={first !== undefined} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
+                mode={session ? session.permissionMode ?? PHONE_REMOTE.defaultMode : undefined} first={first} model={compactModelName(shownModel ?? CN.modelFallback, PHONE_CHAT_V2.modelChipChars)} onChoose={chooseFromBox} />}
           </View>
         </KeyboardRoom>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <FindSheet id={id} visible={finding} onClose={() => setFinding(false)} load={load} online={online} />
-      <SettingsSheet conn={conn} online={online} visible={settings !== null} page={settings ?? 'root'} onClose={closeSettings} session={session} safety={safety} changes={changesLine}
+      <SettingsSheet conn={conn} actions={actions} onLimits={openLimits} online={online} visible={settings !== null} page={settings ?? 'root'} onClose={closeSettings} session={session} safety={safety} changes={changesLine}
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
         {...(modelPick.kind === 'menu' ? { onModel: (m: string) => void setModel(m) } : {})}
         onMode={(m, ok) => void setMode(m, ok)} picking={picking} error={sheetError} />
+      {renameSheet}
     </Screen>
   );
 }
@@ -302,6 +299,8 @@ function changed(result: ChatResult | null, path: string): boolean {
 }
 
 const st = StyleSheet.create({
+  /** Above the thread, so the limit's reach below the header answers a touch. */
+  head: { zIndex: 1 },
   foot: { paddingBottom: SPACE.sm },
   /** Over the end of the thread, above the message box. */
   note: { position: 'absolute', left: SPACE.sm, right: SPACE.sm, bottom: SPACE.sm },

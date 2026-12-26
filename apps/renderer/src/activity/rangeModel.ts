@@ -13,6 +13,7 @@ export function rangeWords(sinceMs: number, lastMs: number): string {
   const b = new Date(lastMs);
   if (dayString(sinceMs) === dayString(lastMs)) return `${dm(a)} ${a.getFullYear()}`;
   if (a.getFullYear() !== b.getFullYear()) return `${dm(a)} ${a.getFullYear()} – ${dm(b)} ${b.getFullYear()}`;
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()}–${dm(b)} ${b.getFullYear()}`;
   return `${dm(a)} – ${dm(b)} ${b.getFullYear()}`;
 }
 

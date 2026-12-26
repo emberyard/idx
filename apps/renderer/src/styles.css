@@ -355,12 +355,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 .idx-tab {
   position: relative;
 }
-/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the words of the mode (its icon stays, with its tooltip).
-   The model's name shrinks with an ellipsis and is never hidden. */
+/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the account, the words of the mode (its icon
+   stays, with its tooltip). Near a plan limit the account outlasts the limit's own words. `data-tight` lists what gave way (toolbarFit.ts measures it). The model's name goes last: it is cut in the middle, never hidden. */
 [data-composer-row] { container-type: inline-size; }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
-@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } }
+[data-picker="mode"] [data-mode-glyph] { display: none; }
+[data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
+[data-tight~="hint"] [data-composer-hint], [data-tight~="effort"] [data-picker-effort], [data-tight~="account"] [data-picker-account-words], [data-tight~="window"] [data-picker-left-window], [data-tight~="left"] [data-picker-left] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-picker-label] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-mode-glyph] { display: block; }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
 [data-pane-body] { overflow-y: auto; }
@@ -379,7 +383,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   outline: var(--idx-size-hairline) solid var(--idx-separator);
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
-  /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
+  /* ticket 1190: focus stays the neutral input edge, never a red ring, also in Run without asking (its bar is below, ticket 2032). */
 }
 @utility surface-grain {
   position: relative;
@@ -456,7 +460,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: var(--idx-title-page-leading);
   font-weight: var(--idx-title-page-weight);
   letter-spacing: -0.015em;
-  color: var(--idx-foreground-strong);
+  color: var(--idx-foreground);
 }
 @utility card-title {
   font-size: var(--idx-title-card-size);
@@ -472,6 +476,19 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: var(--idx-leading-ui);
   font-weight: 500;
   color: var(--idx-foreground-strong);
+}
+/* Ticket 2029: the chat's title in the sheet's header, two lines at most over the project and branch. */
+@utility chat-title {
+  font-size: var(--idx-text-ui);
+  line-height: calc(var(--spacing) * 4.5);
+  font-weight: 600;
+}
+/* ticket 2032, 2044: the title of a waiting card on the message box: what runs, and where. */
+@utility request-title {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 600;
+  color: var(--idx-foreground);
 }
 @utility approval-title {
   font-size: var(--idx-title-card-size);
@@ -520,8 +537,36 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @utility sidebar-head {
   font-size: var(--idx-text-caption);
   line-height: var(--idx-leading-caption);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
+}
+/* ticket 2030: the words a sidebar row says about its state ("Needs you", "1 need you"), and the Inbox's number. */
+@utility sidebar-state {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* ticket 2030: a chat's name in the sidebar: 13 on a 16 px line, so two lines stay one row. */
+@utility sidebar-chat {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-caption);
+}
+/* ticket 2030: a sidebar row's buttons lie over the end of its name, on the row's own colour: while they show, the first line of the name (and the
+ * marks beside it) gives up the room they stand in. A mask, so the row's hover or selected fill is what shows under them. */
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-title] {
+  mask-image: linear-gradient(to right, black calc(100% - var(--row-cover, calc(var(--spacing) * 6))), transparent 0), linear-gradient(transparent, black 0);
+  mask-position: 0 0, 0 calc(var(--spacing) * 5);
+  mask-repeat: no-repeat;
+}
+[data-sidebar-edge] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])):has([data-row-end-actions]) [data-row-meta] { mask-image: linear-gradient(transparent, transparent); }
+[data-sidebar-edge] [data-project-row] > div:first-child { --row-cover: calc(var(--spacing) * 16.5); }
+/* ticket 2044: a project line's "3 more" stands over its hidden buttons at rest and steps left of them while they show. */
+[data-project-row] [data-row-trailing] .sidebar-more { margin-inline-end: calc(var(--spacing) * 2.5); transform: translateX(calc(var(--spacing-sidebar-r2) + var(--spacing-sidebar-r-gap) + var(--spacing-sidebar-r1) + var(--spacing) * 3.5)); }
+[data-project-row] [data-kit="row"]:is(:hover, :focus-within, [data-menu-open], :has([aria-haspopup][aria-expanded='true'])) [data-row-trailing] .sidebar-more { transform: none; }
+/* ticket 2030: the working ring's stroke. */
+@utility sidebar-ring {
+  border-width: calc(var(--spacing) * 0.375);
 }
 /* ticket 1746: a project's name in the sidebar reads as a folder line, not as a chat: the semibold weight, named here so no component spells it. */
 @utility project-title {
@@ -561,6 +606,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 /* ticket 1908: the Quick entry window is clear around its panel. */
 html[data-quick-entry], html[data-quick-entry] body { background: transparent; }
 html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
+/* Ticket 2029: with chats in columns the window is dragged by the empty part of the focused column's header, top row only, so a click on any other
+   header focuses its column. Everything in the header (title field, state pill, facts, buttons) keeps the mouse. */
+html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-column-head] { -webkit-app-region: drag; }
+[data-column-head] > * { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */
 @utility transcript-card {
   border-radius: var(--idx-radius-xl);
@@ -571,13 +620,80 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   flex-shrink: 0;
 }
 /* The transcript card keeps its hairline in both themes. */
-/* ticket 1259: an approval, question or form card. A raised card whose left edge carries a straight risk stripe (a pseudo-element that stops where
-   the corners begin). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
+/* ticket 2032: the ONE card of what a chat waits on (a request, a question, a plan, a form, a stopped chat). Its bar is `data-rail`, its edge says how
+   much it asks (none on Low risk); the word at the top always says the same thing. */
 @utility request-card {
-  --stripe: var(--idx-muted-foreground);
-  position: relative;
-  /* A straight bar: it stops where the corners start, so it never bends with the card's radius. */
-  &::before { content: ''; position: absolute; top: var(--idx-radius-xl); bottom: var(--idx-radius-xl); left: 0; width: var(--idx-size-risk-stripe); border-radius: 0 var(--idx-size-risk-stripe) var(--idx-size-risk-stripe) 0; background-color: var(--stripe); pointer-events: none; }
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--idx-size-spacing) * 2);
+  min-height: 0;
+  padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 4) calc(var(--idx-size-spacing) * 3);
+}
+[data-edge='attn'] { --edge: var(--idx-attn-border); border-color: var(--edge); }
+[data-edge='danger'] { --edge: var(--idx-danger); border-color: var(--edge); }
+/* What kind of ask it is, in words: caption size, semibold. */
+/* ticket 2035: a row of the Inbox: the chat's name on a tight line, what kind of wait it is, and the head of a group. */
+@utility row-title {
+  font-size: var(--idx-text-ui);
+  line-height: calc(var(--spacing) * 4.5);
+  font-weight: 400;
+}
+@utility row-kind {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
+  font-weight: 600;
+}
+@utility group-title {
+  font-size: var(--idx-text-meta);
+  line-height: calc(var(--spacing) * 5);
+  font-weight: 600;
+}
+@utility request-kind {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* On the message box the card and the box are one surface: the card has no bottom edge, the box no top corners, and one bar runs down both. */
+[data-request-dock] [data-request-card] { border-bottom-width: 0; border-radius: var(--idx-radius-xl) var(--idx-radius-xl) 0 0; }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card]) + form .composer-surface {
+  --rail: var(--idx-attn);
+  --edge: var(--idx-separator);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card][data-edge='attn']) + form .composer-surface { --edge: var(--idx-attn-border); }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card][data-edge='danger']) + form .composer-surface { --edge: var(--idx-danger); --rail: var(--idx-danger); }
+[data-request-dock]:has(> [data-slot-item]:not([hidden]) > [data-request-card]) + form:not([data-mode='shell']) .composer-surface {
+  outline: 0;
+  box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), inset 0 var(--idx-size-hairline) 0 var(--idx-separator), inset 0 0 0 var(--idx-size-hairline) var(--edge);
+}
+/* The answers of a card: one button shape on every step (28 high, 13 px label, 12 px sides), its key number in a hairline box of the label's own ink. */
+[data-request-card] [data-answer-row] [data-kit='button'] { padding-inline: calc(var(--idx-size-spacing) * 3); font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
+:is([data-request-card], [data-reader-head]) [data-key-hint] kbd, [data-request-card] [data-option-number] kbd {
+  height: calc(var(--idx-size-spacing) * 4.5);
+  min-width: calc(var(--idx-size-spacing) * 4.5);
+  border: var(--idx-size-hairline) solid currentColor;
+  border-radius: var(--idx-size-spacing);
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+}
+[data-request-card] [data-option-number] kbd { border-color: var(--idx-border); color: var(--idx-subtle-foreground); font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); }
+[data-request-card] [data-option-number][data-on] kbd { border-color: var(--idx-primary); background: var(--idx-primary); color: var(--idx-primary-foreground); }
+/* ticket 2032: Review is the one answer with a red edge, as drawn. */
+[data-request-card] [data-review][data-variant='danger'] { border: var(--idx-size-hairline) solid var(--idx-danger); }
+[data-request-card] [data-review][data-variant='danger']:not(:hover, :active) { background-color: transparent; }
+/* A chat that runs without asking has the red bar down its message box. */
+[data-bypass]:not([data-mode='shell']) .composer-surface { --rail: var(--idx-danger); --lift: var(--idx-shadow-composer); }
+[data-recommended] { font-weight: 600; }
+/* The second step just opened: its button says by its look that it takes no press yet. */
+[data-request-card] [data-arming] { opacity: 0.75; }
+@utility question-options {
+  display: grid;
+  grid-template-columns: auto fit-content(50%) minmax(0, 1fr);
+  column-gap: calc(var(--idx-size-spacing) * 2);
+  row-gap: var(--idx-size-spacing);
 }
 /* ticket 1259: a Needs-you row in the sidebar carries the same stripe as its card, so the row and the card read as one thing. */
 :where([data-needs-row][data-stripe]) { --stripe: var(--idx-muted-foreground); position: relative; }
@@ -598,8 +714,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card]:not([data-docked-question]) kbd:not([data-key-hint] kbd) { opacity: 0 !important; }
-[data-permission-card]:not([data-docked-question]):focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
+[data-permission-card] kbd:not([data-key-hint] kbd, [data-option-number] kbd) { opacity: 0 !important; }
+[data-permission-card]:focus-within kbd:not([data-key-hint] kbd) { opacity: 1 !important; }
 /* ticket 2018: an answer button's key number shows only while the key answers this card; otherwise it takes no room, so the label is centred. */
 [data-permission-card] [data-key-hint] { display: none; }
 [data-permission-card][data-keys-live] [data-key-hint] { display: contents; }
@@ -719,6 +835,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   animation-timeline: scroll(self block);
   animation-range: calc(100% - 3rem) 100%;
 }
+/* ticket 2044: two left edges in a chat column, as drawn: boxes and cards stand on the message box's edge, everything in the thread 17 px in, where the
+   box's own words begin. */
+@utility thread-x {
+  --thread-inset: calc(var(--spacing) * 4.25);
+  padding-inline: calc(var(--idx-size-gutter) + var(--thread-inset));
+}
 @utility prose-idx {
   font-size: var(--idx-text-read);
   line-height: var(--idx-leading-read);
@@ -727,8 +849,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   overflow-wrap: anywhere;
   min-width: 0;
   & > * + * { margin-top: var(--idx-size-prose-gap); }
-  /* Code blocks (and anything else marked as a block) get a wider, symmetric margin than paragraphs. */
-  & > [data-block] { margin-block: var(--idx-size-block-gap); }
+  /* ticket 2044: a code block or a table stands as far from the text as two paragraphs do. */
+  & > [data-block] { margin-block: var(--idx-size-prose-gap); }
   & > [data-block]:first-child { margin-top: 0; }
   & > [data-block]:last-child { margin-bottom: 0; }
   /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
@@ -739,8 +861,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & > [data-wide-block] {
     /* Ticket 1899: text, code, tables and the message box share one column (`--chat-measure`). A block keeps the text's left edge and grows right
        only when its content needs it: up to `--chat-block`, never past the chat's right margin. Past that it scrolls in its own box, with the edge fade. */
-    --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * var(--idx-size-gutter),
-      50cqw + var(--chat-measure) / 2 - var(--idx-size-gutter)));
+    --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * (var(--idx-size-gutter) + var(--thread-inset, 0rem)),
+      50cqw + var(--chat-measure) / 2 - var(--idx-size-gutter) - 2 * var(--thread-inset, 0rem)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;
@@ -832,6 +954,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
+/* The engine's line, or the line of work scrolled away, is one surface with the box: no top corners under it. The box's state bar keeps its own shadow. */
+[data-engine-slot] + .composer-surface, [data-slot-item]:not([hidden]):has(> [data-live-above]) + .composer-surface { border-start-start-radius: 0; border-start-end-radius: 0; }
+.composer-surface[data-rail] { --lift: var(--idx-shadow-composer); }
 /* Typed text and placeholder: 16/26. One line is 42 tall with the 16 above it. */
 .composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4); line-height: calc(var(--idx-size-spacing) * 6.5); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 10.5); }
 /* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
@@ -856,12 +981,6 @@ button[data-picker]:hover, button[data-picker][aria-expanded='true'] {
 button[data-picker].text-danger-text {
   color: var(--idx-danger-text);
 }
-button[data-picker] .lucide-chevron-down {
-  width: calc(var(--idx-size-icon) * 10 / 16);
-  height: calc(var(--idx-size-icon) * 10 / 16);
-  opacity: 0.6;
-  color: currentColor;
-}
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send], .composer-surface [data-stop] {
   /* A true circle, never stretched by the row: 36 everywhere (fixed width and height, flex none). */
@@ -878,7 +997,9 @@ button[data-picker] .lucide-chevron-down {
 /* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
-.composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+.composer-surface [data-send][data-ready]:not([data-waits]):hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
+/* The engine is silent: the press is kept (the message waits and is sent once), drawn as off. */
+.composer-surface [data-send][data-ready][data-waits], .composer-surface [data-send][data-ready][data-waits]:hover { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); }
 .composer-surface [data-open-terminal] { width: auto; min-width: 0; padding-inline: calc(var(--idx-size-spacing) * 4); background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-open-terminal]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
 .composer-surface [data-send] svg {
@@ -886,7 +1007,7 @@ button[data-picker] .lucide-chevron-down {
   height: var(--idx-size-icon);
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
-.composer-surface [data-stop] { padding: 0; overflow: hidden; }
+.composer-surface [data-stop] { padding: 0; overflow: hidden; margin-inline-start: 0; }
 .composer-surface [data-stop]:hover,
 .composer-surface [data-stop]:focus-visible { padding: 0; }
 .composer-surface [data-stop] [data-stop-word] { display: none; }
@@ -956,7 +1077,6 @@ button[data-picker] .lucide-chevron-down {
   outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
-nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 2016: a sliding column never adds a sideways scrollbar; at rest the thread scrolls as it always did. */
 [data-transcript-scroller]:has([data-sliding]), [data-settings-scroller]:has([data-sliding]) { overflow-x: hidden; }
 /* Settings' section list arrives from behind the sidebar's edge, never over it. */
@@ -983,15 +1103,17 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* A spacer above the greeting sets where the pair starts; whatever follows the box (Recent) hangs below it and never pushes the pair up. */
 [data-new-chat-page][data-placement='center'] { justify-content: flex-start; padding-bottom: 0; }
 /* (real-app sweep D12): the greeting starts at about 16% of the height whatever follows the box (it sat at 19.5% on a 2560 window). */
-[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), 16%); }
+/* Ticket 2029: a new chat in a column keeps its header on top, above the spacer. */
+[data-new-chat-page][data-placement='center'] > header { order: -3; flex: 0 0 auto; }
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 6), calc(50% - var(--idx-size-spacing) * 36)); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
-[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 3.5); }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 5); }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
 /* Ticket 1899: the greeting, the box and the Recent list stand in the chat's own column, so the first send moves the box down and nowhere else. The greeting starts at the box's left edge. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: var(--idx-size-gutter); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 500; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 4.25); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 600; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
@@ -1050,35 +1172,30 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * keep the plain page.
  */
 :root { --sheet-gap: calc(var(--idx-size-spacing) * 2); }
-/* Ticket 1576: a row that holds the native window buttons: the header's height under the sheet gap, so its centre line is the sheet header's (TRAFFIC_LIGHTS in config-desktop). */
+/* Ticket 1576 / 2029: a row that holds the native window buttons; its centre line is theirs (TRAFFIC_LIGHTS in config-desktop: 48 px from the window's top). */
 :root { --chrome-w: 0rem; }
-.traffic-row { box-sizing: border-box; height: calc(var(--idx-size-chat-header) + var(--sheet-gap)); padding-top: var(--sheet-gap); }
+.traffic-row { box-sizing: border-box; height: calc(var(--sheet-gap) * 6); }
 [data-desk] [data-sidebar-edge] { border-right-color: transparent; }
 [data-desk] [data-sheet] {
-  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);
+  margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-lg);
+  border: var(--idx-size-hairline) solid var(--idx-separator);
   background: var(--idx-background); box-shadow: none; overflow: hidden;
 }
 /* ticket 2016: a sidebar that is leaving is already out of the flow, so the sheet takes its gap at once: one step, not a late 8 px nudge. */
 [data-desk] > [data-sheet]:first-child, [data-desk] > [data-testid="sidebar-column"][data-closing] + [data-sheet] { margin-left: var(--sheet-gap); }
-[data-desk] [data-sheet] header[role="banner"] { border-bottom-color: transparent; }
 /*
  * v5: ONE work area. The chat, Details and the panes are a single sheet: the radius sits on its four OUTER corners, one rim, and between the regions
  * there are only straight hairlines (no gaps, no inner rounded corners). The sheet is the wrapper `[data-work-area]`.
  */
-/* Several chat groups: the shell column is desk, each column a sheet. ticket 1349: `data-chat-groups` is set by ChatColumns, never a :has() here
-   (the sheet holds the composer: a :has() on it restyled the whole work area on every key). */
-[data-desk] [data-sheet][data-chat-groups] { background: transparent; box-shadow: none; border-radius: 0; margin: 0; overflow: visible; }
-[data-desk] [data-sheet][data-chat-groups] header[role="banner"] { background: transparent; }
-[data-desk] [data-chat-columns][data-chat-groups] { gap: var(--sheet-gap); padding: 0 var(--sheet-gap) var(--sheet-gap) 0; }
 [data-desk] [data-work-area] { box-shadow: none; }
 /* Softer layers (owner): a group's page, terminal and address field sit inset in the group with soft corners, and the address field is a faint pill with no border. */
 [data-pane="browser"] [data-testid="native-view-host"], [data-pane="terminal"] [role="tabpanel"] { margin: 0 calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
 [data-pane="browser"] form input { height: var(--idx-size-control-sm); border-radius: var(--idx-radius-full); border-color: transparent; background-color: var(--idx-overlay-hover); box-shadow: none; }
-[data-desk] [data-chat-column]:not([data-columns="1"]) {
-  border-left-width: 0; border-radius: var(--idx-radius-sheet); overflow: hidden; box-shadow: var(--idx-shadow-sheet);
-  background: color-mix(in oklab, var(--idx-background) 50%, var(--idx-sidebar));
+/* Ticket 2029: chats in columns share the one sheet, a hairline between them; the focused one has a full edge, drawn over what it holds. */
+[data-chat-column][data-focused]:not([data-columns="1"])::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: var(--idx-layer-raised);
+  border: var(--idx-size-focus-ring) solid var(--idx-ring);
 }
-[data-desk] [data-chat-column][data-focused]:not([data-columns="1"]) { background: var(--idx-background); box-shadow: none; }
 
 /* Secondary ink on a selected or highlighted row is lifted, so .74 secondary keeps 4.5:1 on the selection wash (contrast pair "menu description highlighted"). */
 :is([data-selected="true"], [data-highlighted], [aria-selected="true"]) {
@@ -1095,16 +1212,18 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 .prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
 .prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
 
-/* State rail: a chat row's state, readable from across the desk. Needs you amber, failed red, working steel. It holds still (ticket 2016): glyph and word say it too. */
-[data-chat-row] > button { position: relative; }
-[data-chat-row]:has([data-kit="status-glyph"]:is([data-variant="attn"], [data-variant="danger"], [aria-label="Working"])) > button::before {
-  content: ''; position: absolute; left: var(--idx-size-hairline); top: calc(var(--idx-size-spacing) * 1.75); bottom: calc(var(--idx-size-spacing) * 1.75);
-  width: calc(var(--idx-size-hairline) * 3); border-radius: var(--idx-radius-full); background: var(--idx-attn); pointer-events: none;
+/* State rail (ticket 2027): the bar at the left edge of a row or a card. `railProps` (ui/attentionVisual.ts) says the colour from the tokens; it holds still,
+   and the glyph and word say the same. */
+[data-rail], [data-bypass]:not([data-mode='shell']) .composer-surface { box-shadow: inset var(--idx-size-risk-stripe) 0 0 var(--rail), var(--lift, 0 0 transparent); }
+/* ticket 2049: while the app cannot reach what runs the chats, every state mark and limit figure on screen is the last one known (`data-last-known`, set by
+   app/EngineLine.tsx, whose line says from when): they lose their colour and stand still. Requests, failures, "Runs without asking" and the line itself keep theirs. */
+:root[data-last-known] {
+  :is([data-row-mark-kind]:not([data-row-mark-kind='failed']), [data-needs-word], [data-rows-below] .sidebar-state, :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']), [data-picker-label][data-limit-near], [data-picker-model], [data-picker-left], [data-meter-state], [data-account-figure]) { color: var(--idx-muted-foreground) !important; }
+  :is([data-state-pill='needs'], [data-state-pill='working'], [data-state-pill='reply']) { background: none !important; border-color: var(--idx-border) !important; }
+  :is(:is([data-state-bar='needs'], [data-state-bar='working'], [data-state-bar='reply']), [data-meter-fill]) { background: var(--idx-muted-foreground) !important; }
+  :is([data-sidebar-edge] [data-rail='needs'], [data-inbox-line][data-rail='needs']) { --rail: var(--idx-border) !important; }
+  :is([data-row-mark-kind], [data-loader-mark], [data-state-pill='working'] *) { animation-play-state: paused !important; }
 }
-[data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
-[data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
-[data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
-[data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
 
 /* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
 :is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }
@@ -1118,16 +1237,22 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  */
 .prose-idx [data-table] :is(th, td) {
   border-bottom: var(--idx-size-hairline) solid var(--idx-separator);
-  padding: calc(var(--idx-size-spacing) * 1.75) calc(var(--idx-size-spacing) * 3) calc(var(--idx-size-spacing) * 1.75) 0;
+  padding: var(--idx-size-spacing) calc(var(--idx-size-spacing) * 3) var(--idx-size-spacing) 0;
 }
-.prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); padding-block: calc(var(--idx-size-spacing) * 1.5); }
+.prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); line-height: var(--idx-leading-ui); }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
-[data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
+[data-composer-row] [data-pickers] { gap: var(--idx-size-spacing); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
-[data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker]:hover { background: var(--idx-overlay-hover); }
+[data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-selected); }
+/* The message box's own chips: the agent (a new chat) has a hairline; the mode reads in the text ink, the model in the quieter one. */
+[data-composer-row] button[data-picker="agent"] { border: var(--idx-size-hairline) solid var(--idx-border); padding-inline: calc(var(--idx-size-spacing) * 2); color: var(--idx-foreground); }
+[data-composer-row] button[data-picker="mode"] { color: var(--idx-foreground); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
 /* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */
 button[data-picker] .lucide-chevron-down { display: none; }
+/* On the message box each chip that opens a list says so with a 12 px arrow. */
+[data-composer-row] button[data-picker] .lucide-chevron-down { display: block; width: var(--idx-size-icon-status); height: var(--idx-size-icon-status); color: currentColor; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 
 /* ticket 1740: a pinned chat row (not the selected one) carries a faint tint of the hover token, so pinned rows read as a group at rest. */
@@ -1159,27 +1284,35 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 }
 [data-tree-guide][data-guide-active]::before { background-color: var(--idx-border); }
 
-/* ticket 1813: a question card docked on the message box is drawn inside the box's own surface (one joined surface); a hairline separates it from the text area. */
-[data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
-
-/* ticket 2053 (owner): what belongs to what is seen at a glance: a project one step in, its chats a second step under a line from its folder. The step was 0
- * for a while ("calmer") and every row looked the same. ticket 1894: always with its unit; a bare 0 makes every calc() that adds to it invalid. */
-[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 1rem; }
-/* ticket 2053: the line from a parent to what is under it: strong enough to be followed, never a state colour. */
+/* ticket 2053 (owner, option 1 "light lines"): one ladder. Every row has a 16 px mark and an 8 px gap before its words; what belongs to a row stands 24 px further in,
+ * under a line from its parent's mark: a project at 40, its chats at 64, their helpers at 88 (geometry.ts). Never 0 again: with no step every row looked the same. */
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0rem; } /* a section adds no step of its own; ticket 1894: with its unit */
+[data-calm] :is([data-section-toggle], [data-section-empty]) > :first-child { display: none; }
+[data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; justify-content: center; }
+/* ticket 2053: the line from a parent to what is under it: strong enough to be followed, never a state colour; stronger in the project you are in. */
 @utility sidebar-guide {
   background-color: color-mix(in oklab, var(--idx-sidebar-foreground) 26%, transparent);
 }
-/* ticket 2053: a project's name reads as a folder line, not as a chat. */
-@utility project-title {
-  font-weight: 600;
+@utility sidebar-guide-front {
+  background-color: color-mix(in oklab, var(--idx-sidebar-foreground) 55%, transparent);
 }
-[data-calm] [data-section-toggle] > :first-child { display: none; }
-/* ticket 1903: one text edge: New chat, work rows, chats and their "more" lines all start 24 px in (a 16 px mark and an 8 px gap). */
-[data-calm] [data-row-leading] { width: var(--idx-size-icon); padding-inline-end: 0; }
+/* ticket 2053: a project's folder is lightly filled, so it is never read as an agent's mark. */
+@utility sidebar-folder {
+  fill: color-mix(in oklab, currentColor 22%, transparent);
+}
+/* ticket 2053: a chat with helpers has two buttons while pointed at (fold, menu). */
+[data-sidebar-edge] [data-chat-row]:has([data-r2-action]) { --row-cover: calc(var(--spacing) * 12.5); }
 [data-calm] [data-action-block] { --ps: calc(var(--spacing) * 8); }
+/* ticket 2030: "3 more" on a heading and the "more below" line: quiet caption words, 24 high. A plain rule, so it holds over the kit button's own. */
+[data-sidebar-edge] .sidebar-more { height: calc(var(--spacing) * 6); min-height: 0; padding-inline: 0; font-size: var(--idx-text-caption); line-height: var(--idx-leading-caption); font-weight: 400; }
+[data-sidebar-edge] [data-rows-below] [data-kit="row"] > button { min-height: calc(var(--spacing) * 6); }
+[data-sidebar-edge] [data-rows-below] [data-row-title] { font-weight: 400; }
 [data-calm] [data-nest-item] [data-action-block] { --ps: calc(var(--spacing) * 12); }
 /* ticket 1894: sidebar rows are controls, not text: a drag over them never highlights titles and times. */
 [data-sidebar-edge] { user-select: none; }
 [data-sidebar-edge] :is(input, textarea, [contenteditable]) { user-select: text; }
 [data-calm] [data-testid="empty-chats-offer"] { padding-left: calc(var(--spacing) * 2); }
 [data-calm] :is([data-action-guide], [data-action-mark]) { display: none; }
+
+/* ticket 2036: the Usage page's menu is drawn 232 wide. */
+[data-menu-width='wide'] { min-width: calc(var(--idx-size-spacing) * 58); }

@@ -37,7 +37,7 @@ describe('ticket 1672: a model-only cap is not an account limit', () => {
     const reaches = accountReaches([dubmate, other], { dubmate: u }, chats, now, 's1');
     const [row] = agentGroups([dubmate, other], { dubmate: u }, [], now, () => 'T', reaches)[0]!.accounts;
     expect(row!.limit.tone).not.toBe('limited');
-    expect(limitShort(row!.limit).text).toBe('27% left');
+    expect(limitShort(row!.limit).text).toBe('Week 27% left');
   });
   it('the account menu shows 27% left and a quiet Fable note, no red Limit reached', async () => {
     const host = createFakeHost();

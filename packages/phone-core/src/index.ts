@@ -32,6 +32,7 @@ export * from '@idx/protocol/phone-ways';
 export * from './chatMenu.ts';
 export * from './chatSync.ts';
 export * from './answerLayout.ts';
+export * from './failure.ts';
 export * from './model-pick.ts';
 export * from './chat-names.ts';
 export * from './review.ts';

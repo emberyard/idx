@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
-import { Animated, Easing, Keyboard, Platform, StyleSheet, View } from 'react-native';
+import { setLimitClock } from '@idx/protocol/limit-view';
+import { Animated, Easing, Keyboard, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { PHONE_REMOTE, STOP_ERROR, describeStopError } from '@idx/protocol/config';
+import { PHONE_REMOTE, STOP_ERROR, WORDS, describeStopError } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Session } from '@idx/protocol/schemas';
-import { Loader, T, TextButton } from './kit';
+import { CARD_RAIL, PHONE_GRID } from '@idx/tokens';
+import { Button, Icon, Loader, Rail, T } from './kit';
 import { useApp } from './store';
-import { SPACE, TYPE, useTheme } from './theme';
+import { RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 
 const A = PHONE_REMOTE.app;
-const N = PHONE_REMOTE.native.copy;
 
 /**
  * IDX-743, round 2: what the screens share (the controls are in `./kit`, the headers are the system stack's): the screen's safe area, the keyboard,
@@ -124,6 +125,16 @@ export function statusWord(st: Session['status']): string | null {
 export const ago = relTime;
 export const clock = clockDay;
 
+/** From this text size up the offline line stacks. */
+const STACK_SCALE = 1.3;
+
+/** The iPhone's own clock, for "saved" and for a limit's reset alike. */
+const timeOfDay = (at: number): string => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+setLimitClock(timeOfDay);
+
+/** When what is on screen was saved: the time alone today, with its day before that. */
+const savedClock = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? timeOfDay(at) : clockDay(at));
+
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
 export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unreachable Mac can be tried again on the spot. */ onRetry?: (() => void) | undefined } = {}) {
   const { c } = useTheme();
@@ -132,6 +143,11 @@ export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unr
   const paired = useApp((x) => (x.hosts?.length ?? 0) > 0);
   // Nothing to connect to before pairing (the pairing screen says what to do).
   const way = useApp((x) => x.way);
+  // Ticket 2041: the line names the Mac and when what is on screen was saved.
+  const mac = useApp((x) => x.hosts?.[0]?.label?.replace(/:\d+$/, ''));
+  const saved = useApp((x) => x.homeAt);
+  // At large text Try again goes under the words: beside them it leaves them a column that breaks inside words.
+  const stacked = useWindowDimensions().fontScale > STACK_SCALE;
   const why = useApp((x) => x.connWhy ?? null);
   // Ticket 1899: "Away from home" is said only on the Inbox and Settings; a reconnect speaks only once it has taken a while.
   const route = useApp((x) => x.route.name);
@@ -139,14 +155,20 @@ export function ConnectionLine({ onRetry }: { /** Ticket 2000: in a chat, an unr
   // IDX-1113: at home nothing is shown; away from home the line says so, and when the Mac cannot be reached it says that.
   if (!paired || (conn === 'online' && (way === null || way === 'home' || (route !== 'inbox' && route !== 'settings'))) || (conn === 'connecting' && !slow)) return null;
   const text = conn === 'online' ? WAY_COPY.line('online', way) : conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
-    : since ? N.lastSeen(clock(since)) : A.offline;
+    : saved || since ? WORDS.phone.away(mac || PHONE_NATIVE.mac.fallbackName, saved ? savedClock(saved) : undefined) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={s.conn} testID={`conn-${conn}`} {...(conn === 'offline' || conn === 'unpaired' ? { accessibilityRole: 'alert' as const } : null)}>
-      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
-      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
-      {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, s.shrink, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}
-      {onRetry && conn === 'offline' ? <TextButton inline label={PHONE_NATIVE.mac.retry} onPress={onRetry} testID="conn-retry" /> : null}
+    <View style={[s.conn, stacked ? s.connStacked : null, { backgroundColor: c.fill }]} testID={`conn-${conn}`} {...(conn === 'offline' || conn === 'unpaired' ? { accessibilityRole: 'alert' as const } : null)}>
+      {/* A wait is ink: nothing here needs the person, unless the pairing is gone. */}
+      <Rail role={bad ? CARD_RAIL.failed : CARD_RAIL.waits} testID="conn-rail" />
+      <View style={[s.connWords, stacked ? s.stretch : s.grow]}>
+        {conn === 'connecting' ? <Loader size="tiny" /> : conn === 'offline' ? <Icon name="offline" color={c['ink-2']} size={SPACE.lg + SPACE.xs / 2} /> : null}
+        <View style={s.grow}>
+          <T style={[TYPE.meta, { color: conn === 'offline' ? c['foreground-strong'] : c['ink-2'] }]}>{text}</T>
+          {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}
+        </View>
+      </View>
+      {onRetry && conn === 'offline' ? <Button label={PHONE_NATIVE.mac.retry} onPress={onRetry} testID="conn-retry" labelStyle={[TYPE.secondary, SEMIBOLD]} style={s.retry} /> : null}
     </View>
   );
 }
@@ -155,8 +177,12 @@ export const s = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
+  retry: { flexShrink: 0, paddingHorizontal: SPACE.lg },
   center: { textAlign: 'center' },
+  connStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
+  stretch: { alignSelf: 'stretch' },
+  connWords: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
-  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
+  /** One quiet strip at the page edge: the rail, the words on the text edge, and Try again. */
+  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: PHONE_GRID.edge, minHeight: PHONE_GRID.target, paddingVertical: SPACE.xs, paddingLeft: PHONE_GRID.text - PHONE_GRID.edge, paddingRight: SPACE.xs, borderRadius: RADIUS.control, overflow: 'hidden' },
 });

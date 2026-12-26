@@ -8,6 +8,7 @@
  * to a phone). The whisper.cpp code and its settings below are switched off (IDX-1285): no key means no voice on the Mac. One file (not config.ts)
  * so parallel work does not collide. Browser-safe: imports nothing.
  */
+import { PRODUCT_NAME } from './config.js';
 
 export const VOICE_NOTES = {
   /** Settings ▸ Chats ▸ Beta features switch: it talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
@@ -260,7 +261,7 @@ export const DICTATION = {
       noCredit: 'The speech provider says the account is out of credit or over its limit.',
       noSpeech: 'No speech heard. Try again a little closer to the microphone.',
       tooMany: 'Too many dictations this hour. Try again later.',
-      unreachable: 'Lost the connection to the background service. Try again.',
+      unreachable: `Lost the connection to ${PRODUCT_NAME}. Try again.`,
       failed: 'Could not turn that into text. Try again.',
     },
     /** The same errors in the few words that fit beside the mic (the full sentence is in the tooltip and is read aloud). */

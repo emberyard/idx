@@ -1,6 +1,6 @@
 import { quietGoal } from '@idx/protocol/config-goal';
 import { plainFailure } from '@idx/protocol/config-plain-failure';
-import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { ACP_TURN, BACKGROUND_JOBS, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Message } from '@idx/protocol/schemas';
@@ -28,7 +28,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number; /** The turn's summary message, when the Mac kept its changes (`session.diff`). */ diffOf?: string }
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number; /** The turn's summary message, when the Mac kept its changes (`session.diff`). */ diffOf?: string; /** Ticket 2039: a helper's row. */ helper?: true }
   /** IDX-1113: a picture in the chat, asked of the Mac by message and position (`session.image`). `name` is the fallback line for a Mac that cannot serve it. */
   | { kind: 'picture'; key: string; messageId: string; index: number; name: string };
 
@@ -78,12 +78,15 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     }
     // IDX-1529: a sub-agent or background job row (the iPhone dropped these; the desktop and the web phone show them).
     // Only when its starting call is not already a card on screen (the Agent card names it then), so nothing shows twice.
-    else if (p.type === 'task' && !(p.toolUseId && cards.has(p.toolUseId))) out.push({ kind: 'note', key: `${messageId}:k:${n++}`, text: taskLabel(p), tone: 'muted' });
+    else if (p.type === 'task' && !(p.toolUseId && cards.has(p.toolUseId))) out.push({ kind: 'note', key: `${messageId}:k:${n++}`, text: taskLabel(p), tone: 'muted', ...(isCommandTask(p.taskType) ? {} : { helper: true as const }) });
     else if (p.type === 'image') out.push({ kind: 'picture', key: `${messageId}:i:${n++}`, messageId, index: images++, name: baseName(p.path) });
   }
   flush();
   return out;
 }
+
+/** A background command or a watch, not a helper. */
+export const isCommandTask = (taskType: string): boolean => taskType === 'local_bash' || taskType === 'monitor' || taskType === BACKGROUND_JOBS.taskType;
 
 /**
  * IDX-1529 (desktop IDX-1515): the name of a sub-agent or background job row: what it was for, else its description, else its agent
@@ -194,12 +197,12 @@ export type ChatRow =
   | { key: string; kind: 'user'; item: Extract<ThreadItem, { kind: 'user' }> }
   /** `live`: still being written. `answer`: the whole message this text is part of, for Copy answer. */
   | { key: string; kind: 'prose'; text: string; answer: string; live: boolean; lead: boolean }
-  | { key: string; kind: 'steps'; cards: readonly ToolCardData[]; label: string; lead: boolean }
+  | { key: string; kind: 'steps'; cards: readonly ToolCardData[]; label: string; /** Set where this line also carries the turn's summary and nothing below opens its changes. */ diffOf?: string; lead: boolean }
   /** The last thing the agent did failed: said in the thread. A failed step it went on from is inside its steps line. */
   | { key: string; kind: 'failed'; card: ToolCardData; lead: boolean }
   | { key: string; kind: 'note'; text: string; tone: 'muted' | 'warning' | 'error'; lead: boolean }
   | { key: string; kind: 'picture'; messageId: string; index: number; name: string; lead: boolean }
-  | { key: string; kind: 'summary'; text: string; files: number; /** What `session.diff` opens for this turn; absent = no changes kept. */ diffOf?: string; lead: boolean };
+  | { key: string; kind: 'summary'; text: string; /** Seconds the turn took; absent = not reported. */ worked?: number; files: number; /** What `session.diff` opens for this turn; absent = no changes kept. */ diffOf?: string; lead: boolean };
 
 export interface ChatRows {
   rows: ChatRow[];
@@ -281,11 +284,13 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
     work = null;
     if (worked !== null || files > 0) {
       const text = [worked !== null ? PHONE_CHAT.copy.worked(worked) : null, files > 0 ? C.copy.filesChanged(files) : null].filter(Boolean).join(' \u00b7 ');
-      push({ key: `sum:${sumKey}`, kind: 'summary', text, files, ...(diffOf ? { diffOf } : {}), lead });
+      push({ key: `sum:${sumKey}`, kind: 'summary', text, ...(worked !== null ? { worked } : {}), files, ...(diffOf ? { diffOf } : {}), lead });
     }
     worked = null; files = 0; sumKey = ''; diffOf = undefined;
   };
-  for (const item of items) {
+  // While the turn runs its helpers are said once, by the live line, and listed in This chat.
+  const turnFrom = o.working ? items.findLastIndex((x) => x.kind === 'user' && !x.queued && !x.paused) : items.length;
+  for (const [at, item] of items.entries()) {
     if (item.kind === 'user') {
       if (item.queued && !item.paused) continue;
       steps.push(...running);
@@ -305,6 +310,7 @@ export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly {
       else if (p.kind === 'picture') { flushSteps(); push({ key: p.key, kind: 'picture', messageId: p.messageId, index: p.index, name: p.name, lead }); }
       else if (p.worked !== undefined) { worked = (worked ?? 0) + p.worked; sumKey ||= p.key; }
       else if (p.files !== undefined) { files = Math.max(files, p.files); sumKey ||= p.key; diffOf = p.diffOf ?? diffOf; }
+      else if (p.helper && at > turnFrom) continue;
       else { flushSteps(); push({ key: p.key, kind: 'note', text: p.text, tone: p.tone, lead }); }
     }
   }

@@ -3,7 +3,7 @@ import { APPROVAL_CONTROL } from './config-approval-control.js';
 import { CLI_FEATURES, LIMIT_CARD, REWIND, SEND_MODE, USAGE_READERS, sendingCopy } from './config.js';
 
 /**
- * IDX-1269: what works with each agent, in one table the app can show (Settings > Agents, "What works with each agent").
+ * IDX-1269: what works with each agent, in one table the app can show (Settings > Agents and accounts, "What works with each agent").
  * Every cell is read from the tables the app itself runs on (CLI_FEATURES, LIMIT_CARD, SEND_MODE, REWIND, USAGE_READERS) plus the
  * plan-usage readers listed below, so the table cannot drift from what the chat actually does. A test fails when any agent lacks a
  * capability without a plain reason. `app` = the agent has no such feature of its own and the app supplies an equivalent.

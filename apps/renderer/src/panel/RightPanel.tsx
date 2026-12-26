@@ -1,5 +1,5 @@
 import { ArrowLeft, X } from 'lucide-react';
-import { useMemoryShown } from '../details/memoryShown';
+import { nothingOpened } from '../details/memoryShown';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PANEL_MENU, PANES } from '#config';
 import { useRegisterPopOut } from './panelPopOut';
@@ -10,11 +10,9 @@ import { useActions, useIdx } from '../store/context';
 import { useDetailsFit, useShell } from '../shell/AppShell';
 import { Button, IconButton, ResizeHandle, Tooltip } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
-import { filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
+import { chatOfPaneKey, filesViewOf, groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { type GroupKind, groupKinds, groupsThatFit } from '../panes/tiling';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
-import { detailsMemory } from '../details/detailsMemory';
-import { useSubagentBoard } from '../subagents/boardStore';
 import { type PanelExpand, PaneTiles } from './PaneGroups';
 import { focusIsLost } from '../ui/focus';
 import { openedByApp } from '../usage/UsageTimelineRecorder';
@@ -113,7 +111,7 @@ export interface PaneGroup { focused: boolean; maxCols: number; idBase: string }
 export function DetailsColumn({ views, alone = false }: { views: Partial<Record<PanelTab, ReactNode>>; alone?: boolean }) {
   const fit = useDetailsFit();
   const resizable = !alone && fit !== null;
-  const width = fit?.width ?? PANES.detailsWidth;
+  const width = fit?.width ?? PANES.detailsRowWidth;
   const actions = useActions();
   const cmd = usePaneCommands();
   const closeLabel = PANES.copy.close(PANEL_MENU.tabLabel.info);
@@ -127,13 +125,13 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
           onChange={(v) => usePaneStore.getState().setDetailsWidth(v)} onReset={() => usePaneStore.getState().setDetailsWidth(null)} onDragChange={actions.setResizing}
           stretch={false} className="absolute inset-y-0 left-0 z-raised -translate-x-1/2" />
       )}
-      <div className="flex h-chat-header shrink-0 items-center border-b border-separator pl-4.5 pr-1.5 type-ui font-medium text-foreground [&_button]:app-no-drag">
-        <span className="min-w-0 flex-1 truncate">{PANEL_MENU.tabLabel.info}</span>
+      {/* ticket 2034: no title row: the close button stands at the end of the view's own tab row, which leaves it the room. */}
+      <div className="absolute right-2 top-0 layer-raised flex h-group-header items-center [&_button]:app-no-drag">
         <Tooltip label={closeLabel}>
           <IconButton label={closeLabel} size="sm" variant="quiet" data-testid="details-close" data-pane-close="info" onClick={() => { cmd.close('info'); actions.focusComposer(); }}><X /></IconButton>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{views.info ?? null}</div>
+      <div className="flex min-h-0 flex-1 flex-col [&_button]:app-no-drag">{views.info ?? null}</div>
     </section>
   );
 }
@@ -224,9 +222,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
 /** Files on its Opened view with nothing opened (no item, no sub-agent board), and no other pane: a chat coming to the front does not bring that back. */
 export function onlyEmptyOpened(l: PaneLayout, key: string): boolean {
   if (!allPanes(l).every((k) => k === 'files') || filesViewOf(key) !== 'opened') return false;
-  const chat = key.startsWith('chat:') ? key.slice(5) : null;
-  const active = chat ? detailsMemory.get(chat).active : null;
-  return active === null && !useSubagentBoard.getState().open && (chat === null || useMemoryShown.getState().chat !== chat);
+  return nothingOpened(chatOfPaneKey(key));
 }
 
 /** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */

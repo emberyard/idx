@@ -188,7 +188,7 @@ describe('Settings sections', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(labels).toEqual(['Agents and accounts', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
     expect(labels).toHaveLength(9);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(screen.queryByTestId('settings-nav-diagnostics')).toBeNull();

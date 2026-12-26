@@ -54,20 +54,20 @@ describe('ticket 935: settings in ⌘K', () => {
 });
 
 describe('ticket 935 / clean chat rows', () => {
-  it('one Chats group; each row reads state, title, project, agent, age in fixed columns; no preview beside the title', async () => {
+  it('title matches under one heading; each row reads state, title, project, agent, age in fixed columns; no preview beside the title', async () => {
     const { user } = renderWithIdx(<CommandPalette />, { state });
     await user.type(box(), 'pricing');
     // "Long export finished" does not match "pricing" through its preview's scattered letters
     expect(screen.queryByRole('option', { name: /Long export finished/ })).toBeNull();
-    const chats = await screen.findByRole('group', { name: 'Chats' });
+    const chats = await screen.findByRole('group', { name: 'Titles' });
     // grouped by kind, not by project: no "Chats in <project>" heading.
     expect(screen.queryByRole('group', { name: /^Chats in / })).toBeNull();
     const rows = within(chats).getAllByRole('option');
     expect(rows.map((o) => o.querySelector('[data-option-title]')?.textContent)).toEqual(['Pricing copy review', 'Pricing sheet draft', 'Pricing for the API tier', 'Plan the pricing page']);
     // the project sits in its own column on every row
     expect(rows.map((o) => o.querySelector('[data-palette-project]')?.textContent)).toEqual(['billing-api', 'billing-api', 'stenograph', 'billing-api']);
-    // every row wears its state glyph (an idle chat too), so the titles share one left edge
-    for (const r of rows) expect(within(r).getAllByRole('img').filter((i) => !i.hasAttribute('data-cli-mark'))).toHaveLength(1);
+    // every row has the state cell (empty on a quiet chat), so the titles share one left edge
+    for (const r of rows) expect(r.querySelector('[data-palette-icon]')).not.toBeNull();
     // ticket 1941: no Needs you group; a waiting chat is a chat row with its own mark
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     expect(within(chats).getByRole('option', { name: /Pricing copy review/ })).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('ticket 935 / clean chat rows', () => {
   it('the arrow keys walk the rows in the order they are drawn', async () => {
     const { user } = renderWithIdx(<CommandPalette />, { state });
     await user.type(box(), 'pricing');
-    await screen.findByRole('group', { name: 'Chats' });
+    await screen.findByRole('group', { name: 'Titles' });
     const drawn = screen.getAllByRole('option').map((o) => o.id);
     const visited: string[] = [];
     for (let i = 0; i < drawn.length; i++) {

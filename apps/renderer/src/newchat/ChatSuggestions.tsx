@@ -1,23 +1,23 @@
-import { RENDERER, SUGGEST } from '#config';
+import { RENDERER, SUGGEST, WORDS } from '#config';
+import { Clock } from 'lucide-react';
 import type { ChatSuggestion } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { formatAge } from '../lib/format';
-import { cn } from '../lib/cn';
 import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
-import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
+import { stripInlineMarkdown } from '../chat/inlineMarkdown';
 import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Tooltip } from '../ui';
+import { Button, DropdownMenu, Tooltip } from '../ui';
+import type { MenuEntry } from '../ui/DropdownMenu';
 
 /**
  * ticket 705 O2: while the person types in New chat, up to 3 recent chats that look like the same work (same ticket key, same branch, or
- * several of the same words; host `session.suggest`). Suggest only: nothing happens unless a chip is chosen. Choosing one empties this
- * box and sends the text to that chat; ignoring them starts a fresh chat as usual. Words: `SUGGEST.copy`.
+ * several of the same words; host `session.suggest`) are one quiet chip on the place line. Suggest only: nothing happens unless a row of
+ * its list is chosen. Choosing one empties this box and sends the text to that chat; ignoring it starts a fresh chat as usual.
  */
-
 
 export async function continueInChat(actions: Actions, store: IdxStore, s: Pick<ChatSuggestion, 'sessionId' | 'projectId'>, draftKey: string, text: string): Promise<void> {
   window.dispatchEvent(new CustomEvent(COMPOSER_CLEAR_EVENT, { detail: draftKey }));
@@ -55,32 +55,29 @@ export function ChatSuggestions() {
   if (!on || text === '' || shown.length === 0) return null;
   const blocked = live.attachments > 0;
   const now = Date.now();
+  const first = shown[0]!;
+  const title = (h: ChatSuggestion) => stripInlineMarkdown(sessionLabel(sessions[h.sessionId]!));
+  // A press only opens the list: the words go nowhere until a row that says "Continue" is picked.
+  const entries: MenuEntry[] = [
+    { kind: 'label', id: 'head', label: SUGGEST.copy.heading },
+    ...shown.map((h): MenuEntry => {
+      const where = projectId ? '' : ` · ${placeOf(projects[h.projectId])}`;
+      return {
+        kind: 'item', id: h.sessionId, label: SUGGEST.copy.chip(title(h)), disabled: blocked,
+        description: blocked ? SUGGEST.copy.attachmentsBlock : `${SUGGEST.copy.tier[h.tier]}: ${h.matched.join(', ')} · ${formatAge(now - h.lastAt)}${where}`,
+        onSelect: () => { void continueInChat(actions, store, h, draftKey, live.text); },
+      };
+    }),
+    { kind: 'label', id: 'help', label: SUGGEST.copy.chipHelp },
+  ];
   return (
-    <section aria-label={SUGGEST.copy.heading} data-chat-suggestions className="mx-auto flex w-full max-w-chat-fluid flex-col gap-1.5 px-gutter pt-2">
-      <p className="text-xs text-muted-foreground">{SUGGEST.copy.heading}</p>
-      <ul className="flex flex-wrap gap-1.5">
-        {shown.map((h) => {
-          const x = sessions[h.sessionId]!;
-          const label = SUGGEST.copy.chip(sessionLabel(x));
-          const where = projectId ? '' : ` · ${placeOf(projects[h.projectId])}`;
-          const tip = blocked ? SUGGEST.copy.attachmentsBlock : `${SUGGEST.copy.chipHelp}\n${SUGGEST.copy.tier[h.tier]}: ${h.matched.join(', ')}`;
-          return (
-            <li key={h.sessionId} className="min-w-0 max-w-full">
-              <Tooltip label={stripInlineMarkdown(tip)} className="min-w-0 max-w-full">
-              <button type="button" data-suggestion={h.sessionId} data-suggestion-tier={h.tier} disabled={blocked}
-                aria-label={stripInlineMarkdown(`${label}. ${tip}`)}
-                onClick={() => { void continueInChat(actions, store, h, draftKey, live.text); }}
-                className={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-border bg-popover px-2 py-1 text-left text-xs transition-quick hover:bg-hover',
-                  'focus-ring disabled:text-muted-foreground disabled:opacity-100',
-                  h.tier === 'words' ? 'text-muted-foreground' : 'text-foreground')}>
-                <span className="min-w-0 truncate"><InlineMarkdown text={label} /></span>
-                <span className="shrink-0 text-muted-foreground">{SUGGEST.copy.tier[h.tier]} · {formatAge(now - h.lastAt)}{where}</span>
-              </button>
-              </Tooltip>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <DropdownMenu label={SUGGEST.copy.heading} side="bottom" align="end" entries={entries} trigger={(p) => (
+      <Tooltip label={WORDS.newChat.pastHelp(title(first), formatAge(now - first.lastAt))} className="min-w-0">
+        <Button variant="ghost" size="sm" look="text" {...p} data-chat-suggestions className="min-w-0 gap-1.5 text-meta text-muted-foreground [&_svg]:size-icon-sm">
+          <Clock aria-hidden className="size-icon-sm shrink-0" />
+          <span className="min-w-0 truncate">{WORDS.newChat.pastLikeThis(shown.length)}</span>
+        </Button>
+      </Tooltip>
+    )} />
   );
 }

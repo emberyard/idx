@@ -1,14 +1,16 @@
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { clockDay } from '@idx/phone-core';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { CARD_RAIL } from '@idx/tokens';
+import { WORDS } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { hasAwayAddress } from '../hosts';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, T } from './base';
+import { Chevron, Icon, T } from './base';
 import { Button } from './Button';
-import { TextButton } from './Press';
-import { Loader } from './Surfaces';
+import { Loader, Rail } from './Surfaces';
 
 /**
  * IDX-1164 (wave 3, lane K5): the Mac card, the shared widget the native surface draws (`WIDGETS` in `@idx/tokens`).
@@ -27,6 +29,7 @@ const SAME_MOMENT_MS = 15 * 60_000;
  */
 export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void; onPairAgain: () => void; onOpen: () => void }) {
   const { c } = useTheme();
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   const conn = useApp((x) => x.conn);
   const since = useApp((x) => x.offlineSince);
   const host = useApp((x) => x.hosts?.[0] ?? null);
@@ -38,7 +41,6 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   // IDX-1682: with a Tailscale or away address the likely causes are Tailscale off on the phone or the Mac asleep.
   const away = host !== null && hasAwayAddress(host);
   const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
-  const several = useApp((x) => (x.hosts?.length ?? 0) > 1);
   const online = conn === 'online';
   const removed = conn === 'unpaired';
   const sessions = useApp((x) => Object.keys(x.sessions).length);
@@ -51,13 +53,17 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   // ticket 2024: away, with lists to show and nothing special to fix: one line that says when he can answer, when the Mac was last seen
   // (so the lists under it are never undated) and, with more than one Mac, which one.
   if (conn === 'offline' && hasLists && !stranded && !plainOff && !notKnown) {
+    const at = homeAt ?? since;
+    const saved = at ? (new Date(at).toDateString() === new Date().toDateString() ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : clock(at)) : undefined;
     return (
-      <View style={st.line} testID="mac-card-offline">
-        <View style={[st.dot, { backgroundColor: c.attn }]} />
-        <Pressable accessibilityRole="button" accessibilityHint={M.openSettings} onPress={onOpen} style={st.grow}>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{M.answerWhenBack(several ? name : M.fallbackName)}{seen ? ` ${seen}.` : null}{lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{` ${lists}`}</T> : null}{lists ? '.' : null}{away ? ' ' : null}{away ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-asleep">{M.awayUnreachable}</T> : null}</T>
+      <View style={[st.line, large ? st.lineLarge : null, { backgroundColor: c.fill }]} testID="mac-card-offline">
+        <Rail role={CARD_RAIL.waits} />
+        <Icon name="offline" color={c.foreground} size={SPACE.lg + SPACE.xs / 2} />
+        {/* At large text the words have the line and Try again goes under them. */}
+        <Pressable accessibilityRole="button" accessibilityHint={M.openSettings} onPress={onOpen} style={large ? st.lineWords : st.grow}>
+          <T style={[TYPE.meta, { color: c.foreground }]} testID="mac-card-state">{WORDS.phone.away(name, saved)}</T>
         </Pressable>
-        <TextButton inline label={M.retry} onPress={onRetry} testID="mac-card-retry" />
+        <Button label={M.retry} onPress={onRetry} testID="mac-card-retry" style={st.lineButton} labelStyle={st.lineRetry} />
       </View>
     );
   }
@@ -83,7 +89,12 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginHorizontal: SPACE.lg },
+  // Its button keeps 8 pt clear of the round buttons of a head above it.
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.xs, paddingLeft: SPACE.md, paddingRight: SPACE.xs, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, marginBottom: SPACE.xs, borderRadius: RADIUS.button, overflow: 'hidden' },
+  lineLarge: { flexWrap: 'wrap' },
+  lineWords: { flexGrow: 1, flexBasis: '80%' },
+  lineButton: { paddingHorizontal: SPACE.lg },
+  lineRetry: { ...TYPE.section, lineHeight: TYPE.meta.lineHeight },
   action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },

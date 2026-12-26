@@ -6,6 +6,7 @@
  * The card's first line is a plain sentence built from those tags; red is used only when a step deletes or can spend money.
  */
 
+import { WORDS } from './config.js';
 import { PHONE_NATIVE } from './config-phone-native.js';
 import { PHONE_V2 } from './config-phone-v2.js';
 
@@ -132,8 +133,6 @@ export const APPROVAL_CARD = {
   minPx: 300,
   /** ticket 1949: above the message box, the share of the window a plan card may take before its middle scrolls. */
   dockShare: 0.5,
-  /** ticket 2004: a plan takes the window's height less this (the header, the message box and their margins), so it is read with its buttons in view. */
-  tallAroundPx: 260,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -179,6 +178,22 @@ export const APPROVAL_CARD = {
       install: 'install packages',
       download: (host: string) => `download from ${host}`,
     },
+    /**
+     * Ticket 2039: what a command loses, every step of it that this app can name: "Loses unsaved changes and unpushed commits. Deletes build,
+     * dist and new files." In Review each step says its own part.
+     */
+    loses: {
+      changes: 'Loses unsaved changes',
+      commits: 'Loses unsaved changes and unpushed commits',
+      deletes: (what: readonly string[]): string => `Deletes ${what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0] ?? ''}`,
+      folders: (names: readonly string[]): string => `Deletes the ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} folders` : `${names[0]} folder`}`,
+      morePaths: (n: number): string => `${n} more ${n === 1 ? 'path' : 'paths'}`,
+      branch: 'a branch',
+      stash: 'saved work',
+      newFiles: 'new files',
+      /** With ignored files too (`git clean -x`): they are not new. */
+      untracked: 'files git does not track',
+    },
     /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
     waiting: 'Needs your OK to continue',
     /**
@@ -186,11 +201,11 @@ export const APPROVAL_CARD = {
      * in the small line above it ("Claude · High risk"). `andMore` adds the other steps of a chained command.
      */
     titles: {
-      tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
-      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      tests: 'Run tests', lint: 'Run the linter', format: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', /** ticket 2032: a script is named by its file: what it is for is not known. */ runFile: (file: string) => `Run the ${file} script`, command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
       read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
-      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
-      discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
+      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', /** The branch it overwrites, when the line names it. */ forcePushTo: (branch: string) => `Force-push ${branch}`, gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
+      discard: 'Throw away changes', gitClean: 'Delete untracked files', /** Ticket 2039: the same after another delete: "delete build folders and untracked files". */ gitCleanToo: 'untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
       write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
       deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
       deployTo: (where: string): string => `Deploy to ${where}`,
@@ -230,7 +245,7 @@ export const APPROVAL_CARD = {
     showLess: 'Show less',
     copy: 'Copy',
     copied: 'Copied',
-    copyTitle: 'Copy the exact command',
+    copyTitle: WORDS.request.copy,
     stepsLabel: 'What it will run',
     /** "Always allow" scope, per CLI behaviour (see `alwaysScope` in command-steps.ts). */
     alwaysPatterns: (shown: string, more: number) => `Always allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
@@ -248,8 +263,6 @@ export const APPROVAL_CARD = {
     alwaysFolder: (path: string): string => `work in the folder ${path}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
-    /** ticket 2023: the hover of a button that already says "For this chat": the other half of the fact, not the same words again. */
-    alwaysOthersAsk: 'Other chats still ask',
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintUser: 'Saved to your Claude settings, for every project',
     alwaysHintMixed: 'Some is saved to Claude settings; the rest lasts for this chat',
@@ -277,6 +290,8 @@ export const APPROVAL_CARD = {
 export const APPROVAL_FLOW = {
   /** Low risk: how long Allow waits before it is sent. Undo inside this time sends nothing. */
   undoMs: PHONE_V2.undoMs,
+  /** IDX-2035: Review pressed on an Inbox row opens the card on its Review step, if the card is there within this time. */
+  openOnReviewMs: 3_000,
   /** After an answer is sent, how long the request may stay in the list before the card says it did not go through. */
   confirmMs: 3000,
   /** How long the quiet "Allowed" / "Denied" line stays if the request lingers. */
@@ -290,7 +305,7 @@ export const APPROVAL_FLOW = {
     notNow: PHONE_V2.copy.confirmCancel,
     /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
     decideLater: 'Decide later',
-    undo: PHONE_V2.copy.undo,
+    undo: WORDS.request.takeBack,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,
     /** Undo was pressed after the answer had already gone: nothing can be taken back, so it says so. */
@@ -302,11 +317,10 @@ export const APPROVAL_FLOW = {
     failed: PHONE_V2.copy.approveFailed,
     denyNote: 'Say what to do instead',
     /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
-    skipNote: "Don't answer",
-    skip: "Don't answer",
+    skipNote: WORDS.question.dontAnswer,
+    skip: WORDS.question.dontAnswer,
     skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
-    composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,
     nextLine: (title: string): string => `Next: ${title}`,
     /** ticket 1889: after the last waiting request elsewhere is answered: the way back to the chat the person left to answer it. */
@@ -381,10 +395,9 @@ export const QUESTION_STEPS = {
     enterSubmit: 'send',
     skippedAnswer: 'No answer',
     editLabel: (n: number): string => `Edit question ${n}`,
-    /** ticket 1813: the docked card's header ("Claude asks"; the name is the chat's own CLI) and the keys, said in the hover text of Next / Submit (ticket 1899). */
-    asks: (name: string): string => `${name} asks`,
-    hintKeys: '↑↓ choose · ↵ answer · Esc skip',
-    hintKeysMulti: '↑↓ move · Space tick · ↵ answer · Esc skip',
+    /** The keys, said in the hover text of Next / Send (ticket 1899). */
+    hintKeys: '↑↓ choose · ↵ answer',
+    hintKeysMulti: '↑↓ move · Space tick · ↵ answer',
     hintType: 'or type below',
     dockLabel: 'Question',
   },

@@ -57,7 +57,7 @@ describe('MainObservability capture paths', () => {
     expect(d.errors.map((e) => [e.component, e.kind])).toEqual([['renderer', 'gone'], ['host', 'exit'], ['main', 'unhandledRejection']]);
     expect(d.host).toMatchObject({ pid: 4242, restarts: 1, lastDown: { reason: 'exit code=null signal=SIGSEGV' } });
     expect(d.errors[1]!.context).toMatchObject({ pid: 777, restarts: 1 });
-    expect(notices.map((n) => n.where)).toEqual(['the app', 'the background service', 'this window']);
+    expect(notices.map((n) => n.where)).toEqual(['the app', 'IDX in the background', 'this window']);
     const raw = readFileSync(join(obs.errors.path), 'utf8');
     expect(raw).not.toContain(SECRET);
     expect(raw).not.toContain(HOME);

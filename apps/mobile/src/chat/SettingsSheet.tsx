@@ -1,23 +1,24 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { bypassAskNeeded, detailsOf, phoneShip, rememberBypass, tasksOf, type Connection } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { Linking, StyleSheet, View } from 'react-native';
+import { bypassAskNeeded, chatLimitView, detailsOf, phoneBar, phoneShip, rememberBypass, tasksOf, type Connection } from '@idx/phone-core';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, WORDS, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { loadHelperLinks, useReview } from '../review';
-import { go, useApp } from '../store';
+import { go, useApp, useMacAway } from '../store';
 import { usePr } from '../ship';
-import { Chevron, Grouped, MenuRow, Row, T, type IconName, type MenuItem } from '../kit';
-import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Grouped, limitTone, MenuRow, Press, Row, T, type IconName, type MenuItem } from '../kit';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { PHONE_GRID } from '@idx/tokens';
 import { Sheet } from '../kit';
-import { BrandMark, isBrandIcon } from '../BrandMark';
 import { ProviderMark, providerMarkFor } from '../ProviderMark';
 import { modeChoices, type ModeChoice } from './modes';
 import { BypassConfirmBody } from './BypassConfirm';
-import { prLine } from './ShipCard';
+import { ChatActionRow, type ChatAction } from './ChatMenu';
+import { prLine, SendFailure } from './ShipCard';
 import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
@@ -26,17 +27,19 @@ const H = PHONE_CHAT.copy.helpers;
 const NO_MESSAGES: readonly Message[] = [];
 const NO_SESSIONS: Readonly<Record<string, Session | undefined>> = {};
 const NO_WAITING: Readonly<Record<string, unknown>> = {};
-export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'checks' | 'helpers';
+export type DetailsPage = 'root' | 'mode' | 'model' | 'files' | 'pictures' | 'helpers';
 
 /**
- * "This chat": a short floating sheet, one row per fact (ticket 2000): mode, model, the changes of the last turn, the pull request, the checks and
- * pictures of the last answer, the agent and its account. Mode and Model open their choices on the sheet's next page. The model and mode behaviour
- * and the Bypass confirmation are unchanged: the Mac still decides, the sheet only asks. Opened by the chat's title, or by the words under the
- * message box. The account's limits stand at the top of the chat.
+ * "This chat" (ticket 2038), opened by the title or "...": its actions in a row, then one row per fact: the plan limit, the account, mode and model;
+ * then what it made: the changes of the last turn, the pull request, pictures and helpers. Mode and Model open their choices on the sheet's next
+ * page. The model and mode behaviour and the Bypass confirmation are unchanged: the Mac still decides, the sheet only asks. The checks of the last
+ * answer stand under the answer itself.
  */
-export function SettingsSheet({ conn, online, visible, onClose, session, safety, onMode, onModel, picking, error, modelName, models = [], page: start = 'root', changes }: {
+export function SettingsSheet({ conn, online, visible, onClose, actions, onLimits, session, safety, onMode, onModel, picking, error, modelName, models = [], page: start = 'root', changes }: {
   conn: Connection; online: boolean;
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
+  /** The row of actions at the top. */ actions: readonly ChatAction[];
+  /** Opens the plan limits. */ onLimits: () => void;
   onMode: (mode: PermissionModeId, confirmBypass: boolean) => void;
   /** Present when the Mac lists models (`session.setModel`). Absent = the name is plain text. */
   onModel?: (model: string) => void;
@@ -50,11 +53,12 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   changes?: { text: string; onPress: () => void } | undefined;
 }) {
   const { c } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const away = useMacAway();
   const [page, setPage] = useState<DetailsPage>(start);
   const [confirming, setConfirming] = useState(false);
   const profiles = useApp((x) => x.profiles);
   const { pr, checks } = usePr(session?.id ?? null);
+  const accountUsage = useApp((x) => x.accountUsage);
   useEffect(() => { if (visible) { setPage(start); setConfirming(false); } }, [visible, start]);
   // What the last answer made and what it checked: asked when the sheet opens (`session.result`, read only).
   const id = session?.id;
@@ -82,6 +86,9 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   const broken = states.filter((x) => x === 'failed').length;
   const running = tasks.filter((t) => t.status === 'running').length + states.filter((x) => x === 'working').length;
   const inside = tasks.length + helperChats.length;
+  /** What each one is, said only where the list holds both. */
+  const mixed = tasks.some((t) => t.command) && (helperChats.length > 0 || tasks.some((t) => !t.command));
+  const helpersName = tasks.some((t) => t.command) ? H.row : WORDS.details.helpers;
   const insideText = needing > 0 ? H.needsYou(needing) : running > 0 ? (online ? H.running(running) : H.lastSeen) : broken > 0 ? H.failed(broken) : H.finished(inside);
   const helperText = (s: Session): string => {
     const state = stateOf(s);
@@ -103,41 +110,43 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   };
   const close = () => { setConfirming(false); onClose(); };
   const mode = permissionModeInfo(current);
-  const failedChecks = facts?.checks.filter((k) => k.ok === false).length ?? 0;
-  const checksText = !facts || facts.checks.length === 0 ? null : failedChecks > 0 ? PHONE_CHAT.copy.failedSteps(failedChecks)
-    : facts.checks.length === 1 ? facts.checks[0]!.label : PHONE_CHAT.copy.checkCount(facts.checks.length);
+  const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
   // Without a diff to open, the changed files are named on their own page.
   const fileCount = !changes && facts ? facts.files.length + facts.hiddenFiles : 0;
-  const titles: Record<DetailsPage, string> = { root: C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, checks: D.checks, helpers: H.row };
+  const titles: Record<DetailsPage, string> = { root: session ? session.title || GLOSSARY.newChat : C.chatDetails, mode: C.modeHeading, model: C.model, files: D.changed(fileCount), pictures: D.pictures, helpers: helpersName };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : titles[page];
   const failure = error ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null;
-  const label = (text: string) => <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{text}</T>;
-  const rows: ReactNode[] = [
-    <Row key="mode" first variant="nav" testID="sheet-mode" onPress={() => setPage('mode')} accessibilityLabel={`${C.modeHeading}: ${mode.label}`}
-      accessory={<Value text={mode.label} danger={mode.dangerous} />}>{label(C.modeHeading)}</Row>,
-    <Row key="model" first variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} mark={<ProviderMark kind={session?.kind} model={session?.model} />} />}>{label(C.model)}</Row>,
-    changes ? <Row key="changes" first variant="nav" testID="sheet-changes" onPress={() => { close(); changes.onPress(); }} accessory={<Value text={changes.text} />}>{label(C.changesRow)}</Row> : null,
-    fileCount > 0 ? <Row key="files" first variant="nav" testID="sheet-files" onPress={() => setPage('files')} accessory={<Value text={String(fileCount)} />}>{label(C.changesRow)}</Row> : null,
+  // Not memoised: a window past its reset must not keep its old figure. The same words as the header's chip.
+  const view = chatLimitView(session, accountUsage, Date.now());
+  const binding = view?.tightest ?? view?.windows[0];
+  const bar = binding ? phoneBar(binding) : undefined;
+  const known = binding && bar && bar.state !== 'unknown' ? bar : undefined;
+  const limit = known ? PHONE_CHAT.copy.limitChip(binding!.short, known.figure, known.state === 'reached') : WORDS.limit.notReported;
+  // The part of "2 files · +10 −3" that is counted lines is coloured.
+  const counted = changes ? /^(.*?)(\+\d+) (\u2212\d+)$/.exec(changes.text) : null;
+  const make: ReactNode[] = [
+    changes ? <Fact key="changes" testID="sheet-changes" name={C.changesRow} onPress={() => { close(); changes.onPress(); }}
+      spoken={`${C.changesRow}: ${changes.text}`}>
+      {counted ? <T style={[TYPE.secondary, TYPE.num, st.value, { color: c['ink-2'] }]}>{counted[1]}<T style={{ color: c['ok-text'] }}>{counted[2]}</T>{' '}<T style={{ color: c['danger-text'] }}>{counted[3]}</T></T> : <Value text={changes.text} />}
+    </Fact> : null,
+    fileCount > 0 ? <Fact key="files" testID="sheet-files" name={C.changesRow} onPress={() => setPage('files')}><Value text={String(fileCount)} /></Fact> : null,
     ship ? (
-      <Row key="pr" first variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url).catch(() => undefined); }} accessory={<Value text={prLine(ship)} />}
-        accessibilityLabel={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}>{label(C.pullRequestRow)}</Row>
-    ) : null,
-    checksText ? <Row key="checks" first variant="nav" testID="sheet-checks" onPress={() => setPage('checks')} accessory={<Value text={checksText} danger={failedChecks > 0} />}>{label(D.checks)}</Row> : null,
-    facts && facts.pictures.length > 0 ? <Row key="pictures" first variant="nav" testID="sheet-pictures" onPress={() => setPage('pictures')} accessory={<Value text={String(facts.pictures.length)} />}>{label(D.pictures)}</Row> : null,
-    inside > 0 ? <Row key="helpers" first variant="nav" testID="sheet-helpers" onPress={() => setPage('helpers')} accessory={<Value text={insideText} />}>{label(H.row)}</Row> : null,
-    <Row key="agent" first variant="setting" testID="sheet-agent">
-      {/* The word keeps its width; an agent and account too long for the rest go to their own line. */}
-      <View style={st.agentRow}>
-        <View style={st.keep}>{label(C.agentRow)}</View>
-        <View style={st.agentValue}>
-          {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
-          <T style={[TYPE.secondary, st.agentName, { color: c['ink-2'] }]} numberOfLines={2} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>
-        </View>
+      <View key="pr">
+        <Fact testID="sheet-pr" name={C.pullRequestRow} onPress={ship.url ? () => { void Linking.openURL(ship.url!).catch(() => undefined); } : undefined}
+          spoken={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}><Value text={prLine(ship)} danger={ship.kind === 'failing'} /></Fact>
+        {ship.canSendFailure && session ? <View style={st.send}><SendFailure id={session.id} conn={conn} disabled={!online} wide /></View> : null}
       </View>
-    </Row>,
+    ) : null,
+    facts && facts.pictures.length > 0 ? <Fact key="pictures" testID="sheet-pictures" name={D.pictures} onPress={() => setPage('pictures')}><Value text={String(facts.pictures.length)} /></Fact> : null,
+    inside > 0 ? <Fact key="helpers" testID="sheet-helpers" name={helpersName} onPress={() => setPage('helpers')}><Value text={insideText} /></Fact> : null,
   ].filter(Boolean);
+  const group = (rows: readonly ReactNode[], testID: string) => (
+    <View style={[st.group, { backgroundColor: c.fill }]} testID={testID}>
+      {rows.map((row, i) => <View key={i}>{i > 0 ? <View style={[st.rowLine, { backgroundColor: c.hairline }]} /> : null}{row}</View>)}
+    </View>
+  );
   return (
-    <Sheet visible={visible} onClose={close} floating detent={page === 'root' && !confirming && fontScale <= PHONE_CHAT.wrapFromScale ? 'medium' : 'large'} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
+    <Sheet visible={visible} onClose={close} title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
       onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}>
       {confirming ? (
         <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
@@ -170,7 +179,7 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
                 accessory={<Value text={helperText(s)} />}>{label(s.title || GLOSSARY.newChat)}</Row>
             ))}
             {tasks.map((t, i) => <Line key={t.id} first={i + helperChats.length === 0} bad={t.status === 'failed'} text={t.name}
-              tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={t.command ? H.command : H.helper} />)}
+              tail={t.status === 'running' && !online ? H.lastSeen : H.state[t.status]} under={mixed ? (t.command ? H.command : H.helper) : ''} />)}
           </Grouped>
           {tasks.length > 0 ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{H.from}</T> : null}
         </View>
@@ -183,13 +192,20 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
         </View>
       ) : page === 'pictures' && facts ? (
         <View style={st.root}><Grouped>{facts.pictures.map((p, i) => <Line key={p} first={i === 0} text={p} />)}</Grouped></View>
-      ) : page === 'checks' && facts ? (
-        <View style={st.root}><Grouped>{facts.checks.map((k, i) => <Line key={k.id} first={i === 0} bad={k.ok === false} text={`${k.ok === null ? '\u2013' : k.ok ? '\u2713' : '\u2715'}  ${k.label}`} />)}</Grouped></View>
       ) : (
-        <View style={st.root}>
-          <Grouped testID="sheet-facts">
-            {rows.map((row, i) => <View key={i}>{i > 0 ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}{row}</View>)}
-          </Grouped>
+        <View style={st.facts}>
+          <ChatActionRow actions={actions} onPick={(run) => { close(); run(); }} />
+          {group([
+            <Fact key="limit" testID="sheet-limit" name={PHONE_CHAT.copy.sheet.planLimit} onPress={() => { close(); onLimits(); }} spoken={`${PHONE_CHAT.copy.sheet.planLimit}: ${limit}`}>
+              <T style={[TYPE.secondary, TYPE.num, st.value, { color: known && known.state !== 'ok' ? limitTone(c, known.state, away).text : c['ink-2'] }]}>{limit}</T>
+            </Fact>,
+            <Fact key="agent" testID="sheet-agent" name={WORDS.newChat.account}>
+              <T style={[TYPE.secondary, st.value, { color: c['ink-2'] }]} numberOfLines={2} testID="sheet-account">{[agent ?? C.modelUnknown, accountLabel].filter(Boolean).join(' · ')}</T>
+            </Fact>,
+            <Fact key="mode" testID="sheet-mode" name={C.modeHeading} onPress={() => setPage('mode')} spoken={`${C.modeHeading}: ${mode.label}`}><Value text={mode.label} danger={mode.dangerous} /></Fact>,
+            <Fact key="model" testID="sheet-model" name={C.model} onPress={() => setPage('model')}><Value text={modelText} /></Fact>,
+          ], 'sheet-facts')}
+          {make.length > 0 ? group(make, 'sheet-made') : null}
           {last?.failed && last.id === id ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]} testID="sheet-facts-failed">{D.failed}</T> : null}
           {failure}
         </View>
@@ -198,44 +214,53 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   );
 }
 
+/** One fact: its name, its value at the right, and an arrow where a press opens more. */
+function Fact({ name, children, onPress, spoken, testID }: { name: string; children: ReactNode; onPress?: (() => void) | undefined; spoken?: string; testID: string }) {
+  const { c } = useTheme();
+  const body = (
+    <>
+      <T style={[TYPE.rowTitle, st.name, { color: c.foreground }]}>{name}</T>
+      {children}
+      {onPress ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
+    </>
+  );
+  if (!onPress) return <View style={st.fact} testID={testID}>{body}</View>;
+  return <Press {...(spoken ? { label: spoken } : {})} onPress={onPress} testID={testID} hitSlop={0} style={st.fact}>{body}</Press>;
+}
+
 const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
 
-/** One line of a page: a file, a picture, a check, or a helper (with what it is under its name). */
+/** One line of a page: a file, a picture, a check, or a helper (with what it is under its name; empty = nothing to tell apart). */
 function Line({ text, tail, first, bad, under }: { text: string; tail?: string; first?: boolean; bad?: boolean; under?: string }) {
   const { c } = useTheme();
   return (
     <View style={st.factRow}>
       {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
       <View style={st.factText}>
-        <T style={[TYPE.secondary, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode={under ? 'tail' : 'head'} cutOk>{text}</T>
+        <T style={[TYPE.secondary, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={2} ellipsizeMode={under !== undefined ? 'tail' : 'head'} cutOk>{text}</T>
         {under ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{under}</T> : null}
       </View>
-      {tail ? <T style={[under ? TYPE.meta : TYPE.code, { color: bad ? c['danger-text'] : c['ink-2'] }]}>{tail}</T> : null}
+      {tail ? <T style={[under !== undefined ? TYPE.meta : TYPE.code, { color: bad ? c['danger-text'] : c['ink-2'] }]}>{tail}</T> : null}
     </View>
   );
 }
 
-/** The value at the right of a nav row, then its chevron. */
-function Value({ text, mark, danger }: { text: string; mark?: ReactNode; danger?: boolean }) {
+/** The words at the right of a fact. */
+function Value({ text, danger }: { text: string; danger?: boolean }) {
   const { c } = useTheme();
-  return (
-    <View style={st.value}>
-      {mark}
-      <T style={[TYPE.secondary, st.valueText, { color: danger ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{text}</T>
-      <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
-    </View>
-  );
+  return <T style={[TYPE.secondary, st.value, { color: danger ? c['danger-text'] : c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{text}</T>;
 }
 
 const st = StyleSheet.create({
   root: { gap: SPACE.sm, marginHorizontal: -SPACE.lg },
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
-  value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: SPACE.xxl * 7 },
-  valueText: { flexShrink: 1 },
-  agentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.md, rowGap: SPACE.xs },
-  keep: { flexShrink: 0 },
-  agentValue: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm },
-  agentName: { flexShrink: 1 },
+  facts: { gap: PHONE_GRID.gap },
+  group: { borderRadius: RADIUS.control, overflow: 'hidden' },
+  rowLine: { height: HAIRLINE },
+  fact: { minHeight: HIT + SPACE.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: PHONE_GRID.gap, paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, paddingVertical: SPACE.xs },
+  name: { flexGrow: 1 },
+  value: { flexShrink: 1, textAlign: 'right' },
+  send: { paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, paddingBottom: PHONE_GRID.gap },
   modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
   factRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   factText: { flex: 1 },

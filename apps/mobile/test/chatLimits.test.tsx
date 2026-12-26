@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type * as React from 'react';
 import { StyleSheet } from 'react-native';
 import { describe, expect, it } from '@jest/globals';
@@ -11,7 +12,7 @@ import { useApp } from '../src/store';
 
 /*
  * IDX-1529 (owner, 26 Nov: "usage limits on chats shown wrong") and ticket 2000: the figure at the top of a chat is the chat's own account (by
- * its id) and the window that binds this chat first; nothing reported draws nothing. A tap opens Settings' bars, this account first.
+ * its id) and the window that binds this chat first; with nothing reported there is nothing here: "This chat" says so (ticket 2050). A tap opens Settings' bars, this account first.
  */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
@@ -19,7 +20,11 @@ const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame
 const session = { id: 's1', projectId: 'p', kind: 'claude', profileId: 'work', model: 'claude-sonnet-5', status: 'idle', title: 'A chat', lastEventAt: 1, createdAt: 1, permissionMode: 'default' } as unknown as Session;
 
 const offline = { call: async () => null } as never;
-const view = () => render(wrap(<ChatLimit conn={offline} online={false} session={session} />));
+function Held(p: { conn: React.ComponentProps<typeof ChatLimit>['conn']; online: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <ChatLimit {...p} session={session} open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} />;
+}
+const view = () => render(wrap(<Held conn={offline} online={false} />));
 
 describe('the chat\'s limit (ticket 2000)', () => {
   it('shows the chat\'s own account and the window that binds, not the first account of the CLI', async () => {
@@ -41,7 +46,7 @@ describe('the chat\'s limit (ticket 2000)', () => {
     await view();
     // 81% used = "19% left"; never Personal's 5%, and the Opus week does not bind a Sonnet chat.
     expect(screen.getByTestId('chat-limit-text')).toHaveTextContent('Week 19% left');
-    expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '81%' });
+    expect(StyleSheet.flatten(screen.getByTestId('chat-limit-bar-fill').props.style)).toMatchObject({ width: '19%' });
     await fireEvent.press(screen.getByTestId('chat-limit'));
     expect(screen.getByTestId('usage-account-0')).toHaveTextContent(/Work/);
   });
@@ -54,7 +59,7 @@ describe('the chat\'s limit (ticket 2000)', () => {
     const asked: string[] = [];
     const live = { call: async (m: string) => { asked.push(m); return m === 'account.usage' ? [{ accountId: 'work', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, at: Date.now() }] }] : null; } } as never;
     await screen.unmount();
-    await render(wrap(<ChatLimit conn={live} online session={session} />));
+    await render(wrap(<Held conn={live} online />));
     expect(await screen.findByText('Week 4% left')).toBeTruthy();
     expect(screen.queryByTestId('chat-limit-age')).toBeNull();
     await act(async () => { emitWake(); });

@@ -1,4 +1,4 @@
-import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS } from '#config';
+import { AGE_LABELS, COMPACT_TIME, DAY_MS, LIST_CAPS, RENDERER, UNITS, WORDS } from '#config';
 import { preload } from '../host/preload';
 
 export function formatDuration(ms: number): string {
@@ -84,6 +84,18 @@ export function formatAge(ms: number): string {
   if (d < AGE_LABELS.yearDays) return `${Math.floor(d / AGE_LABELS.monthDays)}mo`;
   return `${Math.floor(d / AGE_LABELS.yearDays)}y`;
 }
+
+/** An age on an Inbox row, the one short form of both devices (`WORDS.age`): "now", "4 min", "2 hr", "3 days". */
+export function ageWords(ms: number): string {
+  const m = Math.floor(Math.max(0, ms) / UNITS.minuteMs);
+  if (m < 1) return WORDS.age.now;
+  if (m < UNITS.minutesPerHour) return WORDS.age.minutes(m);
+  const h = Math.floor(m / UNITS.minutesPerHour);
+  return h < UNITS.hoursPerDay ? WORDS.age.hours(h) : WORDS.age.days(Math.floor(h / UNITS.hoursPerDay));
+}
+
+/** How long something has run: seconds under a minute ("23s"), then the age words. */
+export const ranWords = (ms: number): string => (ms < UNITS.minuteMs ? formatElapsed(ms) : ageWords(ms));
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 const startOfDay = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };

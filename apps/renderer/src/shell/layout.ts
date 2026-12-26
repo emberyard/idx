@@ -1,5 +1,6 @@
 import { VIEWER } from '@idx/protocol/config-viewer';
 import { LAYOUT, PANES } from '#config';
+import { sidebarWidths } from '@idx/tokens';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -30,12 +31,10 @@ export function defaultPanelWidth(windowWidth: number, sidebarWidth: number): nu
   return clamp(windowWidth * fraction, panelBounds(windowWidth, sidebarWidth));
 }
 
-/** ticket 211: the sidebar width: the dragged one, or on a wide window the wider default (never dragged = still the stock default). */
+/** ticket 211 / 2029: the sidebar width: the dragged one; never dragged (still the stock default) = the width for this window (`sidebarWidths`). */
 export function sidebarWidthFor(stored: number, windowWidth: number): number {
-  const wide = windowWidth >= LAYOUT.wide.minWidth && stored === DEFAULT_SIZES.sidebar;
-  // ticket 1176: a small window gives the sidebar a smaller share (experience.json big_screen.fallback): an undragged sidebar is 240 under 1280 wide and `narrow` (224, ticket 1164) under 1100.
-  const small = stored === DEFAULT_SIZES.sidebar ? (windowWidth < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.narrow : windowWidth < LAYOUT.sidebar.compactBelow ? LAYOUT.sidebar.compact : null) : null;
-  return clamp(small ?? (wide ? LAYOUT.wide.sidebarDefault : stored), sidebarBounds());
+  const byWindow = stored === DEFAULT_SIZES.sidebar ? [...sidebarWidths].reverse().find((r) => windowWidth >= r.from)!.width : stored;
+  return clamp(byWindow, sidebarBounds());
 }
 
 /**
@@ -87,11 +86,21 @@ export function drawerHeightFromSaved(v: unknown): number {
  * The count steps down as the window narrows; the columns themselves resize continuously in between.
  */
 export function columnPlan(width: number | null, enabled: boolean, withRail = false): { fit: number; rail: boolean } {
-  const { max, minWidth, railWidth } = LAYOUT.columns;
+  const { perRow: max, minWidth, railWidth } = LAYOUT.columns;
   if (!enabled || width === null) return { fit: 1, rail: false };
   const plain = Math.min(max, Math.max(1, Math.floor(width / minWidth)));
   if (withRail && plain >= 2 && width - railWidth >= 2 * minWidth) return { fit: Math.min(max, Math.max(2, Math.floor((width - railWidth) / minWidth))), rail: true };
   return { fit: plain, rail: false };
+}
+
+/**
+ * ticket 2029: how `count` chats stand on an area this tall and wide: one row, or two when more than `perRow` are open, the area holds two rows
+ * of `rowMinHeight` and each row's chats keep `chatMin`. Else one row, which scrolls sideways.
+ */
+export function chatsPerRow(count: number, width: number, height: number, chatMin: number): number {
+  const { perRow, rowMinHeight } = LAYOUT.columns;
+  const half = Math.ceil(count / 2);
+  return count > perRow && height >= 2 * rowMinHeight && half * chatMin <= width ? half : count;
 }
 
 /**

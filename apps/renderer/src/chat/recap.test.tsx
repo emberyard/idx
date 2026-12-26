@@ -8,7 +8,7 @@ import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
-import { changedDetail, costHint, handoffMessage, plainLine, recapLead, recapLines, recapView, replyExcerpt, shouldShowRecap, tokenWords } from './recap';
+import { changedDetail, costHint, handoffMessage, plainLine, recapLines, recapView, replyExcerpt, shouldShowRecap, tokenWords } from './recap';
 import { recapState } from './RecapCard';
 import type { TurnInfo } from '../store/turn';
 
@@ -60,7 +60,7 @@ describe('recap words (pure)', () => {
   it('ticket 925: a last message with no words ("??") is not an open item (the hand-off reads lastAsked)', () => {
     expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] })).lastAsked).toBeNull();
   });
-  it('ticket 1409: the card lines never quote the person or the reply: only counts and names; the lead is a status', () => {
+  it('ticket 1409: the card lines never quote the person or the reply: only counts and names', () => {
     const owner = facts({ lastAsks: ['research online if someone have tried this thing valuations'], lastReply: 'Yes, people have tried.', ticket: null, pr: null,
       files: { count: 21, add: 1998, del: 275, paths: Array.from({ length: 21 }, (_, i) => `docs/f${i}.md`) } });
     const lines = recapLines(recapView(owner), { changed: changedDetail(owner) });
@@ -71,8 +71,6 @@ describe('recap words (pure)', () => {
     expect(lines[0]!.label).toBe(RECAP.copy.changedInChat);
     expect(lines[0]!.text).toBe('21 files · +1,998 −275');
     expect(lines[0]!.hover).toBe(RECAP.copy.changedNames(Array.from({ length: 10 }, (_, i) => `f${20 - i}.md`), 11));
-    expect(recapLead(null)).toBeNull();
-    expect(recapLead(RECAP.copy.finished)).toBe(RECAP.copy.finished);
     expect(recapLines(recapView(facts({ files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null })), { changed: null })).toEqual([]);
   });
   it('ticket 925: State uses the one status vocabulary: Finished for a finished reply, Needs you only for a blocker, Error for an error, nothing when idle', () => {

@@ -12,7 +12,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
-import { itemsSig, LiveStatusLine } from './LiveStatusLine';
+import { itemsSig, LiveStatusLine, ReplyAgents } from './LiveStatusLine';
 import { ModelSubstitutedNote } from './ModelSubstitutedNote';
 import { LiveItemsContext } from './liveItems';
 import { RequestCards } from './RequestCards';
@@ -24,7 +24,8 @@ import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
 import { NoMessagesYet } from './EmptyThreadTitle';
 import { EarlierParts, useHasEarlier } from './EarlierParts';
-import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState } from '../ui';
+import { LoadingChat } from '../app/LoadingChat';
 import { FIND_AT_EVENT, type FindAt, findRanges, paintMatches } from './find';
 import { buildTimeline, type TimelineItem } from './timeline';
 import { useRawTranscript } from './replayRepair';
@@ -38,7 +39,6 @@ import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
-import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { groupAgents, itemOwnsMessage, leaveMemory, type QuietItem } from './longChat';
 import { rowsWithWords } from './streamedRows';
 import { heldStart, sliceFor, tailForIndex, tailStart, type Slice } from './transcriptWindow';
@@ -52,7 +52,17 @@ import { scrollParent } from './useHistoryPaging';
 function hasAnswerActions(it: { kind: string }): boolean {
   return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
 }
+/** False for a row that keeps its place in the list but draws nothing (`TranscriptRow`). */
+function drawsRow(it: { kind: string }): boolean {
+  return it.kind !== 'summary' && it.kind !== 'agent' && !(it.kind === 'files' && (it as { inAnswer?: boolean }).inAnswer);
+}
 const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice', 'shown']);
+
+/** ticket 2031: the log's gap is 24. A reply sits 12 under its message and its rows 12 apart; the next message stands 20 under the reply. */
+function rowPull(before: { kind: string }, item: { kind: string }): string {
+  if (item.kind === 'user') return before.kind === 'user' ? '' : '-mt-1';
+  return INSIDE_TURN.has(item.kind) && (before.kind === 'user' || (INSIDE_TURN.has(before.kind) && !hasAnswerActions(before))) ? '-mt-3' : '';
+}
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -382,7 +392,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         release = window.setTimeout(() => { release = undefined; if (atBottom()) setTail(LONG_CHAT.tailRows); }, LONG_CHAT.releaseAfterMs);
       }
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
-      if (endRef.current < shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LONG_CHAT.nearTopPx) { later(); return; }
+      if (endRef.current < shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= Math.max(LONG_CHAT.nearTopPx, scroller.clientHeight)) { later(); return; } // a screen ahead: a fast scroll down never meets the end of what is mounted
       if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       earlier();
     };
@@ -482,7 +492,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }, [target?.nonce, target?.messageId, tail, slice, revealed]);
 
   // The same elements from one streamed word to the next, so a turn line that did not change is not drawn again.
-  const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
+  const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <ReplyAgents items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
   const liveLine = useMemo(() => <LiveStatusLineMemo sessionId={sessionId ?? ''} items={stableItems} slot="turn" />, [sessionId, stableItems]);
 
   if (!sessionId) {
@@ -496,9 +506,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       onRetry={() => void loadMessages(client, store, sessionId)}
       errorTitle="This chat didn't load"
       compact={false}
-      skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
+      skeleton={slowFirstPage ? <div className={cn('mx-auto w-full thread-x py-6', width)}><LoadingChat sessionId={sessionId ?? ''} /></div> : null}
       empty={hasEarlier ? (
-        <div role="log" aria-label="Transcript" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript px-gutter pb-6 pt-6', width)}><EarlierParts sessionId={sessionId} /></div>
+        <div role="log" aria-label="Transcript" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript thread-x pb-4 pt-6', width)}><EarlierParts sessionId={sessionId} /></div>
       ) : <NoMessagesYet />}
     >
       {history.loadingOlder ? (
@@ -513,7 +523,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
-        <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
+        <div className={cn('mx-auto flex w-full justify-center thread-x pt-4', width)}>
           <Button variant="quiet" size="sm" onClick={earlier} className="text-muted-foreground">
             {LONG_CHAT.showEarlier}
           </Button>
@@ -521,7 +531,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       ) : null}
       {/* ticket 1738: shrink-0. A short chat's scroller is a flex column (bottom-aligned); this column used to shrink to the window's height while a
           tall card overflowed it, so the sticky bottom fade (placed after it) sat in the middle of the card as a hard band. */}
-      <div ref={logRef} data-transcript-log data-find-from={findFrom} data-find-to={findTo} data-prompts={promptIds} data-earlier={history.hasMore || undefined} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      <div ref={logRef} data-transcript-log data-find-from={findFrom} data-find-to={findTo} data-prompts={promptIds} data-earlier={history.hasMore || undefined} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript thread-x pb-4 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
@@ -536,15 +546,17 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const lastUserId = windowed.findLast((it) => it.kind === 'user' && !it.queued)?.id ?? null;
             // Ticket 1659: one divider per chat view, at the first row that owns the message (a compaction row splits one message into two).
             const dividerItemId = mark?.dividerId ? windowed.find((it) => calmRows(it).some((r) => itemOwnsMessage(r.id, mark.dividerId!)))?.id ?? null : null;
+            // The next row that is really drawn: some rows (the end-of-turn summary, files an answer already shows) draw nothing.
+            const nextDrawn = (i: number) => windowed.slice(i + 1).find((it) => drawsRow(it) && !noteIds.has(it.id));
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
-              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && rowPull(windowed[i - 1]!, item))}>
                 {item.id === lastUserId && !moreBelow ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
                   ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? liveLine : undefined} reveal={item.id === revealFold} onRevealed={onRevealed} row={innerRow} />
                   : item.kind === 'agents-block'
-                  ? <AgentsBlock items={item.items} sessionId={sessionId} />
-                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
+                  ? <ReplyAgents items={item.items} sessionId={sessionId} />
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={(nextDrawn(i)?.kind ?? 'user') !== 'user'} last={nextDrawn(i) === undefined} enter={seen !== null && !seen.has(item.id)} />}
               </div>
             );
             return (

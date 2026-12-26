@@ -1,107 +1,85 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { phoneCard, phoneShip, type Connection } from '@idx/phone-core';
+import { phoneCard, type Connection } from '@idx/phone-core';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { PRODUCT_NAME } from '@idx/protocol/config';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { ChatResult } from '@idx/protocol/schemas';
+import { PHONE_GRID } from '@idx/tokens';
+import { addToDraft } from '../drafts';
 import { go } from '../store';
-import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { usePr } from '../ship';
-import { Button, Chevron, Icon, Lift, Press, T } from '../kit';
+import { Chevron, Icon, Press, RailBlock, T, TextButton } from '../kit';
 import { focusBox } from './boxFocus';
-import { PrRow } from './ShipCard';
-import { ReviewActions, useReviewing } from './WalkBar';
+import { ReviewActions, useReviewRest, useReviewing } from './WalkBar';
 
 const V = PHONE_WORK.copy.verdict;
 const C = CALM_SCREEN.copy;
 
 /**
- * ticket 1904: did it work? One card at the end of the last reply (ticket 2024). First what the Mac saw (which checks ran and how each ended, what
- * changed, the pull request), then what the agent says (what it did not do, the question it ended on), then Skip and Done while it is being judged. All
- * read from the Mac's stored rows by rules, never a model. A row with nothing to say is not drawn; nothing to say or do, no card.
+ * ticket 1904, 2038: did it work? One block at the end of the last reply: which checks ran and how each ended (a failed one can be asked to be fixed),
+ * what changed, then Mark reviewed on the last one. The pull request is in This chat. All read from the Mac's stored rows by rules, never a
+ * model. What the agent said itself stands in the answer above and is not repeated. A row with nothing to say is not drawn.
  */
-export const Verdict = memo(function Verdict({ id, conn, result, brief = false }: { id: string; conn: Connection; result: ChatResult | null; /** The whole answer stands right above the card: what it says itself is not repeated here. */ brief?: boolean }) {
+export const Verdict = memo(function Verdict({ id, conn, result, tests, boxless = false }: { id: string; conn: Connection; result: ChatResult | null; /** What the failed test run says about itself, in place of "Tests failed". */ tests?: { checkId: string; line: string } | null | undefined; /** No message box now: nothing can be written into it. */ boxless?: boolean | undefined }) {
   const { c } = useTheme();
-  const reviewing = useReviewing(id);
-  const { pr, checks: prChecks } = usePr(id);
-  const ship = pr ? phoneShip(pr, prChecks) : null;
+  // With more to judge, the walk's row stands on the message box (`WalkBar`); the last one is a quiet button here.
+  const judging = useReviewing(id);
+  const rest = useReviewRest(id);
+  const reviewing = judging && rest === 0;
   const checks = result?.detail?.checks ?? [];
   const unproven = result?.detail?.unproven ?? [];
-  const notDone = brief ? [] : result?.detail?.notDone ?? [];
-  const question = brief ? null : result?.detail?.question ?? null;
   const files = result ? phoneCard(result) : null;
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
-  const rows: React.ReactNode[] = [];
-  const noCheck = !!result?.detail && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
-  if (checks.length > 0 || unproven.length > 0 || noCheck) rows.push(
-    <View key="checks" style={[st.row, st.checks]} testID="verdict-checks">
-      {checks.map((k) => (
-        <View key={k.id} style={st.check} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
-          <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg - SPACE.xs / 2} />
-          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)}</T>
-        </View>
-      ))}
-      {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}
-      {noCheck ? <T testID="verdict-no-check" style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.noCheck}</T> : null}
-    </View>);
-  if (files) rows.push(
-    <Press key="files" label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={st.row}>
-      <T style={[TYPE.secondary, s.grow, { color: c.foreground }]}>
-        {files.head}<T style={[TYPE.secondary, TYPE.num, { color: c['ok-text'] }]}>{`  +${files.add}`}</T><T style={[TYPE.secondary, TYPE.num, { color: c['danger-text'] }]}>{` \u2212${files.del}`}</T>
-      </T>
-      {summaryId ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
-    </Press>);
-  if (ship) rows.push(<PrRow key="pr" id={id} conn={conn} ship={ship} />);
-  // What was checked stands first, under its own name; the agent's own sentences come after, under theirs.
-  const said: React.ReactNode[] = [];
-  if (notDone.length > 0) said.push(<Said key="notdone" head={V.notDone} text={notDone.join(notDone.length > 1 ? '\n' : '')} testID="verdict-notdone" />);
-  if (question) said.push(
-    <View key="asks" style={st.asks}>
-      <Said head={V.asks} text={question} testID="verdict-asks" />
-      <Button label={V.reply} accessibilityHint={question} onPress={() => focusBox(id)} testID="verdict-reply" style={st.reply} />
-    </View>);
-  if (rows.length === 0 && said.length === 0 && !reviewing) return null;
-  const part = (title: string, list: React.ReactNode[], testID: string) => (list.length === 0 ? null : (
-    <View testID={testID}>
-      <T style={[TYPE.metaStrong, st.cap, { color: c['ink-3'] }]} accessibilityRole="header">{title}</T>
-      {list.map((r, i) => <View key={i}>{i > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}{r}</View>)}
-    </View>
-  ));
+  // A run that stopped with an error says so itself; "No check ran" adds nothing to it.
+  const noCheck = !!result?.detail && result.outcome !== 'failed' && result.files.count > 0 && checks.length === 0 && unproven.length === 0;
+  const lines = checks.length > 0 || unproven.length > 0 || noCheck;
+  if (!lines && !files && !reviewing) return null;
+  const failed = checks.filter((k) => !k.ok);
+  const firstFailed = failed[0]?.id;
+  const said = (k: { id: string; label: string; ok: boolean }): string => (k.ok ? C.checkOk(k.label) : tests?.checkId === k.id ? tests.line : C.checkFailed(k.label));
+  // One button for every failed check, and the words name them.
+  const fix = () => { addToDraft(id, C.fixText(failed.map((k) => k.label).join(', '))); focusBox(id); };
   return (
-    <Lift radius={RADIUS.groupCard} innerStyle={st.card} testID="verdict">
-      {part(V.saw(PRODUCT_NAME), rows, 'verdict-saw')}
-      {part(V.says, said, 'verdict-says')}
-      {reviewing ? <View>{rows.length + said.length > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}<ReviewActions id={id} conn={conn} /></View> : null}
-    </Lift>
+    <View style={st.block} testID="verdict">
+      {lines || files ? (
+        <RailBlock>
+          {lines ? (
+            <View testID="verdict-checks">
+              {checks.map((k) => (
+                <View key={k.id} style={st.check}>
+                  <View style={st.said} accessible accessibilityLabel={said(k)} testID={`verdict-check-${k.id}`}>
+                    <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg} />
+                    <T style={[TYPE.secondary, s.shrink, { color: k.ok ? c['ok-text'] : c['danger-text'] }]}>{said(k)}</T>
+                  </View>
+                  {k.id === firstFailed && !boxless ? <TextButton plain label={WORDS.result.askToFix} accessibilityLabel={`${WORDS.result.askToFix}. ${WORDS.result.askToFixHelp}`} onPress={fix} testID="verdict-ask-fix" /> : null}
+                </View>
+              ))}
+              {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, st.check, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}
+              {noCheck ? <T testID="verdict-no-check" style={[TYPE.secondary, st.check, { color: c['ink-2'] }]}>{C.noCheck}</T> : null}
+            </View>
+          ) : null}
+          {files ? (
+            <Press label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={[st.door, lines ? null : st.doorFirst, { backgroundColor: c.fill }]}>
+              <T style={[TYPE.secondary, s.grow, { color: c.foreground }]}>
+                {files.head}<T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]}>{`  +${files.add}`}</T><T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{` \u2212${files.del}`}</T>
+              </T>
+              {summaryId ? <Chevron color={c['ink-3']} dir="right" size={SPACE.lg} /> : null}
+            </Press>
+          ) : null}
+        </RailBlock>
+      ) : null}
+      {reviewing ? <ReviewActions id={id} conn={conn} /> : null}
+    </View>
   );
 });
 
-/** "Not done: the OG image still uses the old crop." Two lines; a tap shows all of it. */
-function Said({ head, text, testID }: { head: string; text: string; testID: string }) {
-  const { c } = useTheme();
-  const [all, setAll] = useState(false);
-  const [cut, setCut] = useState(false);
-  return (
-    <Press onPress={() => setAll((x) => !x)} disabled={!cut && !all} label={`${head}: ${text}`} hint={cut && !all ? V.showAll : undefined} state={cut || all ? { expanded: all } : {}} testID={testID} hitSlop={0} style={st.said}>
-      <T style={[TYPE.secondary, { color: c.foreground }]} {...(all ? {} : { numberOfLines: PHONE_WORK.verdictLines })} cutOk
-        onTextLayout={(e) => { if (!all) setCut(e.nativeEvent.lines.length >= PHONE_WORK.verdictLines && e.nativeEvent.lines.map((l) => l.text).join('').trimEnd().length < `${head}: ${text}`.trimEnd().length); }}>
-        <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{`${head}: `}</T>{text}
-      </T>
-    </Press>
-  );
-}
-
 const st = StyleSheet.create({
-  /** 16 pt inside; a row's own 44 pt gives the room above and below. */
-  card: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xs },
-  cap: { paddingTop: SPACE.sm },
-  line: { height: HAIRLINE },
-  row: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  checks: { flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: SPACE.xs, paddingVertical: SPACE.xs },
-  check: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2 },
-  said: { flexGrow: 1, flexShrink: 1, minHeight: HIT, justifyContent: 'center', paddingVertical: SPACE.sm },
-  asks: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  reply: { flexShrink: 0 },
+  block: { gap: PHONE_GRID.gap },
+  check: { minHeight: SPACE.xxl, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: PHONE_GRID.gap },
+  said: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  /** With no check line above it, the files row keeps its own touch target clear of the work line's. */
+  doorFirst: { marginTop: SPACE.md },
+  door: { minHeight: PHONE_GRID.buttonTall, marginTop: SPACE.xs, borderRadius: RADIUS.control, flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, paddingHorizontal: SPACE.md, minWidth: HIT },
 });

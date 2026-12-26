@@ -1,6 +1,6 @@
 {
   "headline": "Choose when a Claude chat summarises older messages",
-  "added": [
+  "new": [
     "The context ring of a Claude chat now lets you choose when older messages are summarised. Earlier uses less of your limit per message, but may forget detail."
   ]
 }

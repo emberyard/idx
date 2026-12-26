@@ -15,10 +15,10 @@ describe('IDX-1183 round 2: Projects', () => {
     const actions = row.querySelector('[data-row-actions]') as HTMLElement;
     expect(row.className).toContain('min-w-0');
     expect(actions.className).not.toContain('absolute');
-    expect(actions.className).toContain('w-28'); // ticket 1259 round 2: New chat and Pin (icons, on hover) and the menu, never over the age
+    expect(actions.className).toContain('w-14'); // ticket 2030: New chat and the menu, in their own slot
     expect(row.className).not.toContain('pr-12');
     const path = row.querySelector('[aria-description="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
-    expect(tipOf(path)).toBe('/Users/r/projects/checkout-app-with-a-long-folder-name');
+    expect(tipOf(path)).toContain('/Users/r/projects/checkout-app-with-a-long-folder-name');
     expect(path.textContent).toContain('checkout-app-with-a-long-folder-name');
   });
 

@@ -81,11 +81,15 @@ describe('ticket 1661: Continue on another model', () => {
   it('the card is amber-calm, names the model and the reset, says it is the same weekly pool, and sends nothing by itself', async () => {
     setUsage(fableUsage(at));
     const client = createFakeHost({ 'account.models': () => ({ models: MODELS_LIST, source: 'none' }) as never });
-    renderWithIdx(<LimitReached sessionId="s1" />, { client, state: base([notice('Fable limit reached', at, FABLE)]) });
-    await waitFor(() => expect(screen.getAllByTestId('limit-continue-on').length).toBe(3));
-    expect(screen.getByTestId('limit-title').textContent).toMatch(/^Fable limit reached · resets /);
+    const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: base([notice('Fable limit reached', at, FABLE)]) });
+    await screen.findByTestId('limit-continue-on');
+    expect(screen.getByTestId('limit-title').textContent).toBe('Fable limit reached');
+    expect(screen.getByTestId('limit-line').textContent).toMatch(/^Claude · Personal\. Resets /);
     expect(screen.getByTestId('limit-model-note')).toHaveTextContent(C.samePool);
-    expect(screen.getAllByTestId('limit-continue-on').map((b) => b.getAttribute('data-model'))).toEqual(['opus', 'sonnet', 'haiku']);
+    // Ticket 2032: the first is the button, the others are in the card's menu.
+    expect(screen.getByTestId('limit-continue-on')).toHaveAttribute('data-model', 'opus');
+    await user.click(screen.getByTestId('limit-more'));
+    expect(screen.getAllByRole('menuitem', { name: /^Continue on / }).map((m) => m.textContent)).toEqual([C.continueOn('Sonnet'), C.continueOn('Haiku')]);
     expect(screen.getByTestId('limit-banner').className).not.toMatch(/error|destructive|red/);
     expect(client.calls.some((c) => c.method === 'session.setModel' || c.method === 'session.send')).toBe(false);
   });
@@ -93,7 +97,7 @@ describe('ticket 1661: Continue on another model', () => {
     setUsage(fableUsage(at));
     const client = createFakeHost({ 'account.models': () => ({ models: MODELS_LIST, source: 'none' }) as never });
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { client, state: base([notice('Fable limit reached', at, FABLE)]) });
-    await waitFor(() => expect(screen.getAllByTestId('limit-continue-on').length).toBe(3));
+    await screen.findByTestId('limit-continue-on');
     await user.click(screen.getByRole('button', { name: C.continueOn('Opus') }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1));
     const methods = client.calls.map((c) => c.method).filter((m) => m === 'session.setModel' || m === 'session.send');

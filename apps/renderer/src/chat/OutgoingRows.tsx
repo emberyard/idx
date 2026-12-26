@@ -1,12 +1,12 @@
-import { SEND_LATENCY } from '#config';
+import { SEND_LATENCY, WORDS } from '#config';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { useEngine } from '../app/engine';
 import { plainSendFailure, plainStop } from '../lib/plainError';
-import { useEffect, useMemo, useState } from 'react';
-import { cn } from '../lib/cn';
+import { ChevronRight, RotateCw, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useIdx } from '../store/context';
 import { NO_OUTGOING, type Outgoing, splitStale, visibleOutgoing } from '../store/outgoing';
-import { Button, Tooltip } from '../ui';
+import { Button, Popover, Tooltip } from '../ui';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 import { useMessageFacts } from './useMessageFacts';
@@ -72,26 +72,27 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-4 py-2.5 text-read', failed && 'border border-error')}>
+        <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-4 py-2 text-read">
           <BubbleAttachments paths={images} />
           <SentText text={out.text} />
         </div>
         {failed ? (
-          <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-error-foreground">
-            {error ? (
-              <Tooltip label={error} className="min-w-0">
-                <span data-outgoing-error aria-description={error}>{`${SEND_LATENCY.copy.failed} · ${plainStop(error)}`}</span>
+          <div role="status" data-outgoing-failed className="flex flex-col items-end gap-1.5 pt-1 text-error-foreground">
+            <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1 type-meta font-semibold text-error-foreground"><TriangleAlert aria-hidden className="size-icon-sm shrink-0" />{SEND_LATENCY.copy.failed}</span>
+              {error ? <Reason error={error} /> : null}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
+                <Button look="action" data-outgoing-retry size="sm" variant="primary" onClick={() => void actions.retryOutgoing(outKey, out.id)}><RotateCw aria-hidden className="size-icon-sm!" />{SEND_LATENCY.copy.retry}</Button>
+              </Tooltip> : null}
+              <Tooltip label={SEND_LATENCY.copy.editHint}>
+                <Button look="action" data-outgoing-edit size="sm" variant="quiet" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
               </Tooltip>
-            ) : <span data-outgoing-error className="min-w-0">{SEND_LATENCY.copy.failed}</span>}
-            {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
-              <Button data-outgoing-retry size="sm" variant="secondary" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
-            </Tooltip> : null}
-            <Tooltip label={SEND_LATENCY.copy.editHint}>
-              <Button data-outgoing-edit size="sm" variant="ghost" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
-            </Tooltip>
-            <Tooltip label={SEND_LATENCY.copy.discardHint}>
-              <Button data-outgoing-discard size="sm" variant="ghost" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
-            </Tooltip>
+              <Tooltip label={SEND_LATENCY.copy.discardHint}>
+                <Button look="action" data-outgoing-discard size="sm" variant="quiet" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
+              </Tooltip>
+            </div>
           </div>
         ) : silent && !out.handed ? (
           <div role="status" data-outgoing-waiting className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-muted-foreground">
@@ -107,5 +108,24 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** Why it did not go, in a few words; a press shows the whole answer (the launch line and secrets already removed). */
+function Reason({ error }: { error: string }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Tooltip label={WORDS.engine.showDetails} className="min-w-0">
+        <Button ref={anchor} size="sm" variant="quiet" look="text" data-outgoing-error aria-description={error} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="min-w-0 gap-1 type-meta">
+          <span className="min-w-0 truncate">{plainStop(error)}</span>
+          <ChevronRight aria-hidden className="size-icon-sm! shrink-0" />
+        </Button>
+      </Tooltip>
+      <Popover anchorRef={anchor} open={open} onOpenChange={setOpen} label={WORDS.engine.showDetails} side="top" align="end">
+        <p data-outgoing-details className="max-w-96 whitespace-pre-wrap break-words p-2 text-sm text-foreground">{error}</p>
+      </Popover>
+    </>
   );
 }

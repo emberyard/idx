@@ -80,7 +80,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(within(recents).getByTestId('chats-head-menu')).toBeInTheDocument(); // ticket 1757: + and a ⋯ menu (the All chats page is an entry in it)
     expect(within(recents).queryByTestId('chats-head-all-chats')).toBeNull();
     expect(within(recents).getByTestId('recents-head')).toHaveTextContent(SIDEBAR_COLUMN.chats);
-    expect(within(recents).getByTestId('recents-head').querySelector('[data-section-count]')).toHaveTextContent('1'); // only the chats with no project
+    expect(within(recents).getByTestId('chats-head-new')).toBeInTheDocument();
     for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
@@ -278,7 +278,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const icons = [...footer.querySelectorAll('button')];
     expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'settings-button']);
     // Every icon is the same kit size, has a name, and is a normal Tab stop.
-    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
+    for (const b of icons.filter((x) => x.getAttribute('data-testid') !== 'nav-inbox')) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'xs'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();
     expect(screen.queryByTestId('scheduled-button')).toBeNull();
     expect(document.querySelector('[data-testid="attention-bell"]')).toBeNull();
@@ -290,8 +290,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
   });
   it('the Projects list button and the Activity icon open their pages and the Activity icon marks itself current there', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
-    await user.click(screen.getByTestId('projects-head-menu'));
-    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState().view).toBe('projects');
     await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
@@ -316,13 +315,13 @@ describe('IDX-1259: no status strip; the Activity icon carries the limit warning
     const dot = screen.getByTestId('nav-activity').querySelector<HTMLElement>('[data-limit-dot]');
     expect(dot).not.toBeNull();
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Usage, Claude · weekly · 20% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · Week 20% left')).toBeInTheDocument();
   });
   it('ticket 1352: the tooltip names the window, so a weekly and a 5-hour limit never read alike', async () => {
     useAccountMeta.setState({ usage: { a: { accountId: 'a', current: 'five_hour', updatedAt: Date.now(), windows: [{ id: 'five_hour', percent: 100, resetsAt: Date.now() + 3_600_000 }] } } as never });
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Usage, Claude · 5-hour · 0% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · 5-hour 0% left')).toBeInTheDocument();
   });
   it('no dot at 30% left or more', () => {
     useAccountMeta.setState({ usage: use(70) });

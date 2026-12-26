@@ -8,7 +8,9 @@ const title = (command: string, place: string | null = 'harbor-api') => titleInP
 
 describe('ticket 2018: a request title says what runs and where', () => {
   it('names the project for work inside it', () => {
-    expect(title('npm run lint -- --max-warnings=0')).toBe('Check the code in harbor-api');
+    expect(title('npm run lint -- --max-warnings=0')).toBe('Run the linter in harbor-api');
+    expect(title('node scripts/recompress.mjs --all --out public/uploads')).toBe('Run the recompress.mjs script in harbor-api');
+    expect(title('node ../other/x.mjs')).toBe('Run the x.mjs script');
     expect(title('pnpm test && pnpm build')).toMatch(/ in harbor-api$/);
   });
   it('never guesses a place for a line that may act elsewhere', () => {

@@ -54,6 +54,7 @@ export const settingsChunk = preloadable(() => import('../settings/SettingsView'
 export const allChatsChunk = preloadable(() => import('../browse/AllChatsPage'));
 export const LazySettingsView = lazy(settingsChunk.page((m) => m.SettingsView));
 export const LazySettingsShell = lazy(settingsChunk.page((m) => m.SettingsShell));
+export const LazySettingsSidebar = lazy(settingsChunk.page((m) => m.SettingsSidebar));
 export const LazyAllChatsPage = lazy(allChatsChunk.page((m) => m.AllChatsPage));
 export const LazyTerminalView = lazy(terminalViewChunk.page((m) => m.TerminalView));
 

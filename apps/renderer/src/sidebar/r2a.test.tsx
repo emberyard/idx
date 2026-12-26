@@ -158,11 +158,11 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
 });
 
 describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
-  it('a chat row shows no age at rest (it is revealed on hover) and no state word', () => {
+  it('ticket 2053: a quiet chat row shows one time at its right and no state word', () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
     const row = document.querySelector('[data-chat-row="b"]')!;
-    expect(row.querySelector('[data-r1] [data-row-age-rest]')).not.toBeNull(); // ticket 1757: the time is the row's fixed R1 column
-    expect(row.querySelector('[data-state-word]')).toBeNull();
+    expect(row.querySelectorAll('[data-row-meta] [data-age]')).toHaveLength(1);
+    expect(row.querySelector('[data-row-mark-kind], [data-state-word]')).toBeNull();
   });
 
   it('Activity is a worded row in the nav list, not a footer icon (owner pick, 26 Nov)', async () => {

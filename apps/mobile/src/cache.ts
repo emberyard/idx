@@ -25,11 +25,11 @@ export const listCacheName = (origin: string): string => `idx-lists-${fileSafe(o
 
 const fileFor = (origin: string): File => new File(Paths.cache, listCacheName(origin));
 
-/** Writes the lists held now, if they came from the Mac. A failure only means no saved copy. */
-export async function saveLists(origin: string): Promise<void> {
+/** Writes the lists held now, if they came from the Mac. A failure only means no saved copy. `at` = a later moment they are known to be true. */
+export async function saveLists(origin: string, at?: number | null): Promise<void> {
   const s = useApp.getState();
   if (!s.homeLoaded || s.homeAt === null || s.conn === 'unpaired') return;
-  const saved: Saved = { v: VERSION, origin, at: s.homeAt, v2: s.v2, labs: s.labs, projects: s.projects, attention: s.attention, profiles: s.profiles, snoozes: s.snoozes, sessions: Object.values(s.sessions) };
+  const saved: Saved = { v: VERSION, origin, at: at ?? s.homeAt, v2: s.v2, labs: s.labs, projects: s.projects, attention: s.attention, profiles: s.profiles, snoozes: s.snoozes, sessions: Object.values(s.sessions) };
   try {
     await fileFor(origin).write(JSON.stringify(saved));
   } catch { /* nothing saved this time */ }

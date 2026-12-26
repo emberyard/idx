@@ -54,6 +54,7 @@ export type Side = 'old' | 'new';
 export interface DraftTarget { path: string; side: Side; line: number; endLine: number; lineText: string[] }
 
 export type Row =
+  | { t: 'gap'; key: string; h: number }
   | { t: 'file'; key: string; h: number; fm: FileModel; collapsed: boolean }
   | { t: 'hunk'; key: string; h: number; fm: FileModel; hunk: HunkModel; accepted: boolean; reverted: boolean }
   | { t: 'line'; key: string; h: number; fm: FileModel; hunk: HunkModel; line: DiffLine; pins: ReviewComment[] }
@@ -76,6 +77,8 @@ export interface FlattenOpts {
 export interface Flat { rows: Row[]; offsets: number[]; total: number; fileRow: Map<string, number>; maxChars: number }
 
 export const revertKeyOf = (path: string, hash: string): string => `${path}#${hash}`;
+/** The one change of a file that has only one, which has no row of its own: its file row stands for it. */
+export const onlyHunk = (fm: FileModel): HunkModel | undefined => (fm.hunks.length === 1 ? fm.hunks[0] : undefined);
 const anchor = (path: string, side: Side, line: number): string => `${path}\0${side}\0${line}`;
 export const draftHeight = (lines: number): number => VIEW.draft.chromePx + Math.min(VIEW.draft.maxLines, Math.max(VIEW.draft.minLines, lines)) * VIEW.draft.linePx;
 const isSent = (c: ReviewComment): boolean => c.state !== 'draft';
@@ -111,6 +114,7 @@ export function flatten(models: readonly FileModel[], o: FlattenOpts): Flat {
 
   for (const fm of models) {
     const collapsed = o.collapsed.has(fm.path);
+    if (rows.length > 0) rows.push({ t: 'gap', key: `g:${fm.path}`, h: VIEW.rowPx.gap });
     fileRow.set(fm.path, rows.length);
     rows.push({ t: 'file', key: `f:${fm.path}`, h: VIEW.rowPx.file, fm, collapsed });
     if (collapsed) continue;
@@ -127,7 +131,8 @@ export function flatten(models: readonly FileModel[], o: FlattenOpts): Flat {
       const accepted = o.accepted(fm.path, hunk.hash);
       const reverted = o.reverted.has(revertKeyOf(fm.path, hunk.hash));
       const hk = `${fm.path}:${hunk.hash}`;
-      rows.push({ t: 'hunk', key: `h:${hk}`, h: VIEW.rowPx.hunk, fm, hunk, accepted, reverted });
+      // ticket 2034: one change is the whole file, and the file header already has its Accept and Undo: no strip of its own.
+      if (fm.hunks.length > 1) rows.push({ t: 'hunk', key: `h:${hk}`, h: VIEW.rowPx.hunk, fm, hunk, accepted, reverted });
       if (accepted || reverted) continue;
       // Segments: an unchanged run longer than the fold limit is one fold row (until opened); everything else is shown.
       const segs: ({ fold: string; count: number } | { lines: DiffLine[] })[] = [];

@@ -13,11 +13,10 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/renderer/src/approval/useAnswerFlow.ts': { n: 1, why: 'press on an approval card (Low: after the 5 s Undo window of that card)' },
   'apps/renderer/src/approval/AllowAllSafeButton.tsx': { n: 1, why: 'Allow all safe: press, list, Undo window' },
   'apps/renderer/src/store/actions.ts': { n: 1, why: 'the store action every renderer press goes through' },
-  'apps/renderer/src/chat/PermissionCard.tsx': { n: 1, why: 'press (plan card)' },
+  'apps/renderer/src/chat/PermissionCard.tsx': { n: 2, why: 'press on the plan card: approve (only while the plan is on screen), or keep planning, with the typed words' },
   'apps/renderer/src/chat/QuestionCard.tsx': { n: 1, why: 'press (question card; ticket 1582)' },
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
-  'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
   'apps/desktop/src/main/host/host-api.ts': { n: 3, why: 'press on Allow or Deny in a macOS notification; both go through one private sender' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
@@ -85,7 +84,9 @@ describe('IDX-1183: the places that can answer a request', () => {
 
   it('the native phone’s sender is called only from the reviewed press paths', () => {
     // Every one is a press (Deny, confirm, hold, a question's Send, swipe + Undo window); safeAllow also resends a pressed answer the Mac never got.
-    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx', 'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
+    const PRESSES = ['apps/mobile/src/chat/AnswerSheet.tsx', 'apps/mobile/src/chat/Approval.tsx',
+      'apps/mobile/src/chat/boxAnswer.ts', // Send pressed on words typed under a request: they refuse it, send a plan back or answer a question; never allow a tool
+      'apps/mobile/src/safeAllow.tsx', 'apps/mobile/src/screens/Work.tsx'];
     const users = [...files(join(root, 'apps/mobile/src'))].filter((f) => !f.endsWith('/net.ts') && /\b(sendAnswer|answerRequest)\(/.test(readFileSync(f, 'utf8')));
     expect(users.map((f) => relative(root, f)).sort()).toEqual(PRESSES);
   });

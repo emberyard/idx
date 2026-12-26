@@ -31,9 +31,9 @@ export const WALKS = {
 
   async question(app) {
     await app.open(QUESTIONS[0]);
-    await app.see('the question', '[data-docked-question] [data-option]');
+    await app.see('the question', '[data-question-card] [data-option]');
     await sleep(ARMED_MS);
-    await app.click('[data-docked-question] [data-option]', 'unit PDFs');
+    await app.click('[data-question-card] [data-option]', 'unit PDFs');
     await app.click('[data-testid=question-submit]');
     await app.inChat('question: allow');
     await answered(app, QUESTIONS[0]);
@@ -47,10 +47,9 @@ export const WALKS = {
     await app.see('the waiting row in the Inbox', row);
     const waiting = await app.state(`${JSON.stringify([...APPROVALS, ...QUESTIONS].map((c) => c.id))}.filter((id) => s.sessions[id]?.status === 'needs_you')`);
     for (const id of waiting) await app.see(`the Inbox row of chat ${id}`, rowOf(id));
-    if (!(await app.eval(`!!document.querySelector(${JSON.stringify(`${row}[data-open]`)})`))) await app.click(`${row} [data-testid=home-answer]`);
-    await app.see('the answer card', '[data-testid=home-answer-card] [data-testid=approval-allow]');
+    await app.see('Allow on the row', `${row} [data-testid=approval-allow]`);
     await sleep(ARMED_MS);
-    await app.click('[data-testid=home-answer-card] [data-testid=approval-allow]');
+    await app.click(`${row} [data-testid=approval-allow]`);
     await answered(app, chat);
     await app.expect('the row to leave', `!document.querySelector(${JSON.stringify(row)})`, 15000);
   },
@@ -343,7 +342,7 @@ export const WALKS = {
       if (agentGot() !== 0) throw new Error('the message went before the pick');
       const found = await app.host.call('session.terminalConversations', { id });
       if (!found.offer || !found.items.some((c) => c.words === 'eta the lost work')) throw new Error(`offer ${found.offer}, ${found.items.length} found, not this one`);
-      await app.click('[aria-label="More chat actions"]');
+      await app.click('[aria-label="Chat menu"]');
       await app.click('[role^=menuitem]', 'Find the terminal conversation');
       await app.see('the list', '[data-testid=terminal-conversations]');
       await app.eval(`[...document.querySelectorAll('[data-testid=terminal-conversations] li')].find((li) => li.innerText.includes('eta the lost work')).querySelector('button').click()`);
@@ -367,7 +366,7 @@ export const WALKS = {
       elsewhere('44444444-4444-4444-8444-444444444444', 'where it went');
       await back();
       await app.inChat('The terminal also used another conversation');
-      await app.click('[aria-label="More chat actions"]');
+      await app.click('[aria-label="Chat menu"]');
       await app.click('[role^=menuitem]', 'Find the terminal conversation');
       await app.click('[data-testid=terminal-conversations-keep]');
       await app.expect('the list to close', `!document.querySelector('[data-testid=terminal-conversations]')`);
@@ -393,7 +392,13 @@ export const WALKS = {
       await turn('omicron question');
       await until('done, named by its first line, unread', async () => (await app.state(`(() => { const x = s.sessions[${JSON.stringify(id)}]; return x.status === 'done' && x.title === 'Omicron question' && x.preview === 'omicron question' && s.attention.some((a) => a.sessionId === x.id && a.kind === 'done' && !a.seen); })()`)) || undefined, 2000, 100);
       await app.key('mod+shift+i');
-      await app.expect('its last reply in the Inbox', `document.querySelector('main')?.innerText.includes('reply to: omicron question')`);
+      // ticket 2035: a finished result is one line; its last reply is said on hover.
+      const row = `document.querySelector('[data-testid="inbox-review-row"][data-session=${JSON.stringify(id)}]')`;
+      await app.expect('its row under To review', `${row}?.innerText.includes('Omicron question')`);
+      const at = await app.eval(`(() => { const r = [...${row}.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === 'Omicron question').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await app.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x - 1, y: at.y });
+      await app.page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+      await app.expect('its last reply on hover', `document.body.innerText.includes('reply to: omicron question')`);
       const hits = await app.host.call('session.search', { query: 'omicron', limit: 10 });
       if (!hits.some((h) => h.sessionId === id)) throw new Error('search does not find what was said');
       await key('agents\r');
@@ -417,7 +422,7 @@ export const WALKS = {
     const step = async (name, fn) => { const n = bad.length; const t = Date.now(); try { await fn(); } catch (e) { bad.push(`${name}: ${e.message}`); } console.log(`  ${bad.length === n ? 'ok  ' : 'FAIL'} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${bad.slice(n).map((b) => `\n       ${b}`).join('')}`); };
     const P = `const log = document.querySelector('[data-transcript-log]'); let sc = log?.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;`;
     const page = (body) => app.eval(`(() => { ${P} ${body} })()`);
-    const gap = () => page('return Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight);');
+    const gap = () => page('return Math.max(0, Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight));');
     const atEnd = async (what) => {
       await app.expect(`${what}: at the newest row`, `(() => { ${P} return !!log && sc.dataset.moreBelow !== '1' && sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 4 && log.innerText.includes('Answer 40 ends here'); })()`, 6000)
         .catch(async () => { bad.push(`${what}: not at the newest row (gap ${await gap()}, ${await page(`return sc.dataset.moreBelow === '1' ? 'old part on screen' : 'tail on screen'`)})`); });

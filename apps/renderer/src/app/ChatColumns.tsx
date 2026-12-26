@@ -1,9 +1,9 @@
 import { GROUPS, LAYOUT, PANES } from '#config';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
-import { columnPlan } from '../shell/layout';
+import { chatsPerRow, columnPlan } from '../shell/layout';
 import { CHAT_DRAG_MIME, getDraggedChat } from '../store/columns';
 import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
@@ -21,7 +21,7 @@ import { GroupPanes, liveOwners } from '../panel/GroupPanes';
 import { scrollGlide } from '../lib/flip';
 
 /**
- * ticket 217, ticket 1273: the chat area is a row of chat groups. A group is one chat (its own header with its pane buttons and close,
+ * ticket 217, ticket 1273, ticket 2029: the chat area is a row of chat groups (two rows on a tall window) on the one sheet. A group is one chat (its own header with its pane buttons and close,
  * its thread, draft and composer) and the panes that belong to it, to its right. One group is focused: a quiet bar over its top edge;
  * every window key, Send, Stop and the caret belong to it, and pointing or tabbing into a group focuses it first (capture phase), so a
  * click can never act on another chat. Closing a group never stops its chat.
@@ -38,10 +38,13 @@ export function ChatColumns() {
   // Whether chats can sit side by side is judged on the room the window gives the chat area, panel included: the window's docked panel
   // steps aside as soon as the row has two chats, so measuring only what is left beside it would never let the row start.
   const room = useRoomWidth(box, width);
+  const height = useHeight(box);
   const actions = useActions();
   const plan = columnPlan(room, enabled && projectId !== null);
   // Every chat on the row stays on screen (the row scrolls), so "fit" means: room to open one beside (two chats at their minimum).
-  const fit = plan.fit >= 2 ? LAYOUT.columns.max : 1;
+  // ticket 2029: a window tall enough for two rows holds twice as many.
+  const tall = height >= 2 * LAYOUT.columns.rowMinHeight;
+  const fit = plan.fit < 2 ? 1 : tall ? LAYOUT.columns.max : LAYOUT.columns.perRow;
   useEffect(() => { actions.setColumnFit(fit); }, [actions, fit]);
   const saved = useIdx((s) => (s.activeProjectId ? s.columns[s.activeProjectId] : undefined));
   const active = useIdx(selectActiveSessionId);
@@ -50,16 +53,6 @@ export function ChatColumns() {
   const shown = multi ? cols.slots.map((_, i) => i) : [cols.focus];
   // The window's own panel steps aside while the panes live in the groups.
   useEffect(() => { usePaneStore.getState().setGroupsOn(multi); return () => usePaneStore.getState().setGroupsOn(false); }, [multi]);
-  // ticket 1349: several chat groups turn the sheet into desk (styles.css `[data-sheet][data-chat-groups]`). That look used to be a :has() on the
-  // sheet; the sheet holds the composer, so every key typed restyled the whole work area (14 000 elements, about 30 ms a key, measured).
-  // The row marks its sheet before paint instead, the same frames as before.
-  useLayoutEffect(() => {
-    const sheet = multi ? box.current?.closest<HTMLElement>('[data-sheet]') : null;
-    if (!sheet) return undefined;
-    sheet.setAttribute('data-chat-groups', '');
-    return () => sheet.removeAttribute('data-chat-groups');
-  }, [multi]);
-
   const keys = cols.slots.map((chat) => groupKey(chat, projectId));
   const byChat = usePaneStore((s) => s.byChat);
   const hidden = usePaneStore((s) => s.hidden);
@@ -73,8 +66,19 @@ export function ChatColumns() {
   // What each group has open: Details (a fixed column) and the pane area (any group of tools).
   const needs: GroupNeed[] = layouts.map((l) => ({ details: hasPane(l, 'info'), panes: groupKinds(l).length > 0 }));
   // ticket 1403: a row of chats keeps Details at the default width (the dragged width is for the one chat beside it).
-  const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
-  const row = multi && width ? planRow(width - GROUPS.gapPx * (cols.slots.length - 1), needs, cols.focus, opts, cols.weights) : null;
+  const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsRowWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
+  // Each row is planned on its own; a row the focus is not in folds from its first chat.
+  const perRow = multi && width ? chatsPerRow(cols.slots.length, width, height, GROUPS.chatMin) : cols.slots.length;
+  const rows = multi && width ? Array.from({ length: Math.ceil(cols.slots.length / perRow) }, (_, r) => {
+    const from = r * perRow;
+    const to = from + perRow;
+    const focus = cols.focus >= from && cols.focus < to ? cols.focus - from : 0;
+    return planRow(width, needs.slice(from, to), focus, opts, cols.weights?.slice(from, to));
+  }) : null;
+  const row = rows ? { groups: rows.flatMap((r) => r.groups), overflow: rows.some((r) => r.overflow) } : null;
+  const twoRows = (rows?.length ?? 0) > 1;
+  // Two rows wrap inside a box as wide as the longest row, never the screen: a row that does not fit scrolls sideways with the other.
+  const rowsWidth = twoRows && width ? Math.max(width, ...rows!.map((r) => r.width)) : null;
   const filesViews = usePaneStore((s) => s.filesViews);
   const owners = liveOwners(layouts, cols.focus, keys.map((k) => !!k && filesViews[k] === 'reports'));
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
@@ -94,19 +98,27 @@ export function ChatColumns() {
   const frozen = useRef<number[]>([]);
   const onDividerDrag = useCallback((i: number, leftPx: number) => {
     if (!row) return;
-    const mins = row.groups.map((g) => g.min);
-    actions.setColumnWeights(dragGroupWeights(frozen.current, mins, i, leftPx));
-  }, [actions, row]);
+    // Weights are relative inside a row: only the dragged row's are rewritten.
+    const from = Math.floor(i / perRow) * perRow;
+    const mins = row.groups.slice(from, from + perRow).map((g) => g.min);
+    const dragged = dragGroupWeights(frozen.current.slice(from, from + perRow), mins, i - from, leftPx);
+    const next = frozen.current.map((w, k) => dragged[k - from] ?? (cols.weights?.[k] ?? w));
+    actions.setColumnWeights(next);
+  }, [actions, row, perRow, cols.weights]);
 
   return (
     <ColumnsDropZone enabled={fit > 1} onRow={cols.slots} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
+      <div data-chat-rows={twoRows || undefined} className={twoRows ? 'flex min-h-0 shrink-0 flex-wrap content-start' : 'contents'} style={rowsWidth !== null ? { width: rowsWidth } : undefined}>
       {shown.map((slot, k) => {
         const g = row?.groups[slot];
+        const rowEnd = (slot + 1) % perRow === 0;
+        // Flat siblings, broken into rows by a zero-height full-width mark: a chat that moves between rows is never rebuilt.
         return (
-          <ErrorBoundary key={columnKey(slot)} label="This chat">
+          <Fragment key={columnKey(slot)}>
+          <ErrorBoundary label="This chat">
             <ChatGroup slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus}
               width={g?.width ?? null} chatWidth={g?.chat ?? null} panesWidth={g?.panes ?? 0} paneCols={g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
-              divider={multi && g && k < shown.length - 1 ? (
+              twoRows={twoRows} topRow={!twoRows || slot < perRow} divider={multi && g && !rowEnd && k < shown.length - 1 ? (
                 <ResizeHandle orientation="vertical" label={GROUPS.copy.resize(slot + 1, slot + 2)} direction={1}
                   value={g.width} min={GROUPS.chatMin} max={g.width + (row?.groups[slot + 1]?.width ?? 0) - GROUPS.chatMin}
                   defaultValue={g.width}
@@ -117,8 +129,11 @@ export function ChatColumns() {
                   className="app-no-drag absolute inset-y-0 right-0 layer-float" />
               ) : null} />
           </ErrorBoundary>
+          {twoRows && rowEnd && k < shown.length - 1 ? <div aria-hidden data-row-break className="h-0 basis-full" /> : null}
+          </Fragment>
         );
       })}
+      </div>
     </ColumnsDropZone>
   );
 }
@@ -143,8 +158,23 @@ function useRoomWidth(box: React.RefObject<HTMLDivElement | null>, width: number
   return room ?? width;
 }
 
-function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider }: {
-  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number;
+/** The chat area's height (0 until measured): two rows of columns need it. */
+function useHeight(box: React.RefObject<HTMLDivElement | null>): number {
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    setHeight(el.clientHeight);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [box]);
+  return height;
+}
+
+function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider, twoRows, topRow }: {
+  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number; twoRows: boolean; topRow: boolean;
   owners: ReturnType<typeof liveOwners>; chatTitles: readonly string[]; divider: ReactNode;
 }) {
   const actions = useActions();
@@ -155,10 +185,10 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollGlide() }); }, [focused, multi]);
   const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
-    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
+    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count} data-top-row={(multi && topRow) || undefined}
       onPointerDownCapture={take} onFocusCapture={take}
       style={multi && width !== null ? { width } : undefined}
-      className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start not-first:border-l not-first:border-border' : 'flex-1')}>
+      className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start border-r border-separator last:border-r-0' : 'flex-1', twoRows && 'h-1/2 border-b')}>
       <ChatScopeProvider value={scope}>
         <div data-group-chat className="flex min-h-0 min-w-0 shrink-0 flex-col" style={multi && chatWidth !== null ? { width: chatWidth } : { flex: '1 1 0%' }}>
           <ChatView />
@@ -193,8 +223,9 @@ function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: 
     if (!el) return;
     const groups = [...el.querySelectorAll<HTMLElement>(':scope > * > [data-chat-column], :scope > [data-chat-column]')];
     const x = el.scrollLeft;
-    const next = dir > 0 ? groups.find((g) => g.offsetLeft > x + 1) : [...groups].reverse().find((g) => g.offsetLeft < x - 1);
-    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: scrollGlide() });
+    const lefts = groups.map((g) => g.offsetLeft).sort((a, b) => a - b);
+    const next = dir > 0 ? lefts.find((l) => l > x + 1) : lefts.reverse().find((l) => l < x - 1);
+    el.scrollTo({ left: next ?? (dir > 0 ? el.scrollWidth : 0), behavior: scrollGlide() });
   };
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">

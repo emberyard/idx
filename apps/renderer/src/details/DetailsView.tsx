@@ -1,5 +1,5 @@
-import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo, TAB_CLOSE } from '#config';
-import { useMemoryShown } from './memoryShown';
+import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, shortcutInfo, TAB_CLOSE } from '#config';
+import { type ChatView, useMemoryShown } from './memoryShown';
 import { Bot, BookOpen, Copy, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, FileVideo, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -128,7 +128,7 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   const chipShown = useRef(false);
   const fit = splitTabs(tabs, activeKey, tabsToShow(tabs.length, strip.room, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
   chipShown.current = fit.overflow.length > 0;
-  const select = (ref: ItemRef) => detailsMemory.activate(chat, ref);
+  const select = (ref: ItemRef) => { useMemoryShown.getState().set(null); detailsMemory.activate(chat, ref); };
   // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
   const font = useTabFont(stripEl, fit.visible.length);
   const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
@@ -274,27 +274,26 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timeline = useChatFacts(chat);
   const { level } = useChatDetailLevel(chat);
   const { details, closeItem, dismiss, go } = useDetails(chat);
-  // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
-  const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const showLoaded = chat !== null && loadedFor === chat;
+  // The views about the chat itself (one at a time, in a small store: the chat menu and Details open them too) replace the body while one is on.
+  const viewFor = useMemoryShown((s) => s.chat);
+  const about = useMemoryShown((s) => s.view);
+  const aboutOn = chat !== null && viewFor === chat ? about : null;
+  const setAbout = useMemoryShown.getState().set;
+  // Leaving Opened ends the view, so a later visit shows the opened item.
+  useEffect(() => () => { if (useMemoryShown.getState().chat === chat) useMemoryShown.getState().set(null); }, [chat]);
+  const showLoaded = aboutOn === 'loaded';
   // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
   const memoryLab = useLab(CHAT_MEMORY.labId);
   const memoryOn = memoryLab.allows({ projectId });
-  // Kept in a small store, not here: the chat menu opens it too (a plain chat has nothing opened in Details to keep the pane up).
-  const memoryFor = useMemoryShown((s) => s.chat);
-  const setMemoryFor = useMemoryShown.getState().set;
-  const showMemory = memoryOn && chat !== null && memoryFor === chat && !showLoaded;
+  const showMemory = memoryOn && aboutOn === 'memory';
   // Ticket 757 slice 3: Details ▸ Layers, behind Labs ▸ Context layers. Read only, project scope.
   const layersOn = useLab(CONTEXT_INTEL.labId).allows({ projectId });
-  const [layersFor, setLayersFor] = useState<string | null>(null);
-  const showLayers = layersOn && chat !== null && layersFor === chat && !showLoaded && !showMemory;
+  const showLayers = layersOn && aboutOn === 'layers';
   // ticket 521: the chat's timeline replaces the body the same way, behind Labs ▸ Health panel and chat timeline.
   const timelineOn = useLab(HEALTH.labId).allows({ projectId });
-  const [timelineFor, setTimelineFor] = useState<string | null>(null);
-  const showTimeline = timelineOn && chat !== null && timelineFor === chat && !showLoaded && !showMemory && !showLayers;
+  const showTimeline = timelineOn && aboutOn === 'timeline';
   // What this chat was given. Not a lab: every chat can open it.
-  const [givenFor, setGivenFor] = useState<string | null>(null);
-  const showGiven = chat !== null && givenFor === chat && !showLoaded && !showMemory && !showLayers && !showTimeline;
+  const showGiven = aboutOn === 'given';
   const started = useIdx((s) => (chat ? s.sessions[chat]?.providerSessionId !== undefined : false));
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
@@ -321,17 +320,9 @@ export function DetailsView({ projectId }: { projectId: string }) {
   if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const resolved = active ? resolveItem(timeline, active) : undefined;
   // The rarely used views sit under one menu; Follow stays on the bar.
-  const showOnly = (which: 'loaded' | 'memory' | 'timeline'): void => {
-    const on = (k: typeof which) => (which === k ? (showFor(k) ? null : chat) : null);
-    setLoadedFor(on('loaded')); setMemoryFor(on('memory')); setTimelineFor(on('timeline')); setLayersFor(null); setGivenFor(null);
-  };
-  const showFor = (k: 'loaded' | 'memory' | 'timeline'): boolean => (k === 'loaded' ? showLoaded : k === 'memory' ? showMemory : showTimeline);
-  const showGivenOnly = (): void => {
-    setGivenFor(showGiven ? null : chat);
-    setLoadedFor(null); setMemoryFor(null); setTimelineFor(null); setLayersFor(null);
-  };
+  const showOnly = (which: ChatView): void => setAbout(aboutOn === which ? null : chat, which);
   const moreEntries: MenuEntry[] = moreOpen ? menuModel([
-    { kind: 'item', id: 'given', label: APP_MEMORY.copy.givenTitle, icon: BookOpen, checked: showGiven, onSelect: showGivenOnly },
+    { kind: 'item', id: 'given', label: APP_MEMORY.copy.givenTitle, icon: BookOpen, checked: showGiven, onSelect: () => showOnly('given') },
     { kind: 'item', id: 'loaded', label: CLI_LOADED.open, icon: Layers, checked: showLoaded, onSelect: () => showOnly('loaded') },
     ...(memoryOn ? [{ kind: 'item', id: 'memory', label: CHAT_MEMORY.copy.open, icon: BookOpen, checked: showMemory, onSelect: () => showOnly('memory') } satisfies MenuEntry] : []),
     ...(timelineOn ? [{ kind: 'item', id: 'timeline', label: HEALTH.copy.timelineOpen, icon: History, checked: showTimeline, onSelect: () => showOnly('timeline') } satisfies MenuEntry] : []),
@@ -392,7 +383,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />
                   : showTimeline ? <TimelineView sessionId={chat} />
-                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
+                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} {...(active && details.pictures[active.id] !== undefined ? { title: DETAILS.copy.pictureName(details.pictures[active.id]!) } : {})} />
                   : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
@@ -404,8 +395,3 @@ export function DetailsView({ projectId }: { projectId: string }) {
   );
 }
 
-/** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
-function BrowseFilesButton() {
-  const actions = useActions();
-  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files', 'files')}>{PANEL_EMPTY.opened.action}</Button>;
-}

@@ -1,3 +1,4 @@
+import { useEngine } from '../app/engine';
 import { failToast } from '../ui/Toast';
 import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
@@ -69,21 +70,23 @@ export function useShipRun(sessionId: string, state: ShipState | null, fixSends:
 const ACTION_WORD = { commit: C.card.commit, 'push-pr': C.card.pushAndOpenPr, 'open-pr-sheet': C.card.openPullRequest, 'open-pr': C.card.openPr, 'send-failure': C.card.sendFailure } as const;
 
 /** The ship row's one action slot. */
-export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; state: ShipState; fixSends: number }) {
+export function ShipAction({ sessionId, state, fixSends, variant = 'secondary' }: { sessionId: string; state: ShipState; fixSends: number; variant?: 'primary' | 'secondary' }) {
   const run = useShipRun(sessionId, state, fixSends);
   const { sheet, fixSentAt } = useShipUi(sessionId);
+  // Every one of these but opening the pull request's page is a call to the engine, so it waits with the message box.
+  const waits = useEngine((s) => s.down !== null) && state.action !== 'open-pr';
   // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
   if (state.action === null || run === null || sheet !== null) return null;
   const word = state.action === 'send-failure' ? (run.drafts > 0 ? C.card.sendAll(run.drafts) : fixSentAt !== null ? C.card.fixRunning : ACTION_WORD['send-failure'])
     : state.action === 'push-pr' && state.pr?.state === 'OPEN' ? C.card.push : ACTION_WORD[state.action];
-  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action {...(state.action === 'send-failure' && fixSentAt !== null ? { 'data-fix-running': '' } : {})} onClick={run}>{word}</Button>;
+  return <Button size="sm" variant={variant} look="action" disabled={waits} data-testid={`ship-action-${state.action}`} data-ship-action {...(state.action === 'send-failure' && fixSentAt !== null ? { 'data-fix-running': '' } : {})} onClick={run}>{word}</Button>;
 }
 
 /** "Re-run failed checks" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */
 export function RerunLink({ sessionId }: { sessionId: string }) {
   const { sheet } = useShipUi(sessionId);
   if (sheet !== null) return null;
-  return <Button size="sm" variant="quiet" data-testid="ship-rerun" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</Button>;
+  return <Button size="sm" variant="quiet" look="action" data-testid="ship-rerun" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</Button>;
 }
 
 /** The confirm for sending the failure again (Medium from the 3rd send), with "What the agent gets" unfolded. */
@@ -146,8 +149,9 @@ export function ShipSheets({ sessionId, fixSends, runIds }: { sessionId: string;
 /** "Committed … · Undo commit": undoes only while HEAD is that commit and it is not pushed (the host checks; this reads git again afterwards). */
 export function UndoCommit({ sessionId, sha }: { sessionId: string; sha: string }) {
   const client = useClient();
+  const waits = useEngine((s) => s.down !== null);
   return (
-    <Button size="sm" variant="quiet" data-testid="undo-commit" className="shrink-0"
+    <Button size="sm" variant="quiet" look="action" data-testid="undo-commit" disabled={waits} className="shrink-0"
       onClick={() => {
         client.call('git.undoCommit', { sessionId, sha }).then(
           () => { setCommitted(sessionId, null); toast({ title: SHIP_UI.undoneToast(sha.slice(0, 7)) }); },

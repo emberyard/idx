@@ -63,7 +63,7 @@ function Paired({ host }: { host: PairedHost }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const conn = useMemo(() => { openKeptFor(host.origin, macIdsOf(host)); restoreLists(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
-  useSavedLists(host.origin);
+  useSavedLists(host.origin, conn);
   useKeptWaiting(conn, host.origin);
   useChatLinks();
   useNightlyUpdates(host);
@@ -92,7 +92,7 @@ export function useChatLinks(): void {
 }
 
 /** Round 2: saves each fresh load from the Mac (`restoreLists` shows it at the next start until the Mac answers). */
-function useSavedLists(origin: string): void {
+function useSavedLists(origin: string, conn: PhoneConnection): void {
   useEffect(() => {
     let last = useApp.getState().homeAt;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -103,9 +103,17 @@ function useSavedLists(origin: string): void {
       timer = setTimeout(() => { void saveLists(origin); }, SAVE_DELAY_MS);
     });
     // Ticket 2015: and on the way out, so the next start shows what was on screen last, not only what the Mac sent at connect.
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') void saveLists(origin); });
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') void saveLists(origin, trueAt(conn)); });
     return () => { unsub(); sub.remove(); if (timer) clearTimeout(timer); };
-  }, [origin]);
+  }, [origin, conn]);
+}
+/**
+ * Ticket 2041: the lists are read whole only on connect and pull to refresh, but stay true while the Mac's news arrives. This is how late they
+ * are still known to be true (the "saved" time said when the Mac is away); null when they were not read on the socket in use.
+ */
+function trueAt(conn: PhoneConnection): number | null {
+  const { conn: state, homeAt } = useApp.getState();
+  return state === 'online' && homeAt !== null && homeAt >= conn.onlineSince ? conn.heardAt : null;
 }
 /** Ticket 2013: waiting and unread chats are saved for reading with the Mac away, a moment after the lists or their marks change. */
 function useKeptWaiting(conn: PhoneConnection, origin: string): void {
@@ -133,7 +141,10 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
     setWay();
     const offs = [
       conn.onAddress(setWay),
-      conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
+      conn.onState((st) => {
+        const at = st === 'online' ? null : trueAt(conn);
+        useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now(), ...(at === null ? {} : { homeAt: at }) }));
+      }),
       conn.onFailure(() => useApp.setState({ connWhy: conn.whyLine() })),
       conn.onState((st) => { if (st === 'online') useApp.setState({ connWhy: null }); }),
       conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),

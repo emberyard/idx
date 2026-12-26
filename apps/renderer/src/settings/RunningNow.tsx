@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
+import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS, WORDS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
@@ -68,7 +68,7 @@ export function RunningNow() {
       setTick((n) => n + 1);
     }
   };
-  if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
+  if (!data) return <p className="text-xs text-muted-foreground">{failed ? `${WORDS.engine.name} did not answer.` : 'Reading…'}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
       {/* ticket 1792: the calm page for the programs chats started. */}

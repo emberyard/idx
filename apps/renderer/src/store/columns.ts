@@ -74,13 +74,13 @@ export function visibleSlots(cols: ColumnsState, fit: number): number[] {
 }
 
 /** `chat` added as a new column right of the focused one and focused (a chat already on the row is only focused). Full row: the farthest other column is replaced. */
-export function withChatInColumn(cols: ColumnsState, chat: string | null): ColumnsState {
+export function withChatInColumn(cols: ColumnsState, chat: string | null, fit: number = LAYOUT.columns.perRow): ColumnsState {
   const existing = cols.slots.findIndex((x) => x === chat);
   if (existing >= 0) return { ...cols, focus: existing };
   const slots = [...cols.slots];
   let weights = cols.weights && cols.weights.length === slots.length ? [...cols.weights] : undefined;
   let at = Math.min(cols.focus + 1, slots.length);
-  if (slots.length >= LAYOUT.columns.max) {
+  if (slots.length >= Math.min(LAYOUT.columns.max, Math.max(fit, LAYOUT.columns.perRow))) {
     // Replace the slot farthest from the focus (ties: the right one), keeping the focused one.
     let far = -1; let dist = -1;
     slots.forEach((_, i) => { const d = Math.abs(i - cols.focus); if (i !== cols.focus && d >= dist) { far = i; dist = d; } });

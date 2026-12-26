@@ -1,12 +1,15 @@
-import { QuestionDockSlot } from '../chat/questionDock';
+import { answerFromBox, fitsAnswer, useBoxAnswers, useOfferWords } from '../chat/boxWords';
+import { LiveAboveBox } from '../chat/LiveStatusLine';
 import { EngineLine } from '../app/EngineLine';
 import { useEngine } from '../app/engine';
+import { useStoppedChat } from '../chat/stoppedAsk';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
+import { SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, INTERRUPT, GEMINI_CLI, GROK_CLI, GROK_ERRORS, KIMI_CLI, OPENCODE_CLI, LAYOUT, LIMIT_REACHED, MENU_DANGER, STOPPED_ASK, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef, WORDS, SEND_LATENCY, SEND_MODE, isSendingKind } from '#config';
+import { QUESTION_STEPS } from '@idx/protocol/config-approval-card';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { RequestDockSlot } from '../chat/questionDock';
 import { SlotChat, SlotItem, SlotLines } from '../chat/slot/Slot';
@@ -46,7 +49,7 @@ import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatSco
 import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
-import { loadAttachments, saveAttachments, useAttachments } from './attachments';
+import { loadAttachments, saveAttachments, type TextAttachment, useAttachments } from './attachments';
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
@@ -66,7 +69,7 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker, useAllowedModes } from './Pickers';
 import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
-import { PickerWords } from './pickers/PickerWords';
+import { AgentWord, PickerWords } from './pickers/PickerWords';
 import { SwitchNote } from './SwitchNote';
 import { nextMode } from './modeCycle';
 import { HISTORY_SEARCH_ID, HistorySearchList } from './HistorySearchList';
@@ -96,6 +99,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { StatusLine } from './StatusLine';
+import { railProps } from '../ui/attentionVisual';
 import { useChatRoster } from '../agentruns/useRoster';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
@@ -176,7 +180,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const sessionId = useChatSessionId();
   // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
   const focused = useChatFocused();
-  const inColumn = useChatScope() !== null;
+  const scope = useChatScope();
+  const inColumn = scope !== null;
+  // ticket 2035: beside the Inbox list the keyboard goes back to the list, whose keys walk on; the box takes it only when it is pressed.
+  const listKeys = scope?.reader === true;
   const slotChat = useContext(SlotChat);
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   // ticket 78: the chat's (or the draft's) account, for the calm usage warning above the composer.
@@ -191,6 +198,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 199: the first approval or question waiting on this chat (typing is still allowed: see SendChoice). */
   const waitingCard = useIdx((s) => (sessionId ? s.permissions[sessionId]?.[0] : undefined));
   const pending = waitingCard !== undefined;
+  const stoppedCard = useStoppedChat(sessionId ?? '').stopped;
+  /** ticket 2032: the words in the box are the open question's answer: Return gives it. `own` = the person picked "Other" on the card, so a leading / or ! is only text. */
+  const boxAnswer = useBoxAnswers(sessionId);
+  const answering = boxAnswer !== undefined && boxAnswer.after !== true;
+  const ownAnswer = answering && boxAnswer.own;
   const kind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   // ticket 1407: with a QUESTION waiting in a chat whose CLI can skip a card (SENDING.blocked.skipClis), Enter Enter skips it and sends now.
   const canSkip = SENDING.blocked.skipClis.includes(kind ?? '');
@@ -332,18 +344,20 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const geminiChat = kind === 'gemini' || grokChat || cursorChat || kimiChat || opencodeChat;
   // ticket 505: every per-CLI sentence from one table keyed by the chat's CLI (the name is never typed into a sentence).
   const words = sendingCopyFor(kind);
+  const sendingKind = kind !== undefined && isSendingKind(kind) ? kind : 'claude';
   /** ticket 2003: the words Redirect was pressed on once. The box says what it stops; the same key again does it. */
   const [redirectArmed, setRedirectArmed] = useState<string | null>(null);
   useEffect(() => { setRedirectArmed(null); }, [sessionId, working]);
   /** ticket 199: set while a message typed during a waiting card asks what to do (the text stays in the box). */
   const [choice, setChoice] = useState<'queue' | 'now' | null>(null);
-  useEffect(() => { if (!pending) setChoice(null); }, [pending]);
+  // The bar is about the card it opened over: another card, or none, closes it.
+  useEffect(() => { setChoice(null); }, [waitingCard?.id]);
   // The card was answered and the keyboard was on it: it comes back to the message box (never to <body>).
   const wasPending = useRef(false);
   useEffect(() => {
-    if (wasPending.current && !pending && (document.activeElement === document.body || document.activeElement === null) && focused) box.current?.focus({ preventScroll: true });
+    if (wasPending.current && !pending && (document.activeElement === document.body || document.activeElement === null) && focused && !listKeys) box.current?.focus({ preventScroll: true });
     wasPending.current = pending;
-  }, [pending, focused]);
+  }, [pending, focused, listKeys]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
   const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES, s.sessions[sessionId]?.kind) : 0));
   const requestStop = useRequestStop();
@@ -371,7 +385,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => {
     if (!insert || !focused) return;
     endSearch();
-    editText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
+    // A command only works at the start: it goes in front of what is typed, once.
+    editText((t) => insert.command ? (t.startsWith(insert.text) ? t : `${insert.text}${t}`) : `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
     idxStore.setState({ composerInsert: null });
   }, [insert, focused, idxStore, editText, endSearch]);
 
@@ -583,7 +598,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
   // ticket 2003: @ with no project opens and says why, instead of doing nothing.
-  const menuOpen = trigger !== null;
+  const menuOpen = trigger !== null && !(ownAnswer && trigger.kind === '/');
   // ticket 2003: the hint on an empty New chat names only what works there.
   const [hasCommands, setHasCommands] = useState(false);
   useEffect(() => {
@@ -780,7 +795,23 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? (correctPlan.plan.method === 'now' ? CORRECT_COURSE.copy.menuNow : correctPlan.plan.nextStep ? CORRECT_COURSE.copy.menuStep : CORRECT_COURSE.copy.menuLater) : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
   ];
   const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
-  const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  /** ticket 2032: plain words a waiting card can carry with its answer. Files, a shell command, a history search and a slash command stay the box's own; with "Other" picked every typed or pasted word is the answer, and pictures and files stay in the box. */
+  const offers = pending && !shell && !search && !handedOff && (ownAnswer ? text.trim() !== '' || att.texts.length > 0 : att.items.length === 0 && att.texts.length === 0 && !text.trim().startsWith('/') && fitsAnswer(text));
+  /** A tool request waits, or a question that has its answer: the words go after the answer, and the line under them says so. */
+  const saysAfter = offers && waitingCard !== undefined && waitingCard.elicitation === undefined && !stoppedCard && (boxAnswer?.after === true || (waitingCard.tool !== 'ExitPlanMode' && waitingCard.isQuestion !== true && waitingCard.tool !== 'AskUserQuestion'));
+  /** The chat behind the card is not running: words that are not its answer start it again as a new message, and the old request closes. With an answer picked the bar asks first: that answer would be dropped. */
+  const resumesWith = offers && stoppedCard && !answering && boxAnswer?.after !== true;
+  /** While the bar is open Return and the send button do what it marks with ↵, and are named after it (over a request that is what they say already). */
+  const barDoes = choice === null || !pending || (saysAfter && !enterSkips) ? null : enterSkips ? { label: SENDING.blocked.dontAnswer, detail: SENDING.blocked.skipCardDetail }
+    : stoppedCard ? { label: STOPPED_ASK.copy.send, detail: STOPPED_ASK.copy.sendNote } : { label: SENDING.blocked.sendAnyway, detail: SENDING.blocked.sendAnywayDetail };
+  /** The words became the open question's answer (a picture was removed, a pick taken back): Return gives it, so a bar that says otherwise closes. */
+  const isAnswer = answering && offers;
+  useEffect(() => { if (isAnswer) setChoice(null); }, [isAnswer]);
+  const filesStay = isAnswer && ownAnswer && att.items.length > att.texts.length;
+  const cardLine = barDoes ? null : filesStay ? WORDS.box.filesStay : saysAfter ? (boxAnswer?.after === true ? WORDS.box.returnAfterPick : WORDS.box.returnAfterAnswer) : resumesWith ? STOPPED_ASK.copy.sendNote : null;
+  /** What the send button does with a card waiting, by name. */
+  const sendLabel = barDoes ? barDoes.label : isAnswer ? boxAnswer.label : saysAfter ? WORDS.box.sendAfter : resumesWith ? STOPPED_ASK.copy.send : words.sendLabel;
+  const sendHoverText = `${sendLabel} (${SEND_KEY})${isAnswer && !barDoes ? '' : ` · ${barDoes ? barDoes.detail : saysAfter ? SENDING.blocked.sendAnywayDetail : resumesWith ? STOPPED_ASK.copy.sendNote : words.sendExplain}`}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
   const sendMenuProps = {
     onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
     onPointerDown: (e: { button: number }) => {
@@ -809,6 +840,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    // Send now, Correct course, Send and start the next chat, and the bar's own choices stay messages.
+    if (sessionId && answering && offers && !confirmed && !correction && !moveOn && choice === null && (mode === 'send' || mode === 'queue')) { answerFromBox(sessionId); return; }
     // ticket 1887: /btw is the app's own: a side question, never a message. The text stays when it cannot be asked here.
     const btw = SIDE_COMMAND.exec(body);
     if (btw) {
@@ -877,11 +910,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // (the text stays); a second press of the same key is the answer. Typing never approves anything.
     // ticket 1407: with a QUESTION waiting, a new message is a new instruction: Enter's choice is Skip the card and send now (the question is
     // dismissed, never answered for the person). An approval keeps Send anyway on Enter.
+    // ticket 2032: over a request the line under the words already says Return sends them after the answer, so it does, once.
+    if (pending && sessionId && mode !== 'redirect' && mode !== 'now' && choice === null && (saysAfter || resumesWith)) confirmed = true;
     if (pending && sessionId && mode !== 'redirect' && !confirmed && choice === null) {
       setChoice(mode === 'now' || enterSkips ? 'now' : 'queue');
       return;
     }
-    // The second Enter does what the bar marks with ↵ now (the card in front may have changed since the bar opened).
+    // The second Enter does what the bar marks with ↵ now.
     if (pending && !confirmed && choice !== null && mode === 'queue' && enterSkips) mode = 'now';
     setChoice(null);
     textRef.current = '';
@@ -939,6 +974,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     return () => window.removeEventListener(SEND_NEXT_EVENT, on);
   }, [sessionId]);
 
+  /** Words that went with an answer leave the box they were typed in, once delivered, and only while they are still the same words. */
+  const letGo = (at: string, body: string, pasted: readonly TextAttachment[] = []): void => {
+    if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); for (const t of pasted) att.remove(t.id); return; }
+    const saved = draftMemory.get(at);
+    if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '', attachments: saved.attachments.filter((a) => a.kind !== 'text' || !pasted.some((t) => t.text === a.text)) }, true);
+  };
+  // ticket 2032: the card on this box can take these words with its answer, and its button says so (chat/boxWords).
+  useOfferWords(sessionId, offers, { take: () => { const at = draftKey.current; const body = textRef.current.trim(); const pasted = att.texts; return { text: att.compose(body), sent: () => letGo(at, body, pasted) }; }, bring: focusBox });
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
   const canAnswer = questions !== null && questions.length === 1 && text.trim() !== '' && att.items.length === 0;
@@ -952,12 +995,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       setChoice(null);
       // ticket 1925: the text stays until the answer is delivered; typed words are never dropped with a failed answer.
       const at = draftKey.current;
-      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } }).then((delivered) => {
-        if (!delivered) return;
-        if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); return; }
-        const saved = draftMemory.get(at);
-        if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
-      });
+      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } }).then((delivered) => { if (delivered) letGo(at, body); });
       focusBox();
       return;
     }
@@ -1180,6 +1218,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const again = () => { if (text.trim() || att.items.length > 0) void submit('send'); else void actions.retrySession(); };
   const clearedAgain = () => { idxStore.setState({ claudeNotice: null }); again(); };
   const setup = (node: ReactNode) => ({ order: 1, line: S.setup, node });
+  const waitingHint = ownAnswer ? QUESTION_STEPS.copy.otherPlaceholder : stoppedCard || waitingCard?.elicitation !== undefined || waitingCard?.isQuestion === true || waitingCard?.tool === 'AskUserQuestion' ? WORDS.box.message
+    : waitingCard?.tool === 'ExitPlanMode' ? WORDS.box.plan : WORDS.box.request;
   const blocker: { order: number; line: string; node: ReactNode } | null = (() => {
     if (sessionId && agentGone) return { order: 1, line: S.agentOff, node: <AgentStateLine profileId={accountId} /> };
     if (!sessionId && allOff) return { order: 1, line: S.agentOff, node: <AllAgentsOffLine /> };
@@ -1222,9 +1262,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <HighRiskArrivalsMemo sessionId={sessionId} />
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
-      <EngineLine />
       {sessionId ? null : <DraftLimit />}
-      {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
+      {choice !== null && pending ? <SendChoice canSkip={canSkip} question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} stopped={stoppedCard} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
@@ -1245,6 +1284,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         data-testid="composer"
         {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
+        data-bypass={(sessionId && mode === 'bypass') || undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
@@ -1268,14 +1308,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
+      <EngineLine />
+      {sessionId && !engineDown ? <LiveAboveBox key={`live-${sessionId}`} sessionId={sessionId} /> : null}
       <div
+        // A waiting request and Run without asking draw their own bar; this one is for the engine and a running turn.
+        {...railProps(engineDown ? 'needs' : working && sessionId && !pending && mode !== 'bypass' ? 'working' : undefined)}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
-        {/* ticket 1813: a waiting question card is drawn here, inside the box's own surface, so the two read as one (chat/questionDock.ts). */}
-        {sessionId ? <QuestionDockSlot sessionId={sessionId} /> : null}
         {dragging ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 layer-float flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}
@@ -1335,7 +1377,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             if (files.length > 0 && (onDisk || !pasted)) { e.preventDefault(); void att.addFiles(files, 'paste'); return; }
             if (!pasted) return;
             const kind = classifyPaste(pasted);
-            if (kind.kind === 'inline') return; // the textarea keeps it as typed text, whitespace and all
+            if (kind.kind === 'inline' || ownAnswer) return; // the textarea keeps it as typed text, whitespace and all
             e.preventDefault();
             const el = e.currentTarget;
             const sel = { start: el.selectionStart, end: el.selectionEnd };
@@ -1371,7 +1413,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
             // R3-08: a new chat (no session yet) keeps a leading "!" as text. Shell mode is for a chat that already exists.
             const bang = shortcutInfo('composer.shellMode').keys[0] ?? '';
-            if (!shell && !search && shellOn && sessionId && text === '' && bang !== '' && v.startsWith(bang) && typed && hist.index === null) { enterShell(v.slice(bang.length)); return; }
+            if (!shell && !search && shellOn && sessionId && !ownAnswer && text === '' && bang !== '' && v.startsWith(bang) && typed && hist.index === null) { enterShell(v.slice(bang.length)); return; }
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
@@ -1388,17 +1430,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat && !sessionId && !projectId ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? waitingHint : startingChat && !sessionId && !projectId ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
+        {cardLine ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{cardLine}</p> : working && !shell && !pending && text.trim() !== '' && SEND_MODE[sendingKind] === 'steer' ? <p data-return-note className="ps-[calc(var(--spacing)*5.5)] pe-4 pb-1 type-meta text-subtle-foreground">{WORDS.box.returnAddsToTurn}</p> : null}
         {/* v5: left, "+" (attach and chat options) and the mode; right, the context ring, the model chip, the mic and Send. The chips give way by shrinking, the model's name last of all and never to nothing. */}
         <div ref={hintRow} role="group" aria-label="Message options" data-status-row data-composer-row data-compact={compact || undefined} className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden"><ModeWhenChanged /></div>
+            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden">
+              {sessionId || shell ? null : <AgentWord scope={switcherScope(sessionId, projectId)} />}
+              <ModePickerMemo />
+            </div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1419,8 +1465,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
-              <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
+              <Tooltip label={engineDown && !cannotWait ? SEND_LATENCY.copy.waiting : sendHoverText}>
+                <IconButton type="submit" label={sendLabel} shape="round" size="md" variant="primary" data-testid="composer-send" data-send data-ready data-waits={engineDown || undefined} className={FAMILY_IN} disabled={blocked || cannotWait} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1441,8 +1487,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
-              <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+              <Tooltip label={engineDown && hasContent && !cannotWait ? SEND_LATENCY.copy.waiting : midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} data-waits={(engineDown && hasContent) || undefined} className="relative" disabled={blocked || cannotWait || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
@@ -1458,23 +1504,3 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     </div>
   );
 });
-
-/**
- * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Permission mode… and
- * Shift+Tab always change it; a change that has to ask first calls the chip up.
- */
-function ModeWhenChanged() {
-  const chatId = useChatSessionId();
-  const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
-  const usual = usePrefs((p) => (p.alwaysBypass ? 'bypass' : p.defaultMode));
-  const [called, setCalled] = useState(false);
-  useEffect(() => {
-    // Chat columns: a call that names a chat is for that chat's message box only.
-    const on = (e: Event) => { const to = (e as CustomEvent<string | null | undefined>).detail; if (to === undefined || to === chatId) setCalled(true); };
-    window.addEventListener(RENDERER.showModeChipEvent, on);
-    return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
-  }, [chatId]);
-  useEffect(() => { setCalled(false); }, [chatId, mode]);
-  // ticket 2003: before the first send the mode is always on screen; a started chat shows it only when it differs.
-  return !chatId || called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
-}

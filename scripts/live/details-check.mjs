@@ -289,7 +289,7 @@ try {
     if (!item) {
       const more = await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => e.innerText.trim().startsWith('All actions'))`);
       if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions')).click()`);
-      else await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+      else await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
     } else await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
   }, () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
   check('8 the To-do row in the chat menu opens the list at full size in Details', /1 of 2 done/.test(await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`)), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));

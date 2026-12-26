@@ -8,6 +8,7 @@ import type { TurnFoldItem } from './calmTurns';
 import { OpenTurnContext, QuietFailuresContext, useFoldDefault } from './detailLevel';
 import type { QuietItem } from './longChat';
 import { foundText, ToolImages } from './ToolStep';
+import { TurnStepsContext } from './LiveStatusLine';
 import { TurnAuthor } from './TurnAuthor';
 import { useMetered } from './usage';
 import { scrollParent } from './useHistoryPaging';
@@ -47,7 +48,8 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   const about = [cost && !item.running ? cost : '', item.modelNote ?? '', expectedTitle].filter(Boolean).join('\n');
   const line = (
-    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} onClick={(e) => { closedByLine.current = fold.open; fold.toggle(e); }} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('type-ui -mx-2 min-w-0 max-w-full justify-start gap-1.5 self-start text-muted-foreground', item.running ? 'shrink-0' : 'shrink')}>
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} onClick={(e) => { closedByLine.current = fold.open; fold.toggle(e); }} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('text-meta -mx-2 min-w-0 max-w-full justify-start gap-1 self-start text-subtle-foreground', item.running ? 'min-h-0 shrink-0' : '-my-1.25 shrink')}>
+      {item.running ? null : <FoldChevron open={fold.open} className="size-icon-sm!" />}
       <span data-work-label className="min-w-0 truncate">
         {item.running ? (steps || WORK_ROW.thought) : (
           <>
@@ -59,7 +61,6 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
         {failed}
         {exp?.over ? <span data-expected="over">{` \u00b7 ${TURN_ACTUALS.expected.over}`}</span> : null}
       </span>
-      <FoldChevron open={fold.open} />
     </Button>
   );
   const wrapped = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
@@ -93,7 +94,8 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
       {item.running ? (
         <>
           {body}
-          <div className="flex min-w-0 items-center gap-1.5 type-ui text-muted-foreground [&_[data-testid=live-status]]:mt-0">{live ? <div className="peer min-w-0 empty:hidden">{live}</div> : null}{live && item.steps > 0 ? <span aria-hidden className="peer-empty:hidden">{'\u00b7'}</span> : null}{item.steps > 0 ? button : null}</div>
+          {/* The working block carries the steps toggle in its head; a part of the turn that has no block shows it alone. */}
+          {live ? <TurnStepsContext.Provider value={item.steps > 0 ? button : null}>{live}</TurnStepsContext.Provider> : item.steps > 0 ? <div className="flex min-w-0">{button}</div> : null}
         </>
       ) : <>{button}{body}</>}
     </div>

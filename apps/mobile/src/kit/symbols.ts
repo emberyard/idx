@@ -12,6 +12,7 @@ export const SF_SYMBOL = {
   compose: 'square.and.pencil',
   /** The paired Mac (Settings). */
   desktop: 'desktopcomputer',
+  offline: 'wifi.slash',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',
@@ -53,10 +54,14 @@ export const SF_SYMBOL = {
   pin: 'pin',
   rename: 'pencil',
   open: 'arrow.up.forward',
+  /** Ticket 2038: a code block opened whole. */
+  full: 'arrow.up.left.and.arrow.down.right',
   copy: 'doc.on.doc',
   share: 'square.and.arrow.up',
   check: 'checkmark',
   model: 'cpu',
+  /** Ticket 2041: the account a new chat runs on. */
+  user: 'person',
   mode: 'hand.raised',
   /** Phone v2: the ⋯ menu, the list filter, attach, the jump-to-latest arrow, Usage, Projects. */
   more: 'ellipsis',

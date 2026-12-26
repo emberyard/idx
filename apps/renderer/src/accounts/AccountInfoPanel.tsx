@@ -1,22 +1,28 @@
-import { ACCOUNTS } from '#config';
-import { useEffect, useRef, useState } from 'react';
+import { ACCOUNTS, type AccountKindId, signInStep } from '#config';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AccountInfo, AccountStatus, Profile } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Button, Dialog, Input, toast } from '../ui';
 import { copyText } from './AccountFolder';
 import { infoRows } from './info';
 import { useAccountMeta } from './meta';
-import { stateLabel } from './parts';
+import { accountKind, stateLabel } from './parts';
 import { kindInfo } from '../store/profiles';
 import { useCatchUp } from '../store/resync';
 
 const I = ACCOUNTS.info;
 
+/** A signed-out account opens on what to do about it. */
+function InfoStep({ kind }: { kind: AccountKindId }) {
+  const step = signInStep(kind);
+  return step ? <p data-testid="account-sign-in-step" className="type-ui font-medium text-foreground">{step}</p> : null;
+}
+
 /**
  * Ticket 282 the information panel of one account: what the CLI and the app know, in plain words, every value local or "Not reported".
  * The sign-in identity is masked until shown (copying always gives the whole address). The note is the user's own line.
  */
-export function AccountInfoPanel({ account, status, open, onClose }: { account: Profile; status: AccountStatus | undefined; open: boolean; onClose(): void }) {
+export function AccountInfoPanel({ account, status, open, onClose, children }: { account: Profile; status: AccountStatus | undefined; open: boolean; onClose(): void; /** The account's check, folder and plan bars. */ children?: ReactNode }) {
   const client = useClient();
   const details = useAccountMeta((s) => s.details[account.id]);
   const usage = useAccountMeta((s) => s.usage[account.id]);
@@ -28,7 +34,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
     if (!open) return;
     setReveal(false);
     let live = true;
-    client.call('account.info', { id: account.id }).then((i) => { if (live) { setInfo(i); setNote(i.note ?? ''); } }, () => undefined);
+    client.call('account.info', { id: account.id }).then((i) => { if (live) { setInfo(i); setNote(i?.note ?? ''); } }, () => undefined);
     return () => { live = false; };
   }, [client, open, account.id]);
   // The note is left alone: it may hold typing.
@@ -42,6 +48,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${account.label}`} initialFocusRef={close} description={I.tierNote}>
       <div className="flex flex-col gap-3 p-4">
+        {status?.state === 'not-signed-in' || status?.state === 'expired' ? <InfoStep kind={accountKind(account)} /> : null}
         <dl data-testid="account-info" className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
           {rows.map((r) => (
             <div key={r.id} data-info-row={r.id} className="contents">
@@ -60,6 +67,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
           <dt className="text-muted-foreground"><label htmlFor="account-note">{I.rows.note}</label></dt>
           <dd><Input id="account-note" aria-label={I.rows.note} value={note} maxLength={I.noteMax} placeholder="for example: work, 20x" onChange={(e) => setNote(e.target.value)} onBlur={saveNote} /></dd>
         </dl>
+        {children}
         <div className="flex justify-end"><Button ref={close} variant="secondary" onClick={() => { saveNote(); onClose(); }}>Close</Button></div>
       </div>
     </Dialog>

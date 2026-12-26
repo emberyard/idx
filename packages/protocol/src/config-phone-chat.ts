@@ -1,3 +1,5 @@
+import { LIMIT_VIEW } from './config-limits.js';
+
 /**
  * Ticket 1899 (package B): the open chat of the iPhone app. Its numbers and words only.
  * Browser-safe: no node built-ins.
@@ -27,24 +29,23 @@ export const PHONE_CHAT = {
   earlierAgainMs: 3000,
   /** "Stopping…" gives way to the real state after this long, when the agent did not stop (ms). */
   stoppingMaxMs: 10_000,
-  /** Holding Send this long opens the other ways to send (ms). */
-  holdMs: 400,
   /** A short note over the message box goes away by itself (ms). */
   noteMs: 3000,
   /** A picture in the thread keeps its shape inside this box (points); never lower than `minHeight`. */
   picture: { width: 280, maxHeight: 320, minHeight: 44 },
-  /** The message box grows to this many lines, and to this share of the screen's height. */
-  composer: { maxLines: 6, maxShare: 0.3 },
+  /** The message box grows to this many lines and to this share of the screen's height, then its text scrolls. At large text (past `wrapFromScale`) it stops sooner, so the chat stays in view above it; `besideLines` while the working line or a request stands there too. */
+  composer: { maxLines: 6, maxShare: 0.3, large: { maxLines: 4, besideLines: 2, maxShare: 0.25 } },
   /** Kinds of step named on one steps line before "and N more steps". */
   stepKinds: 3,
   /** The open chat asks the Mac for its held limit figures this often (ms). */
   limitReadMs: 60_000,
   /** A quiet line stays on one line of text up to this text size; larger text may wrap. */
   wrapFromScale: 1.3,
-  /** Ticket 2020: from this text size (the three largest accessibility sizes) a waiting request is its one line: its buttons would push the rest off the screen. */
-  foldRequestFromScale: 2.3,
-  /** Ticket 2020: from this text size (the second accessibility size up) a request that offers Always allow is its one line too: the words of what it grants would push it under the message box. They are in the Answer sheet. */
-  foldAlwaysFromScale: 2.1,
+  /**
+   * Ticket 2039: how much of the room between the header and the message box a waiting request may take before it gets smaller, and the points of
+   * conversation it always leaves (at large text, past `wrapFromScale`, the command and its answer need more of it); the share a question takes before its options scroll; and the lines of a plan drawn when all of it does not fit.
+   */
+  request: { share: 0.6, leave: 200, largeShare: 0.9, largeLeave: 80, questionShare: 0.8, planLines: 4 },
   copy: {
     newBelow: 'New',
     toEnd: 'Go to the latest message',
@@ -53,6 +54,8 @@ export const PHONE_CHAT = {
     waiting: 'Goes when your Mac is back',
     notSent: 'Not sent',
     retry: 'Retry',
+    /** Over the two answers of "Send failing checks?": where the words go. */
+    sendWords: (agent: string | undefined): string => `The words go to ${agent ?? 'the agent'} as your next message.`,
     edit: 'Edit',
     remove: 'Remove',
     /** Send again of a message whose pictures could not be read back from the Mac: nothing was sent. */
@@ -67,6 +70,7 @@ export const PHONE_CHAT = {
     seeChange: 'See change',
     /** Under the modes in "This chat". */
     bypassNote: 'Run without asking needs one confirm tap here.',
+    editedFiles: (n: number): string => `edited ${n} ${n === 1 ? 'file' : 'files'}`,
     worked: (seconds: number): string => `Worked ${seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`}`,
     /** Steps with no word of their own. */
     otherSteps: (n: number): string => `Did ${plural(n, 'step')}`,
@@ -83,10 +87,12 @@ export const PHONE_CHAT = {
     checkCount: (n: number): string => plural(n, 'check'),
     /** Ticket 2000: what a screen reader says after the limit figure at the top of a chat. */
     /** Ticket 2020: the header chip names its window: "Week 19% left". */
-    limitChip: (window: string, figure: string, reached: boolean): string => (reached ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
+    limitChip: (window: string, figure: string, _reached?: boolean): string => LIMIT_VIEW.copy.named(window, figure),
     limitHint: 'Shows your limits',
+    /** ticket 2038: "This chat": the row of actions (the full name is read out) and the limit's row. */
+    sheet: { find: 'Find', pin: 'Pin', unpin: 'Unpin', rename: 'Rename', copy: 'Copy', later: 'Later', back: 'Show now', archive: 'Archive', restore: 'Restore', stop: 'Stop', planLimit: 'Plan limit' },
     andMoreSteps: (n: number): string => `and ${plural(n, 'more step', 'more steps')}`,
-    failedSteps: (n: number): string => `${n} failed`,
+    failedSteps: (n: number): string => `${plural(n, 'step')} failed`,
     /** Ticket 2013: find in this chat (the chat's "..." menu). With nothing typed it lists your own messages. */
     find: {
       title: 'Find in chat',

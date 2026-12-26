@@ -21,7 +21,7 @@ export function copyText(text: string): void {
  * used and last checked, and the plain-words warnings (a session may be using it; the same sign-in as another account).
  * Facts come from the host; this never reads anything in the folder.
  */
-export function AccountFolder({ account, hideSameIdentity = false }: { account: Profile; hideSameIdentity?: boolean }) {
+export function AccountFolder({ account, hideSameIdentity = false, facts: full = true }: { account: Profile; hideSameIdentity?: boolean; /** False = only what needs saying (the folder is gone, a warning): the account's row. */ facts?: boolean }) {
   const client = useClient();
   const [state, setState] = useState<AccountFolderState | undefined>();
   const key = `${account.id}|${account.folder ?? ''}|${account.lastCheckedAt ?? 0}`;
@@ -42,6 +42,13 @@ export function AccountFolder({ account, hideSameIdentity = false }: { account: 
     account.lastUsedAt !== undefined ? C.lastUsed(relativeAge(now - account.lastUsedAt)) : C.neverUsed,
     account.lastCheckedAt !== undefined ? C.checked(relativeAge(now - account.lastCheckedAt)) : C.neverChecked,
   ].filter(Boolean);
+  const notes = (
+    <>
+      {state?.exists === false ? <p data-testid="account-folder-missing" className="text-muted-foreground">{C.missing}</p> : null}
+      {warnings.map((w) => <p key={w.kind + w.text} data-testid={`account-folder-warning-${w.kind}`} className="text-muted-foreground">{w.text}</p>)}
+    </>
+  );
+  if (!full) return <div className="flex flex-col gap-0.5 type-meta text-muted-foreground empty:hidden">{state?.exists === false || warnings.length > 0 ? notes : null}</div>;
   return (
     <div data-testid="account-folder" className="flex flex-col gap-0.5 text-xs text-muted-foreground">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -51,8 +58,7 @@ export function AccountFolder({ account, hideSameIdentity = false }: { account: 
         <Button size="sm" variant="ghost" aria-label={`${C.copyPath}: ${account.label}`} onClick={() => copyText(account.folder as string)}>{C.copyPath}</Button>
       </div>
       <p data-testid="account-folder-facts" className="truncate" title={facts.join(' · ')}>{facts.join(' · ')}</p>
-      {state?.exists === false ? <p data-testid="account-folder-missing" className="text-muted-foreground">{C.missing}</p> : null}
-      {warnings.map((w) => <p key={w.kind + w.text} data-testid={`account-folder-warning-${w.kind}`} className="text-muted-foreground">{w.text}</p>)}
+      {notes}
     </div>
   );
 }

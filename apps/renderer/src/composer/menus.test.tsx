@@ -49,7 +49,7 @@ describe('composer menus', () => {
   });
   it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await findModelWord('list not read yet')).toBeInTheDocument();
+    expect(await findModelWord('model list not read yet')).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });

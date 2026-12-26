@@ -113,12 +113,12 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
 });
 
 
-describe('Auto column: one text line (ticket 1899), never past the region less 24 px each side; blocks up to clamp(820, 62%, 1200)', () => {
+describe('Auto column: one text line (ticket 1899), message box never nearer than 24 px to the edge of the region; blocks up to clamp(820, 62%, 1200)', () => {
   const SIDEBAR = 268;
   const DETAILS = 420;
   const cases: Array<[number, number, number, number]> = [
     // window, region without Details, column without Details, column with Details open
-    [1440, 1440 - SIDEBAR, 760, 704],
+    [1440, 1440 - SIDEBAR, 760, 744],
     [1920, 1920 - SIDEBAR, 760, 760],
     [2226, 2226 - SIDEBAR, 760, 760],
     [2560, 2560 - SIDEBAR, 760, 760],
@@ -129,8 +129,8 @@ describe('Auto column: one text line (ticket 1899), never past the region less 2
       expect(Math.round(autoColumnPx(region - DETAILS))).toBe(withDetails);
     });
   }
-  it('below 820 it is the region less 24 px each side; Standard is 820 and Wide goes up to 1400', () => {
-    expect(autoColumnPx(700)).toBe(652);
+  it('below 820 it is the region less 4 px each side (the 20 px gutter makes 24); Standard is 820 and Wide goes up to 1400', () => {
+    expect(autoColumnPx(700)).toBe(692);
     expect(autoColumnPx(2300, 'standard')).toBe(820);
     expect(autoColumnPx(2300, 'wide')).toBe(1400);
     expect(autoColumnPx(1500, 'wide')).toBe(930);
@@ -138,8 +138,8 @@ describe('Auto column: one text line (ticket 1899), never past the region less 2
   it('the CSS carries the same clamp, so the column follows the region and never moves while a reply streams', () => {
     const v = chatWidthVars('auto');
     expect(v['--chat-block']).toContain('clamp(820px, 62cqw, 1200px)');
-    expect(v['--chat-block']).toContain('100cqw - 48px');
-    expect(v['--chat-measure']).toContain('100cqw - 48px');
+    expect(v['--chat-block']).toContain('100cqw - 8px');
+    expect(v['--chat-measure']).toContain('100cqw - 8px');
     // IDX-1485: the prose line obeys the config cap (live:display measured 105-148 characters with 110ch).
     // The prose line is the column itself: a fixed number of em of the answer text.
     expect(v['--chat-prose']).toBe(v['--chat-measure']);

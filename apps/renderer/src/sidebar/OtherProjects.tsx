@@ -5,7 +5,6 @@ import { Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clo
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { FolderFlask } from '../shell/SandboxIcons';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
@@ -118,12 +117,10 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
-        // ticket 1772: the heading's hover actions, left to right: Open a project folder (folder + plus), New sandbox (the sandbox's own folder + flask), Collapse / Expand all (R2), then the list menu (R1).
-        fold={<ProjectCreateButtons />}
-        add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
+        // ticket 2030: the heading's three buttons: add a project folder, the Projects page, and the list menu (New scratch folder, collapse all, sort).
+        fold={<ProjectHeadButtons />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
-        {/* ticket 1814: the same hierarchy hairline as the Chats shelf, from the Projects heading's icon down its project rows. */}
-        <div data-fold-region="sidebar" className="relative flex flex-col gap-0">{body}</div>
+        <div data-fold-region="sidebar" className="relative flex flex-col gap-0 [&>ul:first-child>li:first-child]:mt-0">{body}</div>
       </SectionFold>
     );
   }
@@ -190,36 +187,18 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
   );
 }
 
-/**
- * ticket 1772: the two create actions of the Projects heading, each with a hover name (the bare + said nothing about what it adds).
- * Open a project folder = the old + (same action, same key); New sandbox = the same action as the list menu's entry. The flask is only
- * an action's mark here, so it carries the sandbox's own folder-with-flask icon (the one its rows wear), not a bare flask.
- */
-function ProjectCreateButtons() {
+function ProjectHeadButtons() {
   const actions = useActions();
+  const page = shortcutInfo('projects.go').label;
   return (
     <>
       <Tooltip label={SIDEBAR_NAV.copy.openProjectFolder} keys={keysFor('project.open')}>
         <IconButton label={SIDEBAR_NAV.copy.openProjectFolder} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
       </Tooltip>
-      <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
-        <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="projects-new-sandbox" onClick={() => void actions.newSandbox()}><FolderFlask /></IconButton>
+      <Tooltip label={page} keys={keysFor('projects.go')}>
+        <IconButton label={page} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
       </Tooltip>
     </>
-  );
-}
-
-/** ticket 1769: one state-aware button in the Projects heading: Collapse all while any project is open, Expand all when every one is closed (same as the list menu and the two keys). */
-function FoldAllButton({ ids, expandedCount }: { ids: string[]; expandedCount: number }) {
-  const actions = useActions();
-  const collapse = expandedCount > 0;
-  const label = collapse ? SIDEBAR_NAV.copy.collapseAll : SIDEBAR_NAV.copy.expandAll;
-  const Icon = collapse ? ChevronsDownUp : ChevronsUpDown;
-  return (
-    <Tooltip label={label} keys={keysFor(collapse ? 'folds.collapseAll' : 'folds.expandAll')}>
-      <IconButton label={label} size="xs" variant="quiet" data-testid="projects-fold-all" data-state={collapse ? 'collapse' : 'expand'} disabled={ids.length === 0}
-        onClick={() => actions.setNav({ expanded: collapse ? [] : ids })}><Icon /></IconButton>
-    </Tooltip>
   );
 }
 
@@ -234,11 +213,6 @@ function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpen
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).
   const entries = (): MenuEntry[] => menuModel([
-    // ticket 1757: the Projects page and New sandbox moved here from the heading's icons (one + and one menu).
-    ...(openIn !== undefined ? [
-      { kind: 'item', id: 'projects-page', label: shortcutInfo('projects.go').label, icon: LayoutList, keys: keysFor('projects.go'), onSelect: () => actions.openProjects() } satisfies MenuEntry,
-      { kind: 'separator', id: 'sep-page' } satisfies MenuEntry,
-    ] : []),
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },

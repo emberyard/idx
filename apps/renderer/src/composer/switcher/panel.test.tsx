@@ -49,7 +49,7 @@ describe('the model panel floats', () => {
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
     // IDX-1657: one column always; the effort choice is one line under the list, so the box is the menu width.
     expect(box.getAttribute('style')).toContain(`${w}px`);
-    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([400, 640, 440, 70]); // ticket 1899: 400 px
+    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([344, 640, 440, 70]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
     expect(within(tray).queryByRole('navigation')).toBeNull();

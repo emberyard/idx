@@ -31,7 +31,7 @@ export function RiskMark({ step }: { step: CommandStep }) {
 function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
   return (
     <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} {...(className ? { className } : {})}>
-      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
+      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0 [&_svg]:size-icon-sm" onClick={onCopy}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </IconButton>
     </Tooltip>
@@ -67,12 +67,12 @@ function useCommandCopy(text: string): { copied: boolean; copy: () => Promise<vo
 export function CodeWell({ text, step, calm = false, className }: { text: string; step?: CommandStep | undefined; /** A Low card carries no danger mark. */ calm?: boolean; className?: string }) {
   const { copied, copy } = useCommandCopy(text);
   return (
-    <Well flush data-command data-steps="1" data-code-well className={cn('relative mt-3', className)}>
-      <div className="code-well flex items-start gap-2 py-2 pl-3 pr-10">
+    <Well flush data-command data-steps="1" data-code-well className={cn('relative shrink-0 rounded-md border-separator text-foreground', className)}>
+      <div className="code-well flex items-start gap-2 py-1.5 pl-3 pr-9">
         {step && !calm ? <RiskMark step={step} /> : null}
         <code data-testid="approval-command-text" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code">{wrapWords(text)}</code>
       </div>
-      <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-1 top-1" />
+      <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-0.5 top-0.5" />
     </Well>
   );
 }
@@ -144,22 +144,18 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
 }
 
 /**
- * ticket 1404: the approval card shows the command WHOLE, as the agent wrote it, with its own line breaks: never cut into fragments at `|`
- * (the owner saw "| awk", "| tr -s ' '", "| head -8" as separate rows of one read-only query). A long command folds to its first
- * `collapsedLines` lines with "Show the whole command"; Review (`expanded`) shows it all. One red mark when a step deletes or can spend.
+ * ticket 1404, 2032: the request card shows the command WHOLE, as the agent wrote it, with its own line breaks: never cut at `|`, never folded.
+ * Past `code-well-max` it scrolls in the well, so Deny and Allow keep their place. One red mark when a step deletes or can spend.
  * ticket 753 kept: in a long line, the step Bypass held is pinned above the command with its own reason, so it is not lost among the
  * read-only ones. `pinHeld` false = the card's reason already covers the whole line (the app's own data): nothing is pinned.
  */
-export function WholeCommand({ command, d, held, pinHeld = true, expanded = false, calm = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; pinHeld?: boolean; expanded?: boolean; calm?: boolean }) {
-  const [openOwn, setOpen] = useState(false);
-  const open = openOwn || expanded;
+export function WholeCommand({ command, d, held, pinHeld = true, calm = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; pinHeld?: boolean; calm?: boolean }) {
   const { copied, copy } = useCommandCopy(command);
   const text = command.replace(/\s+$/, '');
-  const long = text.split('\n').length > APPROVAL_CARD.collapsedLines || text.length > APPROVAL_CARD.collapsedChars;
   const danger = calm ? undefined : d.steps.find((s) => STEP_TAGS[s.tag].danger);
   const pinned = pinHeld && d.steps.length > 1 ? (held ?? []).filter((h, i, all) => all.findIndex((x) => x.text === h.text) === i) : [];
   return (
-    <Well flush data-command data-whole-command data-steps={d.steps.length} data-open={long ? String(open) : undefined} className="mt-3">
+    <Well flush data-command data-whole-command data-steps={d.steps.length} className="shrink-0 rounded-md border-separator text-foreground">
       {pinned.length > 0 ? (
         <ul aria-label={BYPASS_HELD_PINNED} className="flex flex-col gap-1 border-b border-well-border px-3 py-2">
           {pinned.map((h) => (
@@ -170,21 +166,14 @@ export function WholeCommand({ command, d, held, pinHeld = true, expanded = fals
           ))}
         </ul>
       ) : null}
-      <div className={cn('code-well flex items-start gap-2 py-2 pl-3', long ? 'pr-3' : 'pr-10', !long && 'relative')}>
-        {danger ? <RiskMark step={danger} /> : null}
-        <code data-testid="approval-command-text" className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>{wrapWords(text)}</code>
-        {long ? null : <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-1 top-1" />}
-      </div>
-      {long ? (
-        <div className="flex items-center gap-1 border-t border-well-border px-2 py-1">
-          {!expanded ? (
-            <Button size="sm" variant="quiet" data-testid="approval-show-command" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-              {open ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showCommand}
-            </Button>
-          ) : null}
-          <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
+      <div className="relative">
+        {/* Reachable by key, so a long one can be scrolled without a mouse. */}
+        <div tabIndex={text.length > APPROVAL_CARD.collapsedChars || text.includes('\n') ? 0 : undefined} className="code-well flex items-start gap-2 py-1.5 pl-3 pr-9 outline-none focus-ring">
+          {danger ? <RiskMark step={danger} /> : null}
+          <code data-testid="approval-command-text" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code">{wrapWords(text)}</code>
         </div>
-      ) : null}
+        <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-0.5 top-0.5" />
+      </div>
     </Well>
   );
 }

@@ -2,6 +2,8 @@
  * ticket 1877, 1944: words and sizes of the main screen: one line per finished turn, one result block, one live line, titles-first sidebar.
  */
 
+import { WORDS } from './config.js';
+
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
@@ -22,6 +24,12 @@ export const CALM_SCREEN = {
   maxNotDone: 2,
   /** px: the least room beside the message box for a toast to stand there. */
   toastBesideMinPx: 280,
+  /** ticket 2031: a background task's Stop button carries its name up to this many characters ("Stop tests"), else it says "Stop". */
+  stopNameMax: 20,
+  /** ticket 2047: a helper, or a command, that began this close to the turn has the turn's own clock: its row does not repeat the time. */
+  sameStartMs: 10_000,
+  /** ticket 2047: a command gets its own row in the working block once it has run this long, so quick ones do not make the thread jump. */
+  commandRowAfterMs: 3_000,
   made: {
     /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
     max: 3,
@@ -30,15 +38,21 @@ export const CALM_SCREEN = {
     lastAnswer: 'Last answer',
     checkOk: (name: string): string => `${name} passed`,
     checkFailed: (name: string): string => `${name} failed`,
+    /** ticket 2047: "Tests failed: 1 of 412, keeps the old key". Each part only where the run itself said it. */
+    checkFailedWith: (name: string, x: { failed: number | null; of: number | null; first: string | null; more: boolean }): string => {
+      const n = x.failed === null ? '' : x.of === null ? String(x.failed) : `${x.failed} of ${x.of}`;
+      return `${name} failed: ${[n, x.first === null ? '' : x.more ? `first: ${x.first}` : x.first].filter(Boolean).join(', ')}`;
+    },
     notDone: 'Not done',
     /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
     noCheck: 'No check ran',
     /** ticket 1918: the one result block under a finished answer. */
     filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
     seeChanges: 'See changes',
+    showChanges: 'Show the files',
     undo: 'Undo this turn',
-    askToFix: 'Ask to fix',
-    askToFixHelp: 'Writes it in the box. Nothing is sent.',
+    askToFix: WORDS.result.askToFix,
+    askToFixHelp: WORDS.result.askToFixHelp,
     fixText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
     editedAfter: 'Edited after checks',
     checkUnproven: (name: string, state: 'unfinished' | 'unknown' | 'stale'): string => (state === 'unfinished' ? `${name} not finished` : state === 'unknown' ? `${name}: result not known` : `${name}: edited after checks`),

@@ -199,7 +199,7 @@ export const DB_RECOVERY = {
     locked: { title: 'Your chats file is in use', reason: 'Another program has your chats open. Close it, then try again.', warn: false },
     unreadable: { title: 'Your chats file cannot be read', reason: `The Mac would not let ${PRODUCT_NAME} read your chats file. It was not touched.`, warn: false },
     'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
-    'host-silent': { title: 'The background service did not start', reason: `${PRODUCT_NAME} could not start. Your chats are safe.`, warn: false },
+    'host-silent': { title: `${PRODUCT_NAME} did not start`, reason: 'The part that runs your chats did not answer. Your chats are safe.', warn: false },
     'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
     'synced-folder': { title: 'Your data folder is in a synced folder', reason: 'A sync service can damage your chats while the app is open. Keep the data folder outside it. Nothing was changed.', warn: true },
   },

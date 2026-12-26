@@ -8,6 +8,7 @@ import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from './meta';
 import { useSignIn } from './signin';
+import { openAccountInfo, pickFromAdd } from '../test/addMenu';
 
 const FUTURE = Date.now() + 3 * 3_600_000;
 const usage = (id: string, five: number, week: number): AccountUsage => ({
@@ -54,10 +55,14 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
     const { client } = host();
     const { user } = open(client);
     const row = (await screen.findByText('Personal', { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
-    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Claude · Max · me@example.com');
-    expect(await within(row).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '42');
-    expect(within(row).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '61');
-    expect(within(row).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
+    expect(await within(row).findByTestId('account-auto-label')).toHaveTextContent('Max · me@example.com');
+    // ticket 2036: one line on the row; the bars are in its Info.
+    await waitFor(() => expect(within(row).getByTestId('account-health')).toHaveTextContent('5-hour 58% left · Week 39% left'));
+    const box = await openAccountInfo(user, 'Personal');
+    expect(await within(box).findByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '58');
+    expect(within(box).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuenow', '39');
+    expect(within(box).getByTestId('usage-asof')).toHaveTextContent(/^As last reported at /); // ticket 198
+    await user.click(within(box).getByRole('button', { name: 'Close' }));
     await user.click(within(row).getByRole('button', { name: 'Personal: more' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
     const field = within(row).getByRole('textbox', { name: 'Rename Personal' });
@@ -83,7 +88,7 @@ describe('ticket 78: Settings ▸ Accounts polish', () => {
   it('adds a custom endpoint from the Ollama preset: Check lists the served models, "Use these" fills Models, Local is not metered', async () => {
     const { client } = host();
     const { user } = open(client);
-    await user.click(await screen.findByRole('button', { name: 'Add account' }));
+    await pickFromAdd(user, 'Add account');
     const dialog = await screen.findByRole('dialog', { name: 'Add an account' });
     await user.click(within(dialog).getByRole('radio', { name: /^Cloud or enterprise/ }));
     await user.click(within(dialog).getByRole('radio', { name: /Your own gateway/ }));

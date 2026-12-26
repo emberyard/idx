@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { keptStorage, openStoreOf } from './phoneStore';
 
@@ -83,5 +84,8 @@ export function useDraft(key: string): [text: string, setText: (next: string | (
   useEffect(() => flushDrafts, [key]);
   return [text, setText];
 }
-/** Every draft by key, for the "Draft: …" line on the Inbox rows. */
-export const useDrafts = (): Readonly<Record<string, string>> => useDraftStore((s) => s.drafts);
+/** Whether a draft holds words: a page that only needs that is not drawn again on every letter. */
+export const useHasDraft = (key: string): boolean => useDraftStore((s) => !!s.drafts[key]?.trim());
+/** The drafts whose key starts so: what is drawn from them is not drawn again for a letter typed anywhere else. */
+export const useDraftsUnder = (prefix: string): Readonly<Record<string, string>> =>
+  useDraftStore(useShallow((s) => Object.fromEntries(Object.entries(s.drafts).filter(([k]) => k.startsWith(prefix)))));

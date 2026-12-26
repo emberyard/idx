@@ -16,11 +16,11 @@ import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
-import { type KeyboardEvent, type MouseEvent, type RefObject, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, useContext, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { Chip, type GlyphKind, type MenuEntry, Row, toast, Tooltip } from '../ui';
+import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
@@ -30,18 +30,17 @@ import { SidebarHold } from './stableOrder';
 import { buildIdleFacts } from './useIdleHide';
 import { useIdleRuns } from '../store/idleHide';
 import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
-import { NestFoldLine, NestList } from './NestRows';
+import { NestList } from './NestRows';
+import { FoldChevron } from '../ui/Fold';
 import { useSectionIndex } from './sections';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
-import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
-import { RowEnd } from './RowEnd';
+import { Age, AgentSlot, RowState, rowMarkKind, rowWhenLine, STATE_WORD, useTitleLines } from './marks';
 import { FILE_OVER, useRowFileDrop } from './rowFileDrop';
 import { useNeedsYouWaiting } from '../store/attention';
-import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -60,9 +59,10 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { messageFacts } from '../chat/messageFacts';
-import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD, ROW_UNDER } from './geometry';
+import { CHAT_ROW, ROW_NESTED, ROW_UNDER } from './geometry';
 import { sectionMenuEntry } from './sections';
-import { displayedChatTitle } from './displayedTitle';
+import { displayedChatTitle, wholeTitle } from './displayedTitle';
+import { itemShown } from './layout';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
@@ -174,9 +174,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode, held);
   const modeWord = modeHoverLabel(session.permissionMode, mode);
   const activeTag = useSmartTag();
-  // ticket 1159: the title has priority over the state word. Needs you (and Limit) always show their word; Working, Failed and Done drop theirs
-  // (the icon stays, the word moves to the hover text) while the title would otherwise be cut.
-  const rowBtn = useRef<HTMLDivElement | null>(null);
   const markKind: GlyphKind = stopped || interrupted ? 'idle' : glyph.kind;
   const ownMark = rowMarkKind(markKind);
   // ticket 1329: a lead chat's workers are listed under its row (tree rows only: a row nested under a project, a section or Settled).
@@ -188,19 +185,16 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const rowMark = workerDot === 'needs' ? 'needs' : ownMark ?? (workerDot === 'failed' ? 'failed' : null);
   const markLabel = workerDot !== null && rowMark !== ownMark ? (workerDot === 'needs' ? LEAD.needsYouTitle : LEAD.failedTitle) : glyph.label;
   const stateWord = STATE_WORD[markKind]?.word ?? '';
-  const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
-  // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
+  // ticket 2030: the state the row says in words. Only a chat that waits on you (or one with a chat under it that does) is worded.
+  const needsWord = rowMark === 'needs' && (attn.state === 'needs_you' || workerDot === 'needs');
+  // How many chats the row's word stands for (the "more below" line adds these): this one, and the ones waiting in a folded list under it.
+  const needsCount = (attn.state === 'needs_you' ? 1 : 0) + (nestFold.open ? 0 : workers.filter((w) => w.status === 'needs').length);
   const pr = usePr(session.id, { ask: false }).pr;
-  const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
-  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
-  const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
-  // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
+  const title = useIdx((s) => wholeTitle(session, displayedChatTitle(session, s.messages[session.id])));
+  // ticket 2030: the time is the row's hover text; Settings ▸ Appearance ▸ Time on chat rows puts it back on the row.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const behind = useHasBehind(session.id);
-  // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
-  const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
-  const r1 = slim ? null : behind ? <BehindMark sessionId={session.id} /> : ageOn ? <RestAge at={ageAt} now={now} /> : null;
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
@@ -220,19 +214,20 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
   // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
   const limitHover = limitLine(session, now);
-  const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
-  // ticket 1191: the chips a squeezed row drops are said in the title's kit tooltip (it was a browser title on the whole row).
+  // ticket 2053: a folded lead's word stands for a helper; the description says so, not only the tooltip.
+  const hoverText = [fullName, place ?? '', rowMark !== ownMark ? markLabel : '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
+  // ticket 2019: the whole title first, always (a cut row's tooltip showed only "Last activity"), then where and when; never an excerpt of the last message (ticket 1830).
   const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
-  const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
-  const rowFull = slim ? (yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull)
-        // ticket 2019: the whole title first, always (a cut row's tooltip showed only "Last activity"), then where and when; never an excerpt of the last message (ticket 1830).
-    : [baseFull ?? withoutInnerCutMark(title), yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
+  const rowFull = slim ? baseFull : [baseFull ?? withoutInnerCutMark(title), place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
+  // ticket 2053: under its project (not in a group that names the project beside it) the row stands one step in.
+  const inTree = nested && !leaf && place === undefined;
+  const titleLines = useTitleLines();
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
+        variant="list" size="sm" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         editor={renaming ? (
           <InlineEdit value={sessionLabel(session)} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
@@ -240,41 +235,41 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             requestAnimationFrame(() => dots.current?.focus());
           }} />
         ) : undefined}
-        rootRef={rowBtn} trailingOverlay
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
-        // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
+        trailingOverlay titleLines={titleLines}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-row-needs': needsWord ? needsCount : undefined, 'data-limit-wait': limitWaitAt, onPointerEnter: () => setNear(true), onPointerLeave: () => setNear(false), onFocus: () => setNear(true), onBlur: () => setNear(false), ...target } as never}
+        // ticket 2053: the agent's mark leads the row (many agents share one list); what the chat needs or does is said at the right.
         leading={<AgentSlot session={session} />}
         trailing={
-          <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-                  entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
-                    extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
+          <span className="flex items-center">
+            <RowActions inRow label="Chat actions"
+              {...(workers.length > 0 ? { newChat: { label: nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length), run: () => nestFold.set(!nestFold.open), icon: <FoldChevron open={nestFold.open} size="sm" />, testId: 'row-helpers', expanded: nestFold.open } } : {})}
+              menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+              entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
+                extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
+          </span>
         }
         className={cn('group w-full', DROP_LINE, FILE_OVER)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
+        // At the right, at rest: only the marks this chat has (an agent other than your usual one, popped out, in a terminal, your flag, its PR,
+        // work still running behind it, the pin). ticket 2030: they keep their own room, so the menu is all that ever lies over the name.
         meta={
-          // ticket 1757: the right end is the two fixed columns (RowEnd): R2 the one quiet mark (the waiting shape, the working ring, else the pin), R1 the time (the work behind the chat takes its place);
-          // on hover the menu takes R1. What is left of them joins only on hover (words on a row at rest: none), and the title keeps the rest.
-          <span className="inline-flex items-center justify-end gap-1.5">
-            {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
-            <span data-reveal-in className="inline-flex shrink-0 items-center justify-end gap-1.5">
-              {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
-              {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
-              {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
-              {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
-              {!slim && yieldLevel < 2 ? <span data-row-chip className={'inline-flex'}><PrMeta sessionId={session.id} /></span> : null}
-            </span>
-            <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
-              {/* A failed chat keeps its age: when it failed is the next thing asked. Its mark stands before the time, so every time ends on one edge. */}
-              <RowEnd fit r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
-                r2: <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
-              } : { r1: rowMark ? (
-                <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
-              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1 })} /></span>
+          <span className="inline-flex items-center justify-end [&>*:not(:empty)]:ml-2">
+            {/* The project of a row out of its group is said by the name's hover text. */}
+            {place ? <span data-row-place className="hidden">{place}</span> : null}
+            {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status" /> : null}
+            {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
+            {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status" /> : null}
+            {slim || !turn || !turn.flagged ? null : <span data-row-turn className="inline-flex"><TurnTag info={turn} variant="row" now={now} /></span>}
+            {!slim ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
+            {behind && !slim ? <BehindMark sessionId={session.id} /> : null}
+            {session.pinned ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : null}
+            {workers.length > 0 ? <span data-nest-count={session.id}>{LEAD.nest.countLabel(workers.length)}</span> : null}
+            <RowState kind={rowMark} label={markLabel} quiet={quietMark} title={limitTip ?? (rowMark !== ownMark ? markLabel : undefined)}>{ageOn && !slim ? <Age at={activityAt(session)} now={now} /> : null}</RowState>
           </span>
         }
         controlProps={{
           // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
-          className: cn(leaf ? ROW_UNDER : nested && ROW_NESTED, LEADING, '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || (unread || rowMark !== null)) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(leaf ? ROW_UNDER : inTree && ROW_NESTED, CHAT_ROW, '[&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || (rowMark !== null && rowMark !== 'running')) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,
@@ -288,7 +283,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         }}
       >
       {session.smart && session.smart.tags.length > 0 ? (
-        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', leaf ? 'ps-4' : nested && ROW_NESTED_PAD)}>
+        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', leaf ? 'ps-12' : inTree && 'ps-14')}>
           {session.smart.tags.map((tag) => (
             <Chip key={tag} variant="filter" size="sm" label={tag} selected={activeTag === tag} onClick={() => setSmartTag(tag)} testId={`smart-tag-${tag}`} />
           ))}
@@ -299,7 +294,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       </Row>
       {/* ticket 1329: the workers one level in, hung from a guide line. After the row, not inside it: a hover on a worker is not a hover on its lead. */}
-      <WorkerRows leadName={fullName} leadId={session.id} workers={workers} fold={nestFold} now={now} />
+      <WorkerRows leadName={fullName} leadId={session.id} workers={workers} fold={nestFold} deep={inTree} now={now} />
       {handoff.dialog}
     </>
   );
@@ -328,14 +323,12 @@ export function useWorkers(leadId: string, on = true, now = Date.now()): { id: s
   }), [key, holding]);
 }
 
-/** The "N workers" line under a lead's row and, open, its workers: the same under a project and in the groups above (ticket 1923). */
-export function WorkerRows({ leadId, leadName, workers, fold, now }: { leadId: string; leadName: string; workers: readonly { id: string }[]; fold: { open: boolean; set(open: boolean): void }; now: number }) {
-  if (workers.length === 0) return null;
-  const n = workers.length;
+/** The workers under a lead's row while its fold is open (the row itself says how many and folds them): the same under a project and in the groups above (ticket 1923). */
+export function WorkerRows({ leadId, leadName, workers, fold, deep = false, now }: { leadId: string; leadName: string; workers: readonly { id: string }[]; fold: { open: boolean }; deep?: boolean; now: number }) {
+  if (workers.length === 0 || !fold.open) return null;
   return (
-    <NestList parentId={leadId} label={LEAD.nest.listLabel(leadName)}>
-      <NestFoldLine parentId={leadId} open={fold.open} text={LEAD.nest.countLabel(n)} label={fold.open ? LEAD.nest.hide(n) : LEAD.nest.show(n)} onToggle={() => fold.set(!fold.open)} />
-      {!fold.open ? null : workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
+    <NestList parentId={leadId} deep={deep} label={LEAD.nest.listLabel(leadName)}>
+      {workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
     </NestList>
   );
 }
@@ -347,47 +340,4 @@ function NestedWorker({ id, now }: { id: string; now: number }) {
   const actions = useActions();
   if (!x) return null;
   return <SessionRow session={x} now={now} nested leaf active={active} onSelect={() => void actions.openChat(x.projectId, x.id)} />;
-}
-
-/** The gap between a part that yields and the time (the trail's own gap), in layout units the title gets back when the part goes. */
-const WORD_GAP = 8;
-
-/** What the title is made of, so the parts are re-judged when it changes. */
-const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s.pinned ? 1 : 0}`;
-
-/**
- * Which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
- * (Working, Failed, Done) is gone; 2 = the PR number is gone too. The lowest level wins at which the whole title fits, or at
- * least `LAYOUT.sidebarRowMinTitle` px of it stay readable. Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
- */
-function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, key: string): 0 | 1 | 2 {
-  const [level, setLevel] = useState<0 | 1 | 2>(0);
-  const widths = useRef({ word: 0, chips: 0 });
-  const now = useRef<0 | 1 | 2>(0);
-  now.current = level;
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!el || (!droppable && !hasChips)) { setLevel(0); return; }
-    const check = () => {
-      const title = el.querySelector<HTMLElement>('[data-row-title]');
-      if (!title || title.clientWidth === 0) return;
-      const word = el.querySelector<HTMLElement>('[data-state-word]');
-      if (word && word.offsetWidth > 0) widths.current.word = word.offsetWidth + WORD_GAP;
-      const chips = [...el.querySelectorAll<HTMLElement>('[data-row-chip]')].filter((c) => c.offsetWidth > 0);
-      if (chips.length > 0) widths.current.chips = chips.reduce((n, c) => n + c.offsetWidth + WORD_GAP, 0);
-      const freed = (l: number): number => (l >= 1 && droppable ? widths.current.word : 0) + (l >= 2 && hasChips ? widths.current.chips : 0);
-      const room = (l: number): number => title.clientWidth + freed(l) - freed(now.current);
-      const need = Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitle);
-      const pick: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
-      setLevel(pick);
-    };
-    check();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    const t = el.querySelector('[data-row-title]');
-    if (t) ro.observe(t);
-    return () => ro.disconnect();
-  }, [row, droppable, hasChips, key]);
-  return level;
 }

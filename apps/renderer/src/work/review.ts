@@ -100,9 +100,3 @@ export function noteFront(front: string | null, unreadAt: number | null): void {
   if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, walking, ...(arrived ? {} : { pass: 0, later: [] }), going: null });
   else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, walking: false, ...(st.going ? {} : { pass: 0, later: [] }) });
 }
-
-/** "Good" from a row or the look at it: the result in front moves on like the bar's button, any other one just leaves the list. */
-export function markGood(actions: { reviewNext(): void; dismissAttention(sessionId: string): Promise<void> }, sessionId: string): void {
-  if (useReview.getState().held?.sessionId === sessionId) { actions.reviewNext(); return; }
-  void actions.dismissAttention(sessionId);
-}

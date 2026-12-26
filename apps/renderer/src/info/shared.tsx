@@ -17,6 +17,14 @@ export function useChatCli(sessionId: string): { key: CliKey | null; name: strin
   return { key, name: AGENT_CHOICE_LABEL[key] ?? key };
 }
 
+/** ticket 2034: one part of a tab: its name and, at the end, its one action, over a hairline. */
+export const Section = ({ title, action, ...rest }: { title: ReactNode; action?: ReactNode } & Record<`data-${string}`, string | undefined>) => (
+  <div {...rest} role="heading" aria-level={3} className="mt-3 flex min-h-8 shrink-0 items-center gap-2 border-b border-separator type-meta font-semibold text-foreground">
+    <span className="min-w-0 flex-1 tabular-nums">{title}</span>
+    {action}
+  </div>
+);
+
 export const Note = ({ children, ...rest }: { children: ReactNode } & Record<`data-${string}`, string | undefined>) => <p {...rest} className="py-1 text-sm text-muted-foreground">{children}</p>;
 
 /** The agent refused (a blocked limit), as opposed to a notice that the limit is near. An older notice with no status counts by its tone. */

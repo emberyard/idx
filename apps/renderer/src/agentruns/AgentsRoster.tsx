@@ -6,21 +6,18 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { WorkerActions, useWorkers } from '../orchestration/LeadStrip';
-import { Button, EmptyState, StopConfirm, Truncate, useStopConfirm } from '../ui';
-import { CliMark, agentOfSession } from '../ui/CliMark';
+import { Button, EmptyState, revealGroup, StopConfirm, Tooltip, Truncate, useStopConfirm } from '../ui';
+import { StatusGlyph } from '../ui/StatusGlyph';
+import { agentOfSession } from '../ui/CliMark';
 import { agentLine } from './agentName';
-import { RunDot } from './RunDot';
 import { isActive, type RosterCounts, type RosterEntry, rosterLine } from './roster';
-import type { RunState } from './runs';
-import { Bot, GitPullRequest } from 'lucide-react';
+import { Bot, Check, ChevronRight, GitPullRequest, X } from 'lucide-react';
 
 const P = AGENT_RUNS.panel;
 
 /** "12m", "20s", "1h 5m": an age without the seconds once it is over a minute. */
 export const ageOf = (ms: number): string => formatDuration(ms).replace(/^(\d+m) \d+s$/, '$1');
 
-/** The dot's look for a row: a flag or a stop is red, waiting on you is amber, working is the still loader, queued and done are grey. */
-const dotState = (e: RosterEntry): RunState => (e.state === 'needs' ? 'needs' : e.flag || e.state === 'stopped' || e.state === 'failed' ? 'stopped' : e.state === 'working' ? 'working' : 'done');
 
 /** The agent and the model it runs on, as the CLI reported: "Claude Opus 4 · High · Main". A model nobody reported is left out (ticket 2023). */
 export function useIdentity(): (e: RosterEntry) => { text: string } {
@@ -66,63 +63,63 @@ export function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string
   );
 }
 
+/** A helper's mark, here and in the thread's working block. A stopped one wears the empty ring, never the finished check. */
+export function RunMark({ state, label }: { state: RosterEntry['state']; label: string }) {
+  if (isActive(state)) return <StatusGlyph kind={state === 'needs' ? 'input' : state === 'queued' ? 'idle' : 'running'} label={label} title={label} />;
+  if (state === 'stopped') return <StatusGlyph kind="idle" hollow label={label} title={label} />;
+  const Icon = state === 'failed' ? X : Check;
+  return <span role="img" aria-label={label} className="inline-flex size-icon-status items-center justify-center"><Icon aria-hidden className={cn('size-icon-status!', state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
+}
+
 /**
- * One roster row. `compact` (ticket 1600, the chat column's Work tab) keeps the Agents panel's own row but trims it for a narrow column: the agent and
- * model move to a second line with the time, the facts and keys lines are left out, and `end` (Stop) and `below` (the helper's jobs) are placed by the caller.
+ * ticket 1600, ticket 2034: one row of the Helpers list: the mark, the name over the step it is on, the time and the way in. Who runs it is on hover
+ * and in the detail; the state is said in words only where the mark is not enough. `end` (Stop) and `below` (the helper's jobs) are placed by the
+ * caller; a Worker row keeps its facts, keys and actions under it.
  */
-export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, end, below, expanded, detail }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void; compact?: boolean; end?: ReactNode; below?: ReactNode; /** ticket 1600: this row's detail is open in place (one row at a time); `detail` is drawn under the row's lines. */ expanded?: boolean; detail?: ReactNode }) {
+export function RosterRow({ e, chat, projectId, w, at, onOpen, end, below, expanded, detail }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void; end?: ReactNode; below?: ReactNode; /** ticket 1600: this row's detail is open in place (one row at a time); `detail` is drawn under the row's lines. */ expanded?: boolean; detail?: ReactNode }) {
   const actions = useActions();
   const identity = useIdentity()(e);
   const titleBtn = useRef<HTMLButtonElement>(null);
-  const mark = { kind: e.cli, profileId: e.profileId, model: e.model ?? undefined };
-  // ticket 2023: in the narrow column a helper's name is shown whole; its Stop sits on the line under it.
-  const name = compact ? <span className="min-w-0 whitespace-normal text-left wrap-anywhere">{e.title}</span> : <Truncate text={e.title} />;
-  const nameButton = cn('min-w-0 justify-start text-foreground', compact && 'h-auto flex-1 shrink py-0.5');
   const verb = e.state === 'working' && e.flag === 'stuck' ? AGENT_RUNS.panel.stateWord.working : e.word;
-  const tone = e.state === 'needs' ? 'text-attn-text' : e.state === 'failed' || e.state === 'stopped' ? 'text-danger-text' : 'text-muted-foreground';
+  const bad = e.state === 'needs' ? 'text-attn-text' : e.state === 'failed' || e.state === 'stopped' ? 'text-danger-text' : null;
+  const said = (e.state === 'working' || e.state === 'done') && e.line ? '' : verb;
+  const sub = [said, e.line].filter(Boolean).join(' · ');
+  const two = (
+    <span className="flex min-w-0 flex-1 flex-col text-left">
+      <span className="min-w-0 whitespace-normal type-ui text-foreground wrap-anywhere">{e.title}</span>
+      {sub ? <span data-run-line className={cn('min-w-0 truncate type-caption font-normal', bad ?? 'text-subtle-foreground')}>{sub}</span> : null}
+    </span>
+  );
+  const press = 'h-auto min-h-0 min-w-0 flex-1 shrink items-start justify-start px-0 py-0 text-foreground';
   return (
     <div role="listitem" data-testid={e.kind === 'worker' ? 'worker-row' : undefined} data-roster-row={e.key} data-roster-state={e.state} data-roster-flag={e.flag ?? undefined}
       {...(e.worker ? { 'data-worker-row': e.worker.childId, 'data-worker-state': e.worker.state } : {})}
       // ticket 1600: Esc closes the row's detail in place and puts focus back on the row.
       onKeyDown={(ev) => { if (ev.key === 'Escape' && expanded) { ev.stopPropagation(); onOpen(e.key); titleBtn.current?.focus(); } }}
-      className="flex min-w-0 flex-col gap-1.5 border-b border-border px-3 py-3">
-      <div className="flex min-w-0 items-center gap-2">
-        <RunDot state={dotState(e)} label={e.word} />
-        <CliMark session={mark as never} always bare size="sm" surface="panel" />
-        {e.run
-          ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={nameButton} aria-label={AGENT_RUNS.openRun(e.title)} aria-expanded={expanded ?? false} onClick={() => onOpen(e.key)}>{name}</Button>
-          : e.worker?.sessionId
-            // ticket 1600: a Worker's row opens its chat (the Worker chat), like the Open button under it.
-            ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-title data-worker-title className={nameButton} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => { void actions.openChat(projectId, e.worker!.sessionId!); }}>{name}</Button>
-            : compact ? <span data-run-title className="min-w-0 flex-1 wrap-anywhere text-foreground">{e.title}</span> : <Truncate text={e.title} data-run-title className="min-w-0 text-foreground" />}
-        {compact ? null : <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>}
-        {compact ? null : <span className="flex-1" />}
+      {...revealGroup()} className="flex min-w-0 flex-col gap-1.5 py-1">
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <span className="mt-0.5 inline-grid size-icon-status shrink-0 place-items-center"><RunMark state={e.state} label={e.word} /></span>
+        <Tooltip label={identity.text} describe={false} className="min-w-0 flex-1">
+          {e.run
+            ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={press} aria-label={AGENT_RUNS.openRun(e.title)} aria-description={[sub, identity.text].filter(Boolean).join(' · ')} aria-expanded={expanded ?? false} onClick={() => onOpen(e.key)}>{two}</Button>
+            : e.worker?.sessionId
+              // ticket 1600: a Worker's row opens its chat (the Worker chat), like the Open button under it.
+              ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-title data-worker-title className={press} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => { void actions.openChat(projectId, e.worker!.sessionId!); }}>{two}</Button>
+              : <span data-run-title className="flex min-w-0 flex-1">{two}</span>}
+        </Tooltip>
         {e.flag === 'stuck' ? <span data-roster-mark="stuck" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.stuck}</span> : null}
         {e.flag === 'failing' ? <span data-roster-mark="failing" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.failing(e.failedSteps)}</span> : null}
-        {compact ? null : end}
+        {end}
+        <span data-run-time data-roster-ran className="shrink-0 text-caption/5 tabular-nums text-subtle-foreground" aria-label={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : formatDuration(e.ranMs)}</span>
+        {e.run || e.worker?.sessionId ? <ChevronRight aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground" /> : null}
       </div>
-      <div className="flex min-w-0 flex-col gap-1.5 pl-6">
-        <p className="min-w-0 truncate" data-run-line><span className={cn('font-medium', tone)}>{verb}</span>{e.line ? <span className="text-muted-foreground">{` · ${e.line}`}</span> : null}</p>
-        {compact ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="flex min-w-0 flex-1 items-center gap-1.5 type-meta text-muted-foreground" data-roster-identity-line>
-            <Truncate text={identity.text} data-roster-identity className="min-w-0" />
-            <span className="shrink-0 tabular-nums" data-roster-ran aria-label={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : ageOf(e.ranMs)}</span>
-          </p>
-          {end}
-          </div>
-        ) : (
-          <>
-            <Facts e={e} at={at} />
-            <Keys e={e} projectId={projectId} chat={chat} />
-          </>
-        )}
-        {/* ticket 1600: a Worker row (it has no in-place detail: its title opens its chat) keeps the panel's facts and keys on the row. */}
-        {compact && e.worker ? <><Facts e={e} at={at} inline /><Keys e={e} projectId={projectId} chat={chat} /></> : null}
-        {e.worker ? <WorkerActions row={e.worker} w={w} /> : null}
-        {below}
-        {expanded ? detail : null}
-      </div>
+      {e.worker || below || expanded ? (
+        <div className="flex min-w-0 flex-col gap-1.5 pl-5">
+          {e.worker ? <><p className="type-meta text-muted-foreground" data-roster-identity>{identity.text}</p><Facts e={e} at={at} inline /><Keys e={e} projectId={projectId} chat={chat} /><WorkerActions row={e.worker} w={w} /></> : null}
+          {below}
+          {expanded ? <>{e.worker ? null : <p className="type-meta text-muted-foreground" data-roster-identity>{identity.text}</p>}{detail}</> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

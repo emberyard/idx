@@ -1,3 +1,4 @@
+import { layout } from '@idx/tokens';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { cn } from '../lib/cn';
@@ -70,13 +71,15 @@ export interface PopoverProps {
   role?: 'dialog' | 'presentation';
   /** The panel is at least as wide as its anchor (a `Select`'s list). */
   matchAnchorWidth?: boolean;
+  /** A menu that opens from its own button, with the menu's gap, over whatever box holds the button (the model list, the context popover). */
+  fromAnchor?: boolean;
 }
-export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom', align = 'start', focus = 'in', initialFocusRef, className, id, children, role = 'dialog', matchAnchorWidth = false }: PopoverProps) {
+export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom', align = 'start', focus = 'in', initialFocusRef, className, id, children, role = 'dialog', matchAnchorWidth = false, fromAnchor = false }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
   const { fade, onScroll } = useEdgeFadeY(panel, mounted);
   const fallbackId = useId();
-  const pos = useFloating(anchorRef, panel, mounted, { side, align, avoid: true, onLost: () => { if (open) onOpenChange(false); } });
+  const pos = useFloating(anchorRef, panel, mounted, { side, align, ...(fromAnchor ? { gap: layout.menuFromButton } : { avoid: true }), onLost: () => { if (open) onOpenChange(false); } });
   useOverlayRegistration(open, panel);
   const [anchorWidth, setAnchorWidth] = useState<number | undefined>(undefined);
   useEffect(() => { if (open && matchAnchorWidth) setAnchorWidth(anchorRef.current?.getBoundingClientRect().width); }, [open, matchAnchorWidth, anchorRef]);

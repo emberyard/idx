@@ -24,7 +24,7 @@ export function PausedRow({ item, sessionId }: { item: Extract<TimelineItem, { k
   const run = (act: () => Promise<unknown>) => { setBusy(true); void act().finally(() => setBusy(false)); };
   return (
     <div data-paused-id={item.id} data-testid="paused-message" className="flex flex-col items-end gap-1">
-      <div data-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-border bg-message px-4 py-2.5 text-read text-foreground">
+      <div data-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-dashed border-border bg-message px-4 py-2 text-read text-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} />
         <SentText text={item.text} muted />
       </div>

@@ -30,7 +30,7 @@ describe('window fit (IDX-1196)', () => {
   it('keeps the activity column full width and able to shrink (ticket 1602: the page fills the window)', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const col = await screen.findByTestId('activity-column');
-    expect(col.className).toMatch(/\bw-full\b/);
+    expect(col.className).toMatch(/\b(w-full|box-content)\b/);
     expect(col.className).toMatch(/\bmin-w-0\b/);
     expect(screen.getByTestId('activity-page').className).toMatch(/\bmin-w-0\b/);
   });

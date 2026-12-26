@@ -66,7 +66,8 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', (
 
   it('Switch agent opens the model list on Work, its first row highlighted; picking Work through the account control asks the account-move warning', async () => {
     const { user } = render(true);
-    await user.click(screen.getByTestId('limit-handoff'));
+    await user.click(screen.getByTestId('limit-more'));
+    await user.click(screen.getByRole('menuitem', { name: /^Switch agent/ }));
     await screen.findByRole('dialog', { name: C.label });
     const first = trayGroups(C.current)[0];
     expect(first?.label).toBe('Claude \u00b7 Work');

@@ -10,6 +10,7 @@ import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { dropMac, forgetSent, liveMac, macBack } from './liveMac';
 import { phoneOutbox } from './queue';
+import { cardIs, roomIs } from './requestCard';
 import { useApp } from '../src/store';
 import { MOTION, PALETTES } from '../src/theme';
 
@@ -87,13 +88,13 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/FAIL gateway.test.ts/);
   });
 
-  it('Stop is a round neutral button with a square (phone v2: no word), named Stop for VoiceOver, never red', async () => {
+  it('Stop is a neutral button with a square and the word, never red (ticket 2038)', async () => {
     setup([], on, { status: 'working' });
     await view(fakeConn().conn);
     const stop = screen.getByTestId('stop');
     expect(stop).toHaveAccessibleName('Stop');
-    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string; width: number; borderRadius: number };
-    expect(flat.borderRadius).toBeGreaterThanOrEqual(flat.width / 2);
+    expect(stop).toHaveTextContent('Stop');
+    const flat = StyleSheet.flatten(stop.props.style) as { backgroundColor?: string };
     expect(flat.backgroundColor).not.toBe(PALETTES.light['danger-surface']);
     expect(flat.backgroundColor).not.toBe(PALETTES.dark['danger-surface']);
   });
@@ -178,12 +179,9 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('permission-scroll')).toBeTruthy();
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
-    // Allow is offered once the capped card is measured with nothing scrolled out of it.
-    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_WORDS.buttons.review);
-    await act(async () => {
-      fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 150 } } });
-      fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, 150);
-    });
+    // Allow counts once the card is measured with all of the command on the screen.
+    await roomIs(600);
+    await cardIs(120);
     expect(screen.getByTestId('allow')).toHaveTextContent('Allow tests');
     expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
     expect(screen.queryByText(/always/i)).toBeNull();
@@ -193,46 +191,42 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]);
   });
 
-  it('ticket 1929: Other answer can be typed with the keyboard up, and the words are what is sent', async () => {
+  it('another answer is typed in the message box, and the words are what is sent (tickets 1929, 2039)', async () => {
     const handlers: Record<string, Array<(e: object) => void>> = {};
     const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: (e: object) => void) => { (handlers[name] ??= []).push(fn); return { remove: () => undefined }; }) as never);
     setup([perm('q1', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which branch?', options: [{ label: 'main' }, { label: 'dev' }] }] } } as never)], on);
     const { conn, calls } = fakeConn();
     await view(conn);
     await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
-    await act(async () => { fireEvent.changeText(screen.getByTestId('question-other'), 'release'); });
-    await act(async () => { handlers.keyboardWillHide?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
-    await act(async () => { handlers.keyboardWillShow?.forEach((f) => f({ endCoordinates: { height: 336 } })); });
-    expect(screen.getByTestId('question-other').props.value).toBe('release');
-    await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
+    expect(screen.queryByTestId('question-other')).toBeNull(); // the message box is the one place to type (ticket 2039)
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'release'); });
+    expect(screen.getByTestId('send')).toHaveTextContent('Send answer');
+    await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ permissionId: 'q1', answers: { 'Which branch?': 'release' } });
     spy.mockRestore();
   });
 
-  it('medium, command cut off on the card: Allow opens a sheet with the whole command; only that button sends (IDX-1343)', async () => {
+  it('medium, a command that does not fit: Review, and nothing is sent from the card', async () => {
     const cut = Array.from({ length: 12 }, (_, i) => `pnpm --filter pkg-${i} run build`).join('\n');
-    setup([perm('p1', 'caution', { input: { command: cut } })], on);
+    setup([perm('p7', 'caution', { input: { command: cut } })], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.getByTestId('risk-pill')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command-text').props.accessibilityLabel).toMatch(/pkg-11/); // the command itself; what is drawn holds its words together
+    await roomIs(500);
+    await cardIs(450);
+    await cardIs(430);
+    expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_WORDS.buttons.review);
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
-    await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
-    expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
-  it('serious: the card says Review (not Allow); one tap on Allow in the sheet sends it (IDX-1343: no hold)', async () => {
+  it('serious: the card says Review (not Allow) and sends nothing by itself', async () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
-    await fireEvent.press(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-serious-command-text').props.accessibilityLabel).toBe('pnpm -r test');
+    await act(async () => { await fireEvent.press(screen.getByTestId('allow')); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
-    await act(async () => { await fireEvent.press(screen.getByTestId('allow-confirm-send')); });
-    expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
 
   for (const level of ['safe', 'caution', 'serious'] as const) {

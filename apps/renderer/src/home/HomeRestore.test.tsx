@@ -59,9 +59,7 @@ describe('restore (IDX-25)', () => {
     mockMatchMedia(() => true);
     render(<App client={host([])} store={createIdxStore('w1')} />);
     expect(await screen.findByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByTestId('projects-head-menu'), { button: 0, ctrlKey: false });
-    fireEvent.click(screen.getByTestId('projects-head-menu'));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Projects/ }));
+    fireEvent.click(screen.getByTestId('projects-page')); // ticket 2030: the Projects page is a button on the heading
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-projects');

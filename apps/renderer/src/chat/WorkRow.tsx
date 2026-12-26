@@ -122,8 +122,9 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   if (empty && item.live && !exp) return null;
   // ticket 1643: a live run with no tool step yet (only a thought) has no label to show: a fold with a bare chevron says nothing. The live line says Thinking.
   if (item.live && steps === 0 && files === 0 && !exp) return null;
-  const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
+  // ticket 1940, 2031: cost, model and what the agent expected are on hover; the line only says "over" when it ran well past that.
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
+  const usageTitle = [item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '', expectedTitle].filter(Boolean).join('\n');
   // v5: a running block never names its step: the one running line at the foot of the thread says it. The dot between parts: none before the first.
   const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
@@ -143,7 +144,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     </p>
   ) : (
     <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta -my-1 justify-start min-w-0 max-w-full shrink text-subtle-foreground', STEP_GRID.button)}>
+      {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('text-meta -my-1 justify-start gap-1 min-w-0 max-w-full shrink text-subtle-foreground', STEP_GRID.button)}>
+      {empty ? null : <FoldChevron open={fold.open} className="size-icon-sm! text-subtle-foreground" />}
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}
@@ -174,19 +176,9 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
           </>
         )}
+        {exp?.over ? <span data-expected="over">{` \u00b7 ${TURN_ACTUALS.expected.over}`}</span> : null}
         {item.modelNote ? <span data-model-moved>{` \u00b7 ${item.modelNote}`}</span> : null}
       </span>
-      {exp && expectedTitle ? (
-        // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
-        <Tooltip label={expectedTitle}>
-          <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} aria-description={expectedTitle}
-            className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-border text-foreground' : 'border-border')}>
-            {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
-          </span>
-        </Tooltip>
-      ) : null}
-      {/* v5: the fold's chevron sits at the end of the line, after the words. */}
-      {empty ? null : <FoldChevron open={fold.open} size="sm" className="text-subtle-foreground" />}
       {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
     </Button>
   );

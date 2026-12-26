@@ -17,7 +17,7 @@ export const ALLOW_ALL_SAFE = {
     button: (n: number): string => `Allow ${n} low-risk`,
     buttonHint: 'Allow every waiting request the judge rated Low risk. You see the list first.',
     confirmTitle: (n: number): string => `Allow ${n} low-risk ${n === 1 ? 'request' : 'requests'}?`,
-    confirmNote: 'Only requests rated Low risk are listed. Anything that arrives now is not included.',
+    confirmNote: 'Anything that arrives now is not included.',
     confirmCancel: 'Not now',
     confirmGo: (n: number): string => `Allow ${n}`,
     pick: (what: string): string => `Include ${what}`,

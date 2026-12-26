@@ -5,7 +5,7 @@
   "activity/WorklogCards.tsx": 1,
   "agentruns/AgentsRoster.tsx": 1,
   "app/TerminalDraftStart.tsx": 1,
-  "app/regions.ts": 3,
+  "app/regions.ts": 2,
   "app/useGlobalShortcuts.ts": 1,
   "approval/HighRiskArrivals.tsx": 1,
   "approval/parts.tsx": 2,
@@ -28,7 +28,6 @@
   "composer/switcher/ModelSwitcher.tsx": 11,
   "details/MemoryView.tsx": 1,
   "details/useDetails.ts": 1,
-  "inbox/NeedsRow.tsx": 1,
   "keys/ShortcutsGuide.tsx": 2,
   "lessons/Lessons.tsx": 2,
   "links/LinkParts.tsx": 4,
@@ -77,6 +76,6 @@
   "ui/StopConfirm.tsx": 2,
   "ui/TabPicker.tsx": 2,
   "ui/Tabs.tsx": 2,
-  "ui/focus.ts": 8,
+  "ui/focus.ts": 9,
   "yantra-import/YantraPicker.tsx": 1
 }

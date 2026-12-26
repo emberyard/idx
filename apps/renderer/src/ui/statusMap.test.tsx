@@ -1,6 +1,6 @@
 import { CHAT_PILL } from '#config';
 import { COLOR_ROLES } from '@idx/tokens';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CommandPalette } from '../palette/CommandPalette';
 import { AppShell } from '../shell/AppShell';
@@ -193,11 +193,13 @@ describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar r
     // ticket 1941: the palette pushes no Needs you group; a waiting chat is an ordinary chat row wearing its mark.
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     const palette = screen.getByRole('dialog', { name: 'Search' });
+    fireEvent.keyDown(within(palette).getByRole('textbox'), { key: 'Tab' }); // ticket 2048: the empty box shows four chats; the Chats filter shows them all
     for (const [id, want] of Object.entries(WAITING)) {
       const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
       const paletteRow = within(palette).getByRole('option', { name: new RegExp(sessions[id as keyof typeof sessions].title) });
-      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
+      // ticket 2043: the palette draws the sidebar's own row mark, so one state has one mark on the screen.
+      expect(paletteRow.querySelector('[data-row-mark-kind]'), `palette: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
     }
   });
   it('Needs you is amber in no more than one shape per risk and never blue, teal or a second amber token', () => {

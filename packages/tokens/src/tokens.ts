@@ -56,7 +56,7 @@ export const COLOR_ROLES = [
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-header-foreground', 'sidebar-border',
   'sidebar-row-hover', 'sidebar-row-active', 'sidebar-guide',
   'tab-active', 'project-icon',
-  'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong', 'composer',
+  'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'composer',
   'scrollbar-thumb', 'scrollbar-thumb-hover',
   'status-working', 'status-approval', 'status-done', 'status-error', 'status-idle',
   'attn-needs', 'attn-needs-foreground', 'attn-error', 'attn-error-foreground', 'attn-running',
@@ -85,8 +85,9 @@ export type ColorRole = (typeof COLOR_ROLES)[number];
 const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
   'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.09),
-  'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
-  'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
+  /* Ticket 2034: added and removed lines are the ok and danger colours, quietly: a tint of each, its text ink for the sign and count. */
+  'diff-add': oklch(0.82, 0.11, 152), 'diff-add-surface': tint('ok', 12),
+  'diff-del': oklch(0.8, 0.11, 20), 'diff-del-surface': tint('danger', 14),
   /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
   'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
@@ -164,9 +165,12 @@ const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map(
  * Hues of the context bar's kinds. None may sit in the red or amber band (hue 10 to 95: danger is 22, attn is 57 to 72), because a kind of
  * context is not a state: colour must never mean "warning" on one meter and "kind of content" on the next (IDX-1541).
  */
-export const CONTEXT_HUES = { messages: 255, memory: 210, servers: 155, tools: 120 } as const;
+export const CONTEXT_HUES = { messages: 240, memory: 140, servers: 280, tools: 190 } as const;
+/** Ticket 2034: soft. Tool servers sit in the blue-to-violet band, so their chroma stays at the no-purple limit. */
+const step = (v: number): number => Math.round(v * 1000) / 1000;
 const contextSeries = (l: number, c: number) => ({
-  'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(l, c, CONTEXT_HUES.memory), 'context-servers': oklch(l, c, CONTEXT_HUES.servers), 'context-tools': oklch(l + 0.04, c, CONTEXT_HUES.tools),
+  'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(step(l + 0.02), step(c - 0.01), CONTEXT_HUES.memory),
+  'context-servers': oklch(step(l - 0.02), NO_PURPLE.maxChroma, CONTEXT_HUES.servers), 'context-tools': oklch(l, c, CONTEXT_HUES.tools),
 });
 /**
  * Ticket 1783: the Files tree's git colours, the way VS Code reads them (modified ochre, added and untracked green, deleted red, renamed teal,
@@ -212,14 +216,13 @@ const meaning = {
   dark: {
     danger: oklch(0.7, 0.16, 22), 'danger-text': oklch(0.8, 0.11, 20), 'danger-surface': tint('danger', 16),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
-    attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35), 'on-attn': oklch(0.2, 0.01, 85),
+    attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 14), 'attn-border': tint('attn', 35), 'on-attn': oklch(0.2, 0.01, 85),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.735, 0.073, FOCUS_HUE), 'focus-text': oklch(0.8, 0.07, FOCUS_HUE),
-    /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the primary action, the selected sidebar row and the active tab paint it. */
-    /* IDX-1259 r2: the button fill is a deeper, richer steel blue with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
-       the tab underline and the selected-row tint (`focus`), and `accent-text`. `accent-strong` is the pressed / hold-to-allow fill. */
+    /* IDX-1259: the one accent IS the focus blue (#7fb0d3 on dark). Only the selected sidebar row and the active tab paint it: a button is ink (ticket 2047). */
+    /* `accent-solid` fills a selected choice of the web phone, with near-white text (4.58:1); the light #7fb0d3 step stays the focus ring,
+       the tab underline and the selected-row tint (`focus`), and `accent-text`. */
     'accent-solid': oklch(0.55, 0.1, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('focus', 22),
-    'accent-strong': oklch(0.45, 0.1, FOCUS_HUE),
     'accent-text': oklch(0.8, 0.07, FOCUS_HUE),
     /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
     'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
@@ -232,7 +235,6 @@ const meaning = {
     focus: oklch(0.46, 0.072, FOCUS_HUE), 'focus-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* IDX-1259: deep steel blue #2f5d7c, the light accent (and focus). */
     'accent-solid': oklch(0.46, 0.072, FOCUS_HUE), 'accent-on': oklch(0.985, 0.004, 85), 'accent-surface': tint('accent-solid', 14),
-    'accent-strong': oklch(0.36, 0.07, FOCUS_HUE),
     'accent-text': oklch(0.44, 0.075, FOCUS_HUE),
     /* Warm ink over any surface: hover 6.5%, pressed 9%, selected 13%: hover >= 1.06, selected >= 1.25 against the surface. */
     'overlay-hover': oklch(0.3, 0.02, NH, 0.065), 'overlay-pressed': oklch(0.3, 0.02, NH, 0.09), 'overlay-selected': oklch(0.3, 0.02, NH, 0.13),
@@ -290,7 +292,7 @@ const light: Table = {
   ...gitColours(0.45, 0.12),
   ...cliBrandOthers('light'),
   ...chartSeries(0.55, 0.13),
-  ...contextSeries(0.56, 0.15),
+  ...contextSeries(0.56, 0.1),
   'context-other': n(0.6, 0.01),
 };
 const dark: Table = {
@@ -329,7 +331,7 @@ const dark: Table = {
   border: n(0.97, 0.004, 0.12), separator: n(0.97, 0.004, 0.06), input: n(0.97, 0.004, 0.16),
   /* The rim of a floating surface (menu, popover, tooltip). The measured reference draws it at about 3% white and lets the shadow
      carry the edge; a full 12% hairline read as a bright frame. 6% stays visible over a code well and on the lifted popover. */
-  'popover-border': n(0.97, 0.004, 0.1),
+  'popover-border': n(0.97, 0.004, 0.12),
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
@@ -353,8 +355,8 @@ const dark: Table = {
   ...gitColours(0.78, 0.12),
   ...cliBrandOthers('dark'),
   ...chartSeries(0.76, 0.11),
-  ...contextSeries(0.7, 0.14),
-  'context-other': n(0.58, 0.01),
+  ...contextSeries(0.7, 0.08),
+  'context-other': n(0.6, 0.01),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {
@@ -483,13 +485,12 @@ export const ios = {
   button: '50px',
   /** Alpha of the tinted button fill (iOS "tinted" style) and of list separators. */
   tintAlpha: 0.16,
-  separatorAlpha: 0.7,
   /**
    * Motion (ms). `fast` presses and toggles, `base` sheets and screen pushes, `slow` the hold-to-allow fill on a serious request.
    * With Reduce Motion on, slides become cross-fades of `fast` length and nothing moves sideways.
    */
 } as const satisfies {
-  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number; separatorAlpha: number;
+  text: Record<string, readonly [string, string]>; weight: Record<string, '400' | '500' | '600' | '700'>; mono: string; maxFontScale: number; chromeFontScale: number; codeFontScale: number; button: string; tintAlpha: number;
 };
 
 /**
@@ -526,7 +527,7 @@ export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
-  topbar: '44px', 'chat-header': '46px', 'group-header': '42px', 'details-col': '300px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
+  topbar: '44px', 'chat-header': '46px', 'group-header': '40px', 'details-col': '400px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
   sidebar: '268px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
@@ -538,7 +539,7 @@ export const size = {
   'sidebar-r1': '28px', 'sidebar-r2': '16px', 'sidebar-r-gap': '4px',
   'menu-item': '32px', 'menu-min': '200px', badge: '20px', pill: '20px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
-  'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
+  'switch-w': '36px', 'switch-h': '24px', 'switch-thumb': '20px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
   /** Design v5: the state dot at the end of a sidebar chat row (needs you, failed): 7 px, between the 6 px roll-up dot and the 12 px status box. */
   'dot-state': '7px',
@@ -581,6 +582,11 @@ export const size = {
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
   'panel-rail': '44px',
+  /**
+   * Ticket 2026 (the new look, one desk and one sheet; drawn lane by lane): the sheet's one header and the bar over it that says the chat's
+   * state, the pill's height, the left edge of all text in a chat column (boxes and cards stand at 0), and how far a chat sits in under its project.
+   */
+  'sheet-header': '56px', 'state-bar': '3px', 'state-pill': '24px', 'text-edge': '17px', 'chat-indent': '16px', 'project-gap': '8px',
   /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
   'risk-stripe': '3px', 'code-well-max': '240px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', /** ticket 1778: the Files tree's default width, and the least and most the divider allows (FILES_PANEL.tree holds the same numbers). */
@@ -608,7 +614,7 @@ export const size = {
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   /** IDX-1327: ⌘K is wide enough to read a line of a message: 60% of the window, at most 880 (it was a fixed 560 at every window size). */
-  palette: 'min(680px, calc(100vw - 48px))', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width (ticket 1899: it fits in the free space beside the reading column at 1440). */ toast: '320px', 'tooltip-max': '280px',
+  palette: 'min(760px, calc(100vw - 48px))', /** ticket 2043: the All chats page's one column. */ 'all-chats': '960px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', 'chat-menu': '264px', /** A toast's max width (ticket 1899: it fits in the free space beside the reading column at 1440). */ toast: '320px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** IDX-1259: a page's empty state (text beside a small example of the page in use). */
@@ -630,7 +636,7 @@ export const size = {
   /** IDX-1191: tallest resting field-plus-tools row. A min-height of this (or more) opens a dead band above the tools. */
   'composer-slab': '72px',
   'composer-max': '320px', attachment: '44px',
-  'empty-tile': '36px', 'palette-top': 'clamp(48px, 14vh, 200px)',
+  'empty-tile': '36px', 'palette-top': 'clamp(48px, 10.7vh, 200px)', 'dialog-top': 'clamp(48px, 14vh, 200px)',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
   /** IDX-624 Settings ▸ Phone: the pairing QR code (large enough for a phone camera at arm's length). */
@@ -673,11 +679,17 @@ export const size = {
 export const breakpoints = { wide: 900, huge: 2000 } as const;
 
 /**
+ * Ticket 2026: the sidebar's own width by window width (CSS px, after Display size), widest last, until the person drags it: their width always wins.
+ * Measured on the drawings with 6 projects and 17 chats: whole titles need this much.
+ */
+export const sidebarWidths = [{ from: 0, width: 256 }, { from: 1100, width: 320 }, { from: 1440, width: 360 }, { from: 2200, width: 420 }, { from: 2900, width: 460 }] as const;
+
+/**
  * Numeric layout values used by positioning code (px). `floatTopInset` keeps floating layers (menus, tooltips,
  * dialogs) below the top bar: the macOS window buttons draw over that strip and it is a window-drag area, so a menu
  * row there would be hidden or unclickable (IDX-82). It is the `topbar` height.
  */
-export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
+export const layout = { floatOffset: 6, menuFromButton: 8, viewportMargin: 8, floatTopInset: Number.parseInt(size.topbar, 10) } as const;
 
 /**
  * The ONE set of movement, used by the Mac and the iPhone (ticket 2016). Times in ms, curves as cubic-bezier control points.

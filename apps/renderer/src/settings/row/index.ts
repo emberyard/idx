@@ -1,2 +1,2 @@
-export { PageContext, PageTitleContext, ActionRow, AdvancedFold, MoreRow, BETA_SECTION, DangerRow, KeysRow, ListRow, ListToggleRow, OpenListRow, useOpenWhenRevealed, NumberRow, ResetSlot, SegmentedRow, SelectRow, Section, Sections, SettingRow, SwitchRow, TextRow, type Choice, type SettingRowProps } from './rows';
+export { FlatSections, PageContext, PageTitleContext, ActionRow, AdvancedFold, MoreRow, BETA_SECTION, DangerRow, KeysRow, ListRow, ListToggleRow, OpenListRow, useOpenWhenRevealed, NumberRow, ResetSlot, SegmentedRow, SelectRow, Section, Sections, SettingRow, SwitchRow, TextRow, type Choice, type SettingRowProps } from './rows';
 export { HostSettingsProvider, NULL_IS_ON, slotOf, useHomeValue, useHostSettings, type Encoding, type HomeValue } from './homeValue';

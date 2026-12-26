@@ -20,9 +20,9 @@ export interface PageHeaderProps {
 export function PageHeader({ title, description, actions, tabs, testId, className }: PageHeaderProps) {
   return (
     <header data-kit="page-header" data-testid={testId} className={cn('flex flex-col gap-3', className)}>
-      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="mr-auto flex min-w-0 flex-col gap-1">
-          <h1 className="page-title">{title}</h1>
+          <h1 className="section-title">{title}</h1>
           {description ? <div data-page-description className="type-meta text-muted-foreground">{description}</div> : null}
         </div>
         {actions ? <div data-page-actions className="flex flex-wrap items-center gap-2">{actions}</div> : null}

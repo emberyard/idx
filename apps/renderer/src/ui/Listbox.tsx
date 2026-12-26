@@ -6,7 +6,7 @@ import { Kbd } from './Kbd';
 import { ModelNameEnd } from './ModelName';
 import { Tooltip } from './Tooltip';
 
-export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 1770: a quiet muted suffix right after the label (the palette's project name); it gives way before the label does. */ suffix?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
+export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 1770: a quiet muted suffix right after the label (the palette's project name); it gives way before the label does. */ suffix?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string; /** ticket 2043: a short muted line that does something ("Show N more"), not a result. `first` stands a gap below the results, `next` follows another quiet line. */ quiet?: 'first' | 'next'; /** ticket 2043: the label is never cut: it takes the lines it needs, `trail` and `tag` follow its last word, `aside` and `meta` stay in their columns. */ wrap?: boolean }
 
 function enabledIds(options: readonly ListboxOption[]): string[] {
   return options.filter((o) => !o.disabled).map((o) => o.id);
@@ -98,7 +98,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
     <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="flex items-baseline gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
+          {g ? <div className="flex items-baseline gap-2 px-2 pb-0.5 pt-1.5 sidebar-head text-subtle-foreground">{groupIcon?.(g) ?? null}<span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}
@@ -110,10 +110,23 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
               data-two-line={o.second ? true : undefined}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) data-two-line:items-start data-two-line:py-1.5 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              data-wrap={o.wrap || undefined}
+              className={cn("group/opt flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) data-two-line:items-start data-two-line:py-1.5 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground",
+                o.quiet && 'min-h-0 py-0 text-caption text-muted-foreground', o.quiet === 'first' && 'mt-2',
+                o.wrap && 'py-1.25 data-two-line:min-h-12 data-two-line:items-center data-two-line:py-1.25 [&_mark]:bg-transparent [&_[data-option-second]_mark]:font-semibold')}
             >
               {o.icon}
-              {o.second ? (
+              {o.wrap ? (
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="type-ui min-w-0 [overflow-wrap:anywhere]">
+                    <span data-option-title>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
+                    {o.trail ? <> {o.trail}</> : null}
+                    {o.tag ? <> <Badge>{o.tag}</Badge></> : null}
+                  </span>
+                  {o.description ? <span className="min-w-0 truncate type-meta text-muted-foreground">{o.description}</span> : null}
+                  {o.second ? <span data-option-second className="min-w-0 truncate type-meta text-subtle-foreground group-aria-selected/opt:text-muted-foreground">{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span> : null}
+                </span>
+              ) : o.second ? (
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex min-w-0 items-center gap-2">
                     {titleOf(o, query, o.description || o.suffix ? 'min-w-0 truncate' : 'min-w-0 flex-1 truncate', tipActive && o.id === activeId)}
@@ -150,7 +163,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                 </>
               )}
               {o.aside}
-              {o.meta && !(o.fit === 'model' && !o.second && !o.description) ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
+              {o.meta && !o.wrap && !(o.fit === 'model' && !o.second && !o.description) ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}

@@ -1,5 +1,5 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
-import { withPlainFailure } from '@idx/protocol/config-plain-failure';
+import { PLAIN_FAILURE, withPlainFailure } from '@idx/protocol/config-plain-failure';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, openCodeFailureOf, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { redactCliOutput } from '@idx/protocol/observability';
@@ -10,7 +10,7 @@ import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useSignIn } from '../accounts/signin';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
-import { plainSendFailure } from '../lib/plainError';
+import { errorLineOf, plainSendFailure } from '../lib/plainError';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -213,6 +213,8 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
     : signIn === 'signed-in' ? (asked ? SIGN_IN_STOP.copy.signedInNow(accountName) : SIGN_IN_STOP.copy.stillSignedIn(accountName))
     : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
     : SIGN_IN_STOP.copy.couldNotCheck(accountName);
+  // ticket 2047: where the reason only says that it stopped, the agent's own first error line stands under it. The rest stays behind Details.
+  const said = kind === 'plain' && (reason === STOP_ERROR.fallback || reason === PLAIN_FAILURE.crashed) ? errorLineOf(message) : '';
   const retryable = !refused && stopIsRetryable(message);
   const [continuing, setContinuing] = useState(false);
   const continueHere = () => { setContinuing(true); void actions.continueOnSignIn(sessionId).finally(() => setContinuing(false)); };
@@ -236,6 +238,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
           <p data-testid="stop-reason" className="type-read text-foreground-strong">{refused ? message : reason}</p>
+          {said && said !== reason ? <p data-testid="stop-first-line" className="mt-1 type-ui wrap-anywhere text-muted-foreground">{said}</p> : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {kind === 'othersignin' ? (
               <Tooltip label={SIGN_IN_SWITCH.hint}><Button size="sm" variant="primary" data-testid="stop-continue-sign-in" disabled={continuing} aria-busy={continuing} onClick={continueHere}>{SIGN_IN_SWITCH.button}</Button></Tooltip>

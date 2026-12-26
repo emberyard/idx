@@ -1,5 +1,6 @@
 import { FOCUS_NAV } from '#config';
 import { sidebarStop } from '../sidebar/roving';
+import { focusQuietly } from '../ui/focus';
 
 /**
  * ticket 1183 (UX-59): F6 / Shift+F6 walk the window's areas, as Claude desktop does: the sidebar, the chat, the message box, the right panel.
@@ -85,13 +86,13 @@ export function focusMainSoon(): void {
       const main = document.querySelector<HTMLElement>('main');
       // One selector at a time: a comma list picks the first in the page, which was the header's "Allow all safe" (Enter then started it).
       // ticket 2002: never a button that makes something (Return made a new folder on Projects): there the search field takes the keyboard.
-      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"]')
+      return main?.querySelector<HTMLElement>('[data-testid="home-needs-row"] [data-row-open]')
         ?? main?.querySelector<HTMLElement>('input[data-browser-search]')
         ?? main?.querySelector<HTMLElement>('button:not([disabled]):not([data-testid="allow-all-safe"]):not([data-makes]), a[href], input:not([disabled]), [tabindex="0"]')
         ?? null;
     },
     FOCUS_NAV.viewFocusFrames,
-    (el) => el.focus(),
+    focusQuietly,
   );
 }
 

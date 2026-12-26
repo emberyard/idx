@@ -172,20 +172,18 @@ describe('IDX-1600 the Work list (the one list of agents)', () => {
     fireEvent.click(row.querySelector('[data-run-row]')!);
     expect(document.querySelector('[data-work-detail="s"] [data-roster-tokens]')).toHaveTextContent('Not reported in');
   });
-  it('Stop all helpers is in the tab\'s own menu, asks first, and stops every working agent by its task', async () => {
+  it('Stop helpers is in the list\'s head line, asks first, and stops every working agent by its task', async () => {
     const { user, client } = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });
-    await user.click(screen.getByRole('button', { name: 'Helper options' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Stop all helpers' }));
+    await user.click(screen.getByRole('button', { name: 'Stop helpers' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(screen.getByText('Stop the 2 running helpers? Work so far is kept.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('group', { name: /Stop the 2/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.filter((c) => c.method === 'session.stopTask').map((c) => (c.params as { taskId: string }).taskId).sort()).toEqual(['k-n', 'k-w']);
   });
-  it('has no Stop all helpers to choose when nothing works', async () => {
+  it('has no Stop helpers button when nothing works', async () => {
     const done = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
-    const { user } = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
-    await user.click(screen.getByRole('button', { name: 'Helper options' }));
-    expect(screen.getByRole('menuitem', { name: 'Stop all helpers' })).toHaveAttribute('aria-disabled', 'true');
+    renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
+    expect(screen.queryByRole('button', { name: 'Stop helpers' })).toBeNull();
   });
   it('a click opens the row\'s detail in place, one at a time; Esc closes it and puts focus back on the row', () => {
     renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: stateWith(reply()) });

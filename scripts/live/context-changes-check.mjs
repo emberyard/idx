@@ -67,7 +67,7 @@ try {
   // The chat menu's Context window readout (and its Since last reply section) is still the header popover: the label comes from config, in the menu or under More.
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await sleep(300);
-  await M.eval(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
+  await M.eval(`document.querySelector('[aria-label="Chat menu"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 8000);
   const LABEL = JSON.stringify(CLI_FEATURES.contextMenu);
   const opened = await until('context window row', async () => {

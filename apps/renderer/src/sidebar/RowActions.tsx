@@ -5,6 +5,7 @@ import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
 import { MoreIcon, NewChatIcon } from '../ui/icons';
+import { ROW_MENU_GAP } from './geometry';
 
 export const OPEN_NEW_COLUMN = 'Open beside';
 
@@ -18,7 +19,7 @@ export const OPEN_NEW_COLUMN = 'Open beside';
 export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's second action (a new chat in it): on hover and focus only (ticket 1757: it sits in R2, over the quiet mark). */
-  newChat?: { label: string; keys?: string | undefined; run: () => void; icon?: ReactNode; /** Another row kind's second action (put aside, reviewed). */ testId?: string } | undefined;
+  newChat?: { label: string; keys?: string | undefined; run: () => void; icon?: ReactNode; /** Another row kind's second action (put aside, reviewed, a parent's fold). */ testId?: string; /** It folds what is under the row. */ expanded?: boolean } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -29,11 +30,11 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
 }) {
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
-      <IconButton label={newChat.label} size="xs" variant="quiet" {...(newChat.testId ? {} : { 'data-row-new-chat': '' })} data-testid={newChat.testId ?? 'row-new-chat'} onClick={newChat.run}>{newChat.icon ?? <NewChatIcon />}</IconButton>
+      <IconButton label={newChat.label} size="xs" variant="quiet" {...(newChat.testId ? {} : { 'data-row-new-chat': '' })} data-testid={newChat.testId ?? 'row-new-chat'} aria-expanded={newChat.expanded} onClick={newChat.run}>{newChat.icon ?? <NewChatIcon />}</IconButton>
     </Tooltip>
   ) : null;
   const dots = (
-    <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
+    <DropdownMenu label={label} align={inRow ? 'start' : 'end'} {...(inRow ? { gap: ROW_MENU_GAP, width: 'wide' as const } : {})} open={menuOpen} onOpenChange={onMenuOpenChange}
       entries={menuOpen ? entries() : []}
       trigger={(p) => (
         <IconButton {...p} ref={(el: HTMLButtonElement | null) => {
@@ -49,7 +50,8 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
     // The 24 px targets are wider than their columns (16 and 28): a negative margin keeps the columns' edges the grid's, the buttons overhang into the row's padding.
     return (
       <span data-row-end-actions className="flex items-center gap-(--spacing-sidebar-r-gap)">
-        <Reveal as="span" shown={menuOpen} data-r2-action className="flex size-(--spacing-sidebar-r2) shrink-0 items-center justify-center [&_button]:-mx-1">{newChatButton}</Reveal>
+        {/* ticket 2030: a row with no second action takes no cell for it, so only the menu lies over the name. */}
+        {newChatButton ? <Reveal as="span" shown={menuOpen} data-r2-action className="flex size-(--spacing-sidebar-r2) shrink-0 items-center justify-center [&_button]:-mx-1">{newChatButton}</Reveal> : null}
         <Reveal as="span" shown={menuOpen} data-slot="more" className="flex w-(--spacing-sidebar-r1) shrink-0 items-center justify-end [&_button]:-mr-1">{dots}</Reveal>
       </span>
     );

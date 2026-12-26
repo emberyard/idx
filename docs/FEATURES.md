@@ -597,7 +597,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 |---|---|---|---|---|
 | Activity page | One place for limits, cost, scheduled work and time, with a Today, 7 days, 30 days range. | ✅ done | apps/renderer/src/activity/ActivityPage.tsx | IDX-1165 |
 | Limits region | A card per account with plan windows, an even-pace tick, reset time, Re-check, and metered spend. | ✅ done | apps/renderer/src/activity/LimitsRegion.tsx | IDX-1165 |
-| Limit bar rule | One rule for every plan-limit bar on the desktop and both phone apps (`limitBar` in `limit-view.ts`, numbers in `config-limits.ts`): fill = what is used, words give both ("20% used · 80% left"); OK, Low (20% left or less), nothing left, Reached (only on a real refusal), Not reported (no bar); a bar on every window; one state word per row; the even-pace tick only on Activity; window names from `limitWindowName` on every surface. | ✅ done | packages/protocol/src/limit-view.ts | IDX-1534 |
+| Limit bar rule | One rule for every plan-limit bar on the desktop and both phone apps (`limitBar` in `limit-view.ts`, numbers in `config-limits.ts`): the fill is what is left and the words say the same ("80% left"); OK, Low (20% left or less), nothing left, Reached (only on a real refusal), Not reported (no bar); a bar on every window; one state word per row; the even-pace tick only on Activity; window names from `limitWindowName` on every surface. | ✅ done | packages/protocol/src/limit-view.ts | IDX-1534 |
 | Limit refusal ends when it is over | A "Limit reached" ends at its reset time, on a newer reading that shows room, or on a later real reply from the chat (`chatReach`); text over 600 characters is never read as a refusal; a sub-agent's text is not the chat answering. | ✅ done | apps/renderer/src/accounts/limit.ts | IDX-1541 |
 | Cost region | CLI-reported dollars, by CLI, daily stacked bars, and a breakdown by chat, project, CLI or model; "Not reported" shown. | ✅ done | apps/renderer/src/activity/CostRegion.tsx | IDX-1165 |
 | Breakdown filters | A popover holds the filters; active filters show as chips under the headline. | 🟡 partial | apps/renderer/src/activity/FilterPopover.tsx | IDX-1072 |
@@ -833,7 +833,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Health | Background service uptime, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
+| Health | Uptime of the engine that runs the chats, memory, restarts, chats, terminals, crash reports | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
 | Running now | Lists running processes with stop | ✅ done | apps/renderer/src/settings/RunningNow.tsx |  |
 | Supervisor | Four rules watch for stuck, failing, looping and costly chats; limits per rule | ✅ done | apps/renderer/src/settings/SupervisorCard.tsx | IDX-506 |
 | Approvals log and What Bypass did | Recent approvals and Bypass actions, with always-ask per kind | ✅ done | apps/renderer/src/settings/Diagnostics.tsx | IDX-916 |
@@ -956,9 +956,9 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Inbox tab | Needs you, To review and Working, nothing else; empty says Nothing needs you; New chat field at the foot | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
+| Inbox tab | Needs you, To review and Working, nothing else; every waiting request is a card with its whole command; empty says Nothing needs you | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
 | Chats tab | Search (names and message text), recent chats with one mark each, projects and chats with no project | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1942 |
-| Bottom tab bar | Chats, Inbox (needs-you count), Settings; opens on the tab used last | ✅ done | apps/mobile/src/TabBar.tsx | IDX-1942 |
+| Dock | At the foot of Chats and Inbox: the other page (the Inbox with its needs-you count), New chat and speak; opens on the page used last. Search and Settings are header buttons | ✅ done | apps/mobile/src/NewChatDock.tsx | IDX-2037 |
 | Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
 | Swipe on Inbox row | Skip moves a waiting request to the end; Done marks a result; Later hides a working chat until it replies; a swipe never approves | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
 | Later fold | Chats put off for later, folded at the foot of Chats and of a project, each with Show now | ✅ done | apps/mobile/src/screens/PutAway.tsx | IDX-1943 |

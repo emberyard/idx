@@ -1,6 +1,8 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import type { StreamGrowth } from './streamBlocks';
 import { LazyMarkdown } from './LazyMarkdown';
+import { cn } from '../lib/cn';
+import { codeKeepsRow } from './codeFold';
 import { hidePartialLink, splitStreamBlocks } from './streamBlocks';
 
 /** A finished block: parsed once, then skipped by memo while later blocks stream in. */
@@ -78,12 +80,13 @@ function openFence(tail: string): { lang: string | undefined; code: string } | n
  * it streams (no highlighting churn).
  */
 function CodeShell({ lang, code }: { lang: string | undefined; code: string }) {
+  const bare = !codeKeepsRow(lang, code);
   return (
-    <div data-reveal-group="" data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-md bg-well text-well-foreground">
-      <div data-code-header className="flex h-control-sm items-center pl-3 pr-1 type-caption">
+    <div data-reveal-group="" data-testid="code-block-streaming" data-block className="group/code relative overflow-hidden rounded-md border border-separator bg-well text-well-foreground">
+      <div data-code-header className={cn('flex items-center type-caption', bare ? 'absolute top-2 right-3 h-4' : 'h-control-sm pl-3 pr-1')}>
         <span className="mr-auto min-w-0 truncate text-well-muted">{lang}</span>
       </div>
-      <pre className="code-scroll px-3 pt-1 pb-3 type-code"><code>{code}</code></pre>
+      <pre className={cn('code-scroll px-3 type-code', bare ? 'py-2' : 'pt-1 pb-3')}><code>{code}</code></pre>
     </div>
   );
 }

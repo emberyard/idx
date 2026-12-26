@@ -3,6 +3,8 @@
  * states). Shared ideas keep their old homes (`PHONE_REMOTE`, `PHONE_V2`, `PHONE_CHAT_V2`, `GLOSSARY`); this file holds only what is
  * new, so the phone web app's builder and this one do not edit the same lines. Browser-safe.
  */
+
+import { WORDS } from './config.js';
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export const PHONE_NATIVE = {
@@ -21,8 +23,6 @@ export const PHONE_NATIVE = {
     awayUnreachable: 'Is Tailscale turned on here, and is the Mac awake?',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
-    /** ticket 2024: the one line while the Mac is away. */
-    answerWhenBack: (name: string): string => `${name} is not reachable. Answer when it is back.`,
     pairAgain: 'Pair again',
     openSettings: 'Mac and phone settings',
   },
@@ -45,8 +45,6 @@ export const PHONE_NATIVE = {
     title: 'Inbox',
     newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
     newChatIn: 'New chat in…',
-    welcomeTitle: 'Start your first chat',
-    welcomeHint: 'The Inbox shows Needs you first, then To review, then Working.',
     /** Chats exist, but none moved in the last day (the Recent window). */
     nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
@@ -73,25 +71,25 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
-    moreOptions: 'More options',
     /** IDX-1817 N13: questions one at a time, then a review step (like the desktop card). Pick, then press the button; a tap never sends. */
-    questionStep: (n: number, of: number): string => `Question ${n} of ${of}`,
     questionNext: 'Next',
     questionBack: 'Back',
-    questionReview: 'Review answers',
+    questionReview: WORDS.question.reviewAnswers,
     questionReviewTitle: 'Your answers',
-    questionSendAll: 'Send answers',
+    questionSendAll: WORDS.box.sendAnswers,
     questionNoAnswer: 'No answer yet',
     /** A form cannot be filled in on the phone: say where it waits. */
     formOnMac: 'This is a form. Fill it in on your Mac; it stays waiting there.',
     seriousTitle: 'Read this before you allow it',
-    hold: 'Hold to allow',
+    hold: WORDS.request.hold,
     holding: 'Keep holding…',
     holdHint: 'Press and hold for about a second. Letting go early sends nothing.',
     /** Ticket 2020: under a request's dimmed buttons while the Mac is away. The connection line above already says it is away. */
     answerLater: 'Answer when your Mac is back.',
     offline: 'Your Mac is not reachable. Answer when it is back.',
   },
+  /** Ticket 2026: how long Hold to allow is held on the iPhone, in Review (today one press allows there). */
+  holdMs: 1000,
   /** After the last request of a chat is answered and another chat still waits (IDX-916): one row offers it, never opens it by itself. */
   next: {
     title: 'Next waiting',
@@ -149,6 +147,10 @@ export const PHONE_NATIVE = {
     alertsSaveFailed: 'That change did not save. Try again.',
     loading: 'Loading…',
     removeRow: 'Forget this Mac',
+    forgetHint: 'Asks you to confirm before this phone forgets the Mac.',
+    version: 'Version',
+    versionBoth: (v: string): string => `${v} on iPhone and Mac`,
+    versionEach: (phone: string, mac: string): string => `${phone} on iPhone \u00b7 ${mac} on Mac`,
     /** Ticket 1819: what Forget this Mac really does. The phone is cleared at once; the Mac is asked to remove it when it can be reached. */
     forgetConfirm: 'This iPhone forgets this Mac and asks the Mac to remove it. If the Mac cannot be reached now, remove this iPhone in IDX Settings, Phone, on the Mac. Pair again to use it.',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
@@ -161,9 +163,9 @@ export const PHONE_NATIVE = {
     macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
-      finished: 'A chat finished',
-      failed: 'A chat failed',
-      stopped: 'A chat was stopped',
+      finished: 'Finished',
+      failed: 'Failed',
+      stopped: 'Stopped',
       supervisor: 'A chat looks stuck',
       limit: 'A usage limit',
       bypass: 'A risky action',

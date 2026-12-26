@@ -1,5 +1,6 @@
 import { paneOfTab, viewOfTab } from '../panes/filesViews';
 import { filesViewOf, usePaneStore } from '../panes/paneStore';
+import { detailsMemory } from '../details/detailsMemory';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
@@ -9,6 +10,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { sidebarWidthFor } from '../shell/layout';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { UPDATE_RESTART_SHEET } from '#config';
 import { resetRestartSheet, sheetState } from '../shell/restartSheetState';
@@ -139,6 +141,7 @@ describe('ticket 530: a shortcut per right-panel tab, and Pop out panel uses the
     vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
     const { store } = renderWithIdx(<Probe />, { state: state('idle') });
     const fire = (c: MenuCommand) => { for (const f of fires) f(c); };
+    detailsMemory.open('s1', { kind: 'file', id: 'a.md' }); // ticket 2049: Opened comes only with something in it
     const tabs = ['files', 'browser', 'diff', 'terminal', 'details'] as const;
     tabs.forEach((tab, i) => {
       fireEvent.keyDown(window, { key: String(i + 1), code: `Digit${i + 1}`, metaKey: true, ctrlKey: true });
@@ -287,7 +290,7 @@ describe('IDX-1183 (R2A2, UX-60): the resize handles are not Tab stops; the side
   it('⌃⌘→ / ⌃⌘← nudge the sidebar by the handle step and stop at its bounds', async () => {
     const { user, store } = renderWithIdx(<Probe />, { state: { ...state('idle'), sidebarOpen: true } });
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
-    const before = store.getState().sizes.sidebar;
+    const before = sidebarWidthFor(store.getState().sizes.sidebar, 1600); // ticket 2029: never dragged = the width drawn for this window
     await user.keyboard('{Control>}{Meta>}{ArrowRight}{/Meta}{/Control}');
     expect(store.getState().sizes.sidebar).toBe(before + 16);
     await user.keyboard('{Control>}{Meta>}{ArrowLeft}{ArrowLeft}{/Meta}{/Control}');

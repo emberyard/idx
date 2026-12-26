@@ -57,7 +57,8 @@ import { listFor, modelStillListed, preferredModel, rememberModel } from '../com
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
-import { filesViewOf, paneKey, usePaneStore } from '../panes/paneStore';
+import { chatOfPaneKey, filesViewOf, paneKey, usePaneStore } from '../panes/paneStore';
+import { nothingOpened } from '../details/memoryShown';
 import { type FilesViewName, paneOfTab, viewOfTab } from '../panes/filesViews';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { detailsMemory } from '../details/detailsMemory';
@@ -68,6 +69,7 @@ import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sideb
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { landOn, nextReview, reviewRows, useReview } from '../work/review';
+import { type Reading, readingState } from './reading';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, projectOfChatInFront, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -234,7 +236,8 @@ export interface Actions {
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
   setColumnFit(fit: number): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
-  mentionInComposer(text: string): void;
+  /** `command`: the text is a slash command, so it goes in front of what is already typed. */
+  mentionInComposer(text: string, opts?: { command?: boolean }): void;
   /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
   attachToComposer(paths: string[], skipped?: number): void;
   /** ticket 1879: `text` goes into chat `sessionId`'s message box as a Markdown quote above the caret. */
@@ -479,6 +482,8 @@ export interface Actions {
   /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
   retrySession(): Promise<void>;
   dispose(): void;
+  /** ticket 2035: these actions for a chat read beside the Inbox list: what acts on "the chat in front" acts on that chat, and what opens beside a chat opens the chat first. */
+  reading(front: Reading): Actions;
 }
 
 /** Polish A: the chat in front of each tab this window holds (null entries and tabs it no longer holds left out). */
@@ -500,11 +505,18 @@ function openingTab(s: IdxState): PanelTab {
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
-  const { getState: get, setState: set } = store;
+  const { getState } = store;
+  /** ticket 2035: set only while an action of a reader starts (never across an await): "the chat in front" is then the one being read. */
+  let aim: Reading | null = null;
+  const get = (): IdxState => (aim ? readingState(getState(), aim) : getState());
+  /** Whatever listens to the store is told the truth, also about a change such an action makes. */
+  const set: IdxStore['setState'] = (part: Parameters<IdxStore['setState']>[0]) => { const was = aim; aim = null; try { store.setState(part); } finally { aim = was; } };
   /** ticket 1930: the panel as asked for. Changes, Reports and Opened are views of Files. */
   const panelOn = (tab: PanelTab, view: FilesViewName | null = viewOfTab(tab)): { open: true; tab: PanelTab } => {
     const key = paneKey(get());
-    if (view && key) usePaneStore.getState().setFilesView(key, view);
+    // ticket 2049: Opened with nothing in it does not open: Files comes on the view it is on. Only asked of a chat: with none in front the item may be another chat's.
+    const chat = chatOfPaneKey(key);
+    if (view && key && !(view === 'opened' && chat !== null && nothingOpened(chat))) usePaneStore.getState().setFilesView(key, view);
     return { open: true, tab: paneOfTab(tab) };
   };
   // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.
@@ -2460,7 +2472,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sess = s.sessions[sessionId];
       if (!pid || !sess || sess.projectId !== pid) return;
       if (s.columnFit < 2 || poppedSession(s, pid, sessionId)) { selectSession(pid, sessionId); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId);
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId, s.columnFit);
       if (sessionId !== s.activeSessionByProject[pid]) markChatSwitch(sessionId);
       openedDrafts.delete(pid);
       set((st) => ({ columns: { ...st.columns, [pid]: cols }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: sessionId }, view: 'chat', composerFocus: st.composerFocus + 1 }));
@@ -2482,7 +2494,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const pid = s.activeProjectId;
       if (!pid) { void newChat(); return; }
       if (s.columnFit < 2) { void newSession(); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null);
+      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null, s.columnFit);
       set((st) => ({ columns: { ...st.columns, [pid]: cols } }));
       void newSession();
     },
@@ -2622,7 +2634,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // The box of that chat is on screen first: a quote is taken by the box that holds its chat.
       setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
     },
-    mentionInComposer: (text) => {
+    mentionInComposer: (text, opts) => {
       const owner = viewOwner(get()); // ticket 1962: a popped-out file or changes window fills the box of the chat it came from
       if (owner) {
         void askOwner({ ...owner, text }).then((why) => {
@@ -2634,7 +2646,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
-      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, ...(opts?.command ? { command: true } : {}), nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
     },
     openProjects,
     openHome,
@@ -3283,6 +3295,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail("Couldn't dismiss")(e);
       }
     },
+    reading(front) {
+      const all = api as unknown as Record<string, (...a: unknown[]) => unknown>;
+      const open = (): Promise<void> => api.openChat(front.projectId, front.sessionId);
+      const own: Record<string, (...a: unknown[]) => unknown> = {};
+      for (const k of ON_THE_CHAT) own[k] = (...a) => { aim = front; try { return all[k]!(...a); } finally { aim = null; } };
+      for (const k of BESIDE_THE_CHAT) own[k] = (...a) => open().then(() => all[k]!(...a));
+      return {
+        ...api, ...(own as unknown as Partial<Actions>),
+        // Send and go on to a new chat leaves the Inbox, so it is said from the chat itself.
+        send: (msg) => (msg.moveOn ? open().then(() => api.send(msg)) : (own['send'] as Actions['send'])(msg)),
+        focusComposer: () => set((s) => ({ composerFocus: s.composerFocus + 1 })),
+      };
+    },
     dispose() {
       for (const w of bootWaits) {
         if (w.settled) continue;
@@ -3306,3 +3331,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
   return api;
 }
+
+/** They act on the chat in front, which they ask for as they start. */
+const ON_THE_CHAT = ['send', 'setModel', 'setChatOptions', 'setMode', 'retrySession', 'confirmMetered', 'popOutChat'] as const satisfies readonly (keyof Actions)[];
+/** They show something beside a chat, or need its page: the chat opens first. */
+const BESIDE_THE_CHAT = ['openPanel', 'openDiff', 'openUrlInPanel', 'openFileInPanel', 'showFolderInPanel', 'togglePanel', 'toggleMaximizePanel', 'openTerminal', 'openTerminalIn', 'showTerminal', 'openChatTerminal',
+  'toggleDrawer', 'startClaudeTerminal', 'startChatOver', 'attachToComposer', 'mentionInComposer', 'openInColumn', 'newSession'] as const satisfies readonly (keyof Actions)[];

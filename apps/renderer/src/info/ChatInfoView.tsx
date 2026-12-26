@@ -3,7 +3,7 @@ import { plainStop } from '../lib/plainError';
 import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { ChevronDown, Laptop } from 'lucide-react';
-import { type MouseEvent, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { resetText } from '../accounts/meta';
 import { latestLimit } from '../chat/timeline';
 import { useChatLimit } from '../accounts/limit';
@@ -38,15 +38,19 @@ export function ChatInfoView() {
   // ticket 1273: inside a chat group, that group's chat; else the chat in front.
   const sessionId = useChatSessionId();
   const exists = useIdx((s) => (sessionId ? s.sessions[sessionId] !== undefined : false));
-  if (!sessionId || !exists) return <p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p>;
+  if (!sessionId || !exists) return <><TabRow /><p className="p-4 text-sm text-muted-foreground">{CHAT_INFO.noChat}</p></>;
   return <ChatInfo key={sessionId} sessionId={sessionId} />;
+}
+
+/** ticket 2034: the column's one top row: the tabs, with room at its end for the column's close button. */
+function TabRow({ children }: { children?: ReactNode }) {
+  return <div data-info-tabrow className="flex h-group-header shrink-0 items-center gap-1 border-b border-separator pl-2 pr-11">{children}</div>;
 }
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   useFreshLimitReading(sessionId);
   return (
-    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4.5 pb-4">
-      <TopLine sessionId={sessionId} />
+    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InfoTabs sessionId={sessionId} />
     </div>
   );
@@ -136,13 +140,17 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   const layout = { infoTabOrder: order, infoTabHidden: hiddenIds };
   const allowed = shownTabs(layout, { masterWork, workNeedsYou });
   const hidden = hiddenTabs(layout, allowed, masterWork);
-  // ticket 2006: a tab with nothing in it is not drawn. One the person opened stays, and Overview always stands.
-  const empty: Partial<Record<InfoTab, boolean>> = { work: useWorkEmpty(sessionId) && !workNeedsYou, context: useContextEmpty(sessionId), usage: useUsageEmpty(sessionId), tools: useToolsEmpty(sessionId) };
-  const filled = allowed.filter((t) => !EMPTY_TABS_RULE.on || t === stored || !empty[t]);
+  // ticket 2006, 2049: a tab with nothing in it is not drawn, also not the one open in the last chat; Overview always stands. Until that is known
+  // (the chat's rows or the Mac's answer are still coming) the open tab keeps its place and no other appears.
+  const loaded = useIdx((s) => s.messagesLoad[sessionId]?.status === 'ready');
+  const noWork = useWorkEmpty(sessionId);
+  const empty: Partial<Record<InfoTab, boolean | null>> = { work: workNeedsYou ? false : noWork, context: useContextEmpty(sessionId), usage: useUsageEmpty(sessionId), tools: useToolsEmpty(sessionId) };
+  const filled = allowed.filter((t) => !EMPTY_TABS_RULE.on || t === 'overview' || empty[t] === false || (t === stored && (empty[t] === null || !loaded)));
   const tabs = filled.length > 0 ? filled : allowed.slice(0, 1);
   const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
   const fit = splitTabs(tabs.map((t) => ({ id: t })), tab, tabsToShow(tabs.length, strip.room, INFO_TABS_LAYOUT.tabMinPx, strip.gap, tabs.length, moreShown.current));
   moreShown.current = fit.overflow.length > 0;
+  useEffect(() => { useInfoTab.getState().setDrawn(tab); return () => useInfoTab.getState().setDrawn(null); }, [tab]);
   if (!session) return null;
   const T = CHAT_INFO.tabs;
   const L = INFO_TABS_LAYOUT.copy;
@@ -161,6 +169,8 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
         { kind: 'item', id: 'hide', label: L.hide, disabled: lockedWork || tabs.length <= 1, onSelect: () => hideInfoTab(id) },
       ]);
     })();
+  // A link to another tab is a click asking for it, so a hidden one comes back.
+  const goTo = (t: InfoTab): void => { showInfoTab(t); set(t); };
   const onContextMenu = (e: MouseEvent<HTMLElement>) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-info-tab]');
     if (!el) return;
@@ -169,26 +179,31 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
     setMenu({ kind: 'tab', id: el.getAttribute('data-info-tab') as InfoTab });
   };
   return (
-    <section data-info-tabs className="pt-1.5">
+    <section data-info-tabs className="flex min-h-0 flex-1 flex-col">
       <div onContextMenu={onContextMenu}>
-        <div ref={setStripEl} data-info-strip className="-mx-1 flex min-w-0 items-center gap-1">
-          <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="min-w-0 gap-0 [&_[role=tab]]:px-1 [&_[role=tab]]:type-meta"
-            items={fit.visible.map(({ id: t }) => ({ value: t as InfoTab, label: label(t as InfoTab), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
-          {fit.overflow.length > 0 ? (
-            <Button size="sm" variant="quiet" data-strip-tail data-info-more aria-haspopup="menu" aria-label={L.moreLabel} className="shrink-0" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'more' }); }}>{L.more}<ChevronDown aria-hidden /></Button>
-          ) : null}
-        </div>
+        <TabRow>
+          <div ref={setStripEl} data-info-strip className="flex min-w-0 flex-1 items-center gap-1">
+            <Tabs label={T.label} variant="pill" idBase="info" value={tab} onValueChange={set} className="min-w-0"
+              items={fit.visible.map(({ id: t }) => ({ value: t as InfoTab, label: label(t as InfoTab), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
+            {fit.overflow.length > 0 ? (
+              <Button size="sm" variant="quiet" data-strip-tail data-info-more aria-haspopup="menu" aria-label={L.moreLabel} className="shrink-0" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'more' }); }}>{L.more}<ChevronDown aria-hidden /></Button>
+            ) : null}
+          </div>
+        </TabRow>
       </div>
-      {hidden.length > 0 ? (
-        <div className="pt-1"><Button size="sm" variant="quiet" data-info-show-hidden aria-haspopup="menu" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'hidden' }); }}>{L.showHidden(hidden.length)}</Button></div>
-      ) : null}
       {menu ? <DropdownMenu label={menu.kind === 'tab' ? L.menuLabel(label(menu.id)) : menu.kind === 'more' ? L.moreLabel : L.showHidden(hidden.length)} entries={entries} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} /> : null}
-      <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
-        {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
-          : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
-          : tab === 'usage' ? <UsageTab sessionId={sessionId} />
-          : tab === 'tools' ? <ToolsPart sessionId={sessionId} />
-          : <ContextTab sessionId={sessionId} />}
+      <div data-info-scroll className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-4">
+        {hidden.length > 0 ? (
+          <div className="pt-1"><Button size="sm" variant="quiet" data-info-show-hidden aria-haspopup="menu" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'hidden' }); }}>{L.showHidden(hidden.length)}</Button></div>
+        ) : null}
+        <TopLine sessionId={sessionId} />
+        <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className={cn('focus-visible:outline-2 focus-visible:outline-ring', (tab === 'usage' || tab === 'tools') && 'pt-3')}>
+          {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={goTo} />
+            : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
+            : tab === 'usage' ? <UsageTab sessionId={sessionId} />
+            : tab === 'tools' ? <ToolsPart sessionId={sessionId} />
+            : <ContextTab sessionId={sessionId} goTo={goTo} />}
+        </div>
       </div>
     </section>
   );

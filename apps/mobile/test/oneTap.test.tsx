@@ -5,7 +5,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APPROVAL_TEST_IDS, forgetBypassConfirms, type Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
 import type { Attention, Message, Permission, Session } from '@idx/protocol/schemas';
+import { closeAnswer } from '../src/answer';
+import { AnswerSheet } from '../src/chat/AnswerSheet';
 import { Approval } from '../src/chat/Approval';
+import { cardIs, HOLD, holdFor, readWhole } from './requestCard';
 import { BypassConfirmBody } from '../src/chat/BypassConfirm';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { WorkScreen as InboxV2, rowAllow } from '../src/screens/Work';
@@ -41,9 +44,9 @@ function fake(pending: Permission[] = onCard) {
   return { conn, calls };
 }
 const answers = (calls: Array<[string, Record<string, unknown>]>) => calls.filter(([k]) => k === 'session.answerPermission').map(([, p]) => p.decision);
-const card = async (p: Permission, conn: Connection) => (onCard.splice(0, onCard.length, p), render(<SafeAreaProvider initialMetrics={frame}><Approval p={p} sessionId="s" conn={conn} /></SafeAreaProvider>));
+const card = async (p: Permission, conn: Connection, room?: number) => (onCard.splice(0, onCard.length, p), render(<SafeAreaProvider initialMetrics={frame}><Approval p={p} sessionId="s" conn={conn} {...(room ? { room } : {})} /><AnswerSheet conn={conn} /></SafeAreaProvider>));
 
-afterEach(async () => { dropHeldAnswers(); resetPendingAllows(); forgetBypassConfirms(); await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
+afterEach(async () => { closeAnswer(); dropHeldAnswers(); resetPendingAllows(); forgetBypassConfirms(); await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
 
 describe('approval tiers (item 1)', () => {
   it('low: Allow waits on the 5 s Undo, nothing sent at once', async () => {
@@ -64,30 +67,36 @@ describe('approval tiers (item 1)', () => {
     expect(answers(calls)).toEqual(['allow']);
   });
 
-  it('medium (and unrated) with the command cut off: the sheet with the whole command, then one tap', async () => {
-    for (const level of ['caution', null] as const) {
+  it('medium (and unrated) with a command that does not fit the card: Review, the whole command in the sheet, then one tap', async () => {
+    for (const [i, level] of (['caution', null] as const).entries()) {
       const { conn, calls } = fake();
       useApp.setState({ conn: 'online' });
-      await card(perm(level, { input: { command: LONG } }), conn);
-      await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-      expect(screen.getByTestId(APPROVAL_TEST_IDS.confirm)).toBeTruthy();
+      await card(perm(level, { id: `cut${i}`, input: { command: LONG } }), conn, 600);
+      await cardIs(500); // the whole card
+      await cardIs(480); // the smaller one
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      expect(screen.queryByTestId('command')).toBeNull();
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect((await screen.findByTestId('answer-command-text')).props.accessibilityLabel).toBe(LONG);
       expect(answers(calls)).toEqual([]);
-      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
+      await readWhole();
+      await act(async () => { await fireEvent.press(screen.getByTestId('answer-allow')); });
       expect(answers(calls)).toEqual(['allow']);
+      closeAnswer();
       await cleanup();
     }
   });
 
-  it('high: Review opens the sheet; one tap on Allow there sends it (no hold)', async () => {
+  it('high: Review opens the sheet; Allow there is held, a tap sends nothing (ticket 2039)', async () => {
     const { conn, calls } = fake();
     useApp.setState({ conn: 'online' });
-    await card(perm('serious'), conn);
-    await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-    expect(screen.getByTestId('allow-serious')).toBeTruthy();
+    await card(perm('serious', { id: 'high1' }), conn);
+    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+    await screen.findByTestId('answer-deny');
+    await readWhole();
+    await act(async () => { await fireEvent.press(screen.getByTestId('answer-allow')); });
     expect(answers(calls)).toEqual([]);
-    const allow = screen.getByTestId(APPROVAL_TEST_IDS.hold);
-    expect(allow.props.accessibilityHint).toBeUndefined();
-    await act(async () => { await fireEvent.press(allow); });
+    await holdFor(HOLD);
     expect(answers(calls)).toEqual(['allow']);
   });
 
@@ -104,26 +113,22 @@ describe('approval tiers (item 1)', () => {
 });
 
 describe('Always allow (item 4)', () => {
-  it('a visible button next to Allow sends Always allow in one tap; no alert, no sheet', async () => {
+  it('opens a step that says what it covers and for how long; only the button there grants it (ticket 2039)', async () => {
     const { conn, calls } = fake();
     useApp.setState({ conn: 'online' });
-    await card(perm('caution', { allowAlways: true }), conn);
+    await card(perm('caution', { id: 'always1', allowAlways: true }), conn);
     const always = screen.getByTestId(APPROVAL_TEST_IDS.always);
-    expect(always).toHaveTextContent('For this chat: allow this exact command');
-    // The label already says for how long, so it is not said twice (ticket 2024).
-    expect(screen.queryByTestId('always-hint')).toBeNull();
-    await act(async () => { await fireEvent.press(always); });
-    expect(answers(calls)).toEqual(['always']);
-    expect(screen.queryByTestId(APPROVAL_TEST_IDS.confirm)).toBeNull();
-  });
-
-  it('is a full 44 pt target set apart below Deny and Allow (gap measured on the simulator: 20 pt)', async () => {
-    const { conn } = fake();
-    useApp.setState({ conn: 'online' });
-    await card(perm('caution', { allowAlways: true }), conn);
-    const always = screen.getByTestId(APPROVAL_TEST_IDS.always);
+    expect(always).toHaveTextContent('Always allow…');
     expect(StyleSheet.flatten(always.props.style).minHeight).toBeGreaterThanOrEqual(44);
-    expect(StyleSheet.flatten(always.parent!.parent!.props.style ?? {}).marginTop ?? StyleSheet.flatten(always.parent!.props.style ?? {}).marginTop).toBeGreaterThanOrEqual(8);
+    await act(async () => { await fireEvent.press(always); });
+    expect(answers(calls)).toEqual([]);
+    expect(screen.getByTestId('always-covers')).toHaveTextContent('Claude may run exactly this command without asking.');
+    expect(screen.getByTestId('always-lasts')).toHaveTextContent('For the rest of this chat. Other chats still ask.');
+    await act(async () => { await fireEvent.press(screen.getByTestId('always-cancel')); });
+    expect(answers(calls)).toEqual([]);
+    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.always)); });
+    await act(async () => { await fireEvent.press(screen.getByTestId('always-grant')); });
+    expect(answers(calls)).toEqual(['always']);
   });
 
   it('is not offered where the Mac does not offer it, nor for high', async () => {
@@ -218,12 +223,15 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     expect(rowAllow(pm('safe', { isQuestion: true } as never), 1)).toBeNull();
   });
 
-  it('medium: Allow on the row sends it at once', async () => {
+  it('medium: Allow on the row asks a second time, with the whole command, before anything is sent', async () => {
     const p = pm('caution');
     const { conn, calls } = fake([p]);
     await inbox(p, conn);
-    expect(screen.getByTestId('row-command-b')).toHaveTextContent('pnpm -r test');
+    expect(screen.getByTestId('row-command-b').props.accessibilityLabel).toBe('pnpm -r test');
     await act(async () => { await fireEvent.press(screen.getByTestId('row-allow-b')); });
+    expect(answers(calls)).toEqual([]);
+    expect(screen.getByTestId('inbox-confirm-command').props.accessibilityLabel).toBe('pnpm -r test');
+    await act(async () => { await fireEvent.press(screen.getByTestId('inbox-confirm-allow')); });
     expect(answers(calls)).toEqual(['allow']);
   });
 

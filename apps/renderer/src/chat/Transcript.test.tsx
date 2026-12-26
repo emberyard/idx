@@ -1,3 +1,4 @@
+import { REVIEW } from '@idx/protocol/config-review';
 import { cleanup, screen, within } from '@testing-library/react';
 import { filesViewOf, paneKey } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
@@ -60,12 +61,14 @@ describe('Transcript', () => {
     expect(screen.getByText('add farewell').closest('[data-bubble]')).not.toBeNull();
     // The finished turn's work row is no longer a fold button (one-line step rows); its steps are tested in their own files.
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: the button that opens the changes is a 24px target (the result block's "See changes" since ticket 1877).
-    expect(screen.getByTestId('result-changes')).toHaveClass('min-h-control-sm');
+    // ticket 2031: the words open the list of files, and a file's row (a 24px target or more, IDX-1150) opens its changes.
+    await user.click(screen.getByTestId('turn-end-head'));
+    const open = within(screen.getByTestId('result-block')).getByRole('button', { name: `${REVIEW.copy.openDiff}: greet.js` });
+    expect(open).toHaveClass('min-h-control-sm');
     // ticket 1798: the changed files are a chip on the answer's action row, not a card.
     expect(screen.queryByTestId('turn-end-card')).toBeNull();
-    await user.click(within(screen.getByTestId('result-block')).getByTestId('result-changes'));
-    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
+    await user.click(open);
+    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2', path: 'greet.js' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }); // ticket 1930: Changes is a view inside Files
     expect(filesViewOf(paneKey(store.getState()))).toBe('changes');
   });

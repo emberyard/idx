@@ -209,6 +209,9 @@ export const usePaneStore = create<PaneStore>((set, get) => ({
   setGroupsOn: (groupsOn) => { if (get().groupsOn !== groupsOn) set({ groupsOn }); },
 }));
 
+/** The chat a pane key names; null for a draft's (its panes are kept per project). */
+export const chatOfPaneKey = (key: string | null): string | null => (key?.startsWith('chat:') ? key.slice(5) : null);
+
 export const filesViewOf = (key: string | null): FilesViewName => (key ? usePaneStore.getState().filesViews[key] ?? 'files' : 'files');
 
 /** The view Files shows for this pane key. */

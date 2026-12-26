@@ -6,8 +6,10 @@
 const DAY = 86_400_000;
 
 export const ACTIVITY_TABS = {
-  /** ticket 1950: the headings of the one page, in order. Time is folded. */
-  sections: { limits: 'Limits', use: 'Use', time: 'Time' },
+  /** ticket 1950, 2048: the headings of the one page, in order. Limits stand alone; use, Time and what was left at each reset are behind the one History row. */
+  sections: { limits: 'Limits', history: 'History', use: 'Use', time: 'Time' },
+  /** ticket 2048: what is behind the History row, beside its name. */
+  historyHolds: 'Replies, tokens, cost and time',
 
   /** The range control: presets first, then Custom (one calendar for a range). All time starts at the first record the app holds. */
   range: {
@@ -34,7 +36,7 @@ export const ACTIVITY_TABS = {
 
   /** The four numbers of the Usage tab, in this order. Output tokens first, cost last. */
   numbers: {
-    out: 'Output tokens',
+    out: 'Tokens the agents wrote',
     replies: 'Replies',
     chats: 'Chats',
     cost: 'Cost',
@@ -55,19 +57,19 @@ export const ACTIVITY_TABS = {
       { id: 'cli', label: 'By agent' },
       { id: 'model', label: 'By model' },
       { id: 'project', label: 'By project' },
-      { id: 'work', label: 'By thread of work' },
+      { id: 'work', label: 'By work item' },
       { id: 'chat', label: 'By chat' },
     ] as const,
     defaultGroup: 'account' as 'account' | 'cli' | 'model' | 'project' | 'work' | 'chat',
     /** Why a thread of work is not offered. */
-    workNote: 'No chat is linked to a thread of work yet.',
+    workNote: 'No chat is linked to a work item yet.',
   },
   table: {
     name: { account: 'Account', cli: 'Agent', model: 'Model', project: 'Project', work: 'Thread of work', chat: 'Chat' } as Readonly<Record<string, string>>,
     replies: 'Replies',
     read: 'Tokens read',
     written: 'Tokens written',
-    cacheShare: 'From cache',
+    cacheShare: 'Read from cache',
     estimate: 'Estimate',
     estimateHint: 'List-price estimate from what the agent reported, at standard speed. Not what a plan bills.',
     total: 'Total',
@@ -124,7 +126,7 @@ export const ACTIVITY_TABS = {
     neverChecked: 'Not checked yet',
     recheckAll: 'Re-check all',
     rechecking: 'Checking…',
-    columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
+    columns: { account: 'Account', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
     accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
     unusedLine: (n: number) => (n === 1 ? '1 more account, unused or not reporting' : `${n} more accounts, unused or not reporting`),
     showAll: 'Show all',
@@ -139,6 +141,13 @@ export const ACTIVITY_TABS = {
     /** Higher plans first inside an agent: the first pattern that matches the plan name sets the rank. */
     planRank: [/20x|ultra|enterprise/i, /\bmax\b|\bpro\+|\bplus\b/i, /\bpro\b|team|business/i, /free|basic|go\b/i] as readonly RegExp[],
     metered: (spent: string) => `${spent} this month`,
+    /** IDX-2036: the plan table's two window columns, and when each one refills. */
+    fiveHour: '5-hour window',
+    week: 'This week',
+    resetsIn: (hours: number, minutes: number) => `Resets in ${[hours > 0 ? `${hours} h` : '', minutes > 0 || hours === 0 ? `${minutes} min` : ''].filter(Boolean).join(' ')}`,
+    resetsAt: (when: string) => `Resets ${when}`,
+    howCounted: 'How this is counted',
+    costNotOnPlan: 'Cost: not reported on a plan.',
   },
 
   /** ticket 2019: what was still left at each reset, from the stored readings, read-only. Said as "left", like every limit. */

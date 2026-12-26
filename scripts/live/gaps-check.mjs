@@ -307,7 +307,7 @@ try {
   await leaveSettings();
   await openChat(b.id);
   // ticket 632: one way into the chat menu (⋯); Tool servers sits under More ▸ and shows only while the chat runs.
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
@@ -335,7 +335,7 @@ try {
   await M.eval(`document.querySelector('[data-model-tray] [data-model-search]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); // ticket 1388: a pick keeps the picker open
   await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   // ticket 632 (menus audit): Fast mode and Output style left the chat menu; the composer's Chat settings carries them.
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
@@ -398,7 +398,7 @@ try {
   // menu's "Background jobs…" opens the same list, where it sits under "Part of this turn" and can still go to the background.
   await until('task started', () => M.eval(`!!document.querySelector('[data-testid=live-status]')`), 15000).catch(() => null);
   check('200: a waited-on task gets no header chip (one count: work left running)', await hold('no running badge', async () => (await q('[data-testid=running-badge]')) === null, 1500), await q('[data-testid=running-badge]'));
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]').click()`);
   await sleep(300);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
@@ -417,7 +417,7 @@ try {
   await openChat(k.id);
   await send(k, '!todo');
   await calm(k);
-  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await M.eval(`document.querySelector('button[aria-label="Chat menu"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);

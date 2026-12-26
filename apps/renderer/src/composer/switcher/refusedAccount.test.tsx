@@ -41,9 +41,9 @@ describe('ticket 1649: an account the CLI refused', () => {
     const word = await screen.findByRole('button', { name: MODEL_WORD });
     expect(word.textContent).not.toMatch(/% left/);
     // ticket 1944: the figure row under a started chat is gone; the context ring holds the plan readout.
-    await user.click(screen.getByTestId('context-ring'));
-    await vi.waitFor(() => expect(document.querySelector('[data-ring-limits]')).toHaveTextContent(ACCOUNT_REFUSED.hover(second.label, WORDS)));
-    expect(document.querySelector('[data-ring-limits]')!.textContent).not.toMatch(/% left/);
+    await user.click(word);
+    await vi.waitFor(() => expect(document.querySelector('[data-tray-room]')).toHaveTextContent(ACCOUNT_REFUSED.hover(second.label, WORDS)));
+    expect(document.querySelector('[data-tray-room]')!.textContent).not.toMatch(/% left/);
     await user.keyboard('{Escape}');
     const menu = await openAccountList(user);
     const row = within(menu).getByRole('radio', { name: /^Second/ });

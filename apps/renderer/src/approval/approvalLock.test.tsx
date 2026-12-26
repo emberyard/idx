@@ -50,12 +50,12 @@ describe('approval lock: order, words and slots of every answer button', () => {
     expect(seen).toEqual({
       'low-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'low-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
-      'medium-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
-      'medium-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
+      'medium-full': ['Deny|approval-deny|enabled', 'Allow…|approval-allow|enabled'],
+      'medium-row': ['Deny|approval-deny|enabled', 'Allow…|approval-allow|enabled'],
       'high-full': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
       'high-row': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
-      'unrated-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
-      'unrated-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
+      'unrated-full': ['Deny|approval-deny|enabled', 'Allow…|approval-allow|enabled'],
+      'unrated-row': ['Deny|approval-deny|enabled', 'Allow…|approval-allow|enabled'],
     });
   });
   it('Bypass held kinds are High: no Allow, Review rightmost', () => {
@@ -63,10 +63,10 @@ describe('approval lock: order, words and slots of every answer button', () => {
     expect(tid('approval-card')).toHaveAttribute('data-risk', 'high');
     expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Review|approval-review|enabled']);
   });
-  it('the Medium confirm is Not now / Allow and the High review is Deny / Hold to allow', () => {
+  it('the Medium second step is Deny / a named Allow (owner, 25 Dec, ticket 2032) and the High review is Deny / Hold to allow', () => {
     const m = renderWithIdx(<ApprovalCard permission={MEDIUM} variant="full" active />);
     mouse(tid('approval-allow'));
-    expect(buttons(tid('approval-actions'))).toEqual(['Not now|approval-not-now|enabled', 'Allow|approval-allow|enabled']);
+    expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Allow, use the network|approval-allow|enabled']);
     m.unmount();
     renderWithIdx(<ApprovalCard permission={HIGH} variant="full" active />);
     mouse(tid('approval-review'));
@@ -74,9 +74,9 @@ describe('approval lock: order, words and slots of every answer button', () => {
   });
   it('plan and question cards (chat wrapper): choices in order, never Always on a plan, no Deny on a question', () => {
     const p = renderWithIdx(<PermissionCard permission={PLAN} active />);
-    const planCard = screen.getByRole('group', { name: 'Plan approval' });
+    const planCard = screen.getByRole('group', { name: 'Plan' });
     const planWords = buttons(planCard).map((b) => b.split('|')[0] ?? '');
-    expect(planWords.findIndex((w) => /Approve and switch to Edits only/.test(w))).toBeLessThan(planWords.findIndex((w) => /Approve and switch to Ask first/.test(w)));
+    expect(planWords.findIndex((w) => /^Allow edits$/.test(w))).toBeLessThan(planWords.findIndex((w) => /^Ask first$/.test(w)));
     expect(planWords.findIndex((w) => /Ask first/.test(w))).toBeLessThan(planWords.findIndex((w) => /Keep planning/.test(w)));
     expect(planWords.some((w) => /Always/.test(w))).toBe(false);
     p.unmount();
@@ -117,6 +117,9 @@ describe('approval lock: focus, handlers and windows', () => {
     const m = renderWithIdx(<ApprovalCard permission={MEDIUM} variant="full" active />);
     mouse(tid('approval-allow'));
     expect(answers(m.client.calls)).toEqual([]);
+    mouse(tid('approval-allow'));
+    expect(answers(m.client.calls)).toEqual([]);
+    wait(APPROVALS.armMs + 5);
     mouse(tid('approval-allow'));
     expect(answers(m.client.calls)).toEqual(['allow']);
     m.unmount();

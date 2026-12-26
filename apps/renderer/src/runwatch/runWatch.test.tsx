@@ -7,7 +7,6 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { RunWatchEngine } from './RunWatchEngine';
-import { RunWatchLine } from './RunWatchLine';
 import { flagsForChat } from './useRunList';
 
 const H = 3_600_000;
@@ -19,41 +18,6 @@ const fact = (o: Partial<RunFact> = {}): RunFact => ({
 });
 const listOf = (facts: RunFact[]): RunList => buildRunList(facts, { now: NOW, off: [], limits: {}, asleep: [] }, NOW);
 const procs = { processes: [], terminals: { count: 0, rssBytes: 0 }, totalRssBytes: 0, idleStopMinutes: 45, maxLive: 8, budget: { automatic: false, pressure: 'normal' as const, totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 } };
-
-describe('IDX-1604 Home line', () => {
-  it('says what is flagged in the person\'s limits, then Review; opens Diagnostics', async () => {
-    const list = listOf([fact({ id: 'a', startedAt: NOW - 7 * H }), fact({ id: 'b', startedAt: NOW - 8 * H }), fact({ id: 'c', parent: 'gone' })]);
-    const client = createFakeHost({ 'running.list': () => list });
-    const { user, store } = renderWithIdx(<RunWatchLine />, { client });
-    const line = await screen.findByTestId('inbox-runwatch-line');
-    expect(line).toHaveTextContent('2 things have run over 6 h · 1 has no owner · Review');
-    expect(line.className).not.toMatch(/attn|amber|warning|danger/);
-    await user.click(line);
-    expect(store.getState().view).toBe('settings');
-    expect(store.getState().settingsSection).toBe('diagnostics');
-  });
-
-  it('shows nothing when nothing is flagged, when the switch is Off, and when the host does not answer; a change event reads again', async () => {
-    let list: RunList = listOf([fact()]);
-    const client = createFakeHost({ 'running.list': () => list });
-    renderWithIdx(<RunWatchLine />, { client });
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'running.list')).toBe(true));
-    expect(screen.queryByTestId('inbox-runwatch-line')).toBeNull();
-    list = listOf([fact({ startedAt: NOW - 9 * H })]);
-    await act(async () => { client.emit('running.changed', { at: 1 }); });
-    expect(await screen.findByTestId('inbox-runwatch-line')).toHaveTextContent('1 thing has run over 6 h');
-    list = EMPTY_RUN_LIST;
-    await act(async () => { client.emit('running.changed', { at: 2 }); });
-    await waitFor(() => expect(screen.queryByTestId('inbox-runwatch-line')).toBeNull());
-  });
-
-  it('a host that fails never reads as "nothing runs" or as flagged', async () => {
-    const client = createFakeHost({ 'running.list': () => { throw new Error('down'); } });
-    renderWithIdx(<RunWatchLine />, { client });
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'running.list')).toBe(true));
-    expect(screen.queryByTestId('inbox-runwatch-line')).toBeNull();
-  });
-});
 
 describe('IDX-1604 selector for the Work tab', () => {
   it('flagsForChat returns the flags of that chat\'s things and nothing when Off or unknown', () => {

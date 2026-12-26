@@ -91,9 +91,9 @@ describe('Where did my time go (ticket 732)', () => {
     expect(screen.getByTestId('activity-time-before')).toHaveTextContent(TIME_LEDGER.copy.gapCause.before);
     // IDX-1183 r2: the period stepper lives in the page menu.
     const item = async (name: string) => { await user.click(screen.getByTestId('activity-menu')); return screen.findByRole('menuitem', { name }); };
-    expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).toHaveAttribute('aria-disabled', 'true');
-    await user.click(await screen.findByRole('menuitem', { name: USAGE_ACTIVITY.page.copy.stepBack }));
-    await waitFor(async () => expect(await item(USAGE_ACTIVITY.page.copy.stepForward)).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(await item(USAGE_ACTIVITY.page.copy.stepForwardWeek)).toHaveAttribute('aria-disabled', 'true');
+    await user.click(await screen.findByRole('menuitem', { name: USAGE_ACTIVITY.page.copy.stepBackWeek }));
+    await waitFor(async () => expect(await item(USAGE_ACTIVITY.page.copy.stepForwardWeek)).not.toHaveAttribute('aria-disabled', 'true'));
     await user.keyboard('{Escape}');
     const calls = h.calls.filter((c) => c.method === 'time.summary').map((c) => c.params as { from: number; to: number });
     expect(calls.at(-1)!.to).toBeLessThan(calls[0]!.to);

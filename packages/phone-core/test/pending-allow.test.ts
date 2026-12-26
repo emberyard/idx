@@ -99,7 +99,7 @@ describe('pending allows (IDX-1185 PH-01)', () => {
     expect(first.pressAllow('req-a', 'chat-1')).toBe(false);
   });
 
-  it('Run now sends once, before the window ends', () => {
+  it('Allow now sends once, before the window ends', () => {
     const { store, sent } = harness();
     store.pressAllow('req-a', 'chat-1');
     expect(store.runNow('req-a')).toBe(true);

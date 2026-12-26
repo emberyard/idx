@@ -198,8 +198,8 @@ it('ticket 161: a menu opened from its trigger hangs under that trigger, not und
   spy.mockRestore();
 });
 
-// ticket 204: a row with a submenu opens its entries in place (Back row first); the menu stays open until a target is chosen.
-it('a submenu row opens its targets in place; ← and Back return; choosing a target closes the menu', async () => {
+// ticket 2044: a row with a submenu opens its entries in a box beside it; the menu stays, with that row lit, until a target is chosen.
+it('a submenu row opens its targets beside it; ← and the row itself close them; choosing a target closes both menus', async () => {
   const user = userEvent.setup();
   const reveal = vi.fn();
   const entries: MenuEntry[] = [
@@ -215,11 +215,20 @@ it('a submenu row opens its targets in place; ← and Back return; choosing a ta
   expect(labels()).toEqual(['Copy path', 'Open in']);
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   expect(screen.getByRole('menu', { name: 'File' })).toBeInTheDocument();
-  expect(labels()).toEqual(['Open in', 'Cursor', 'Finder']); // Back row, then the targets
-  expect(activeLabel()).toBe('Cursor'); // the first target is active, not Back
+  const targets = screen.getByRole('menu', { name: 'Open in' });
+  expect(labels()).toEqual(['Copy path', 'Open in', 'Cursor', 'Finder']);
+  expect(screen.getByRole('menuitem', { name: 'Open in' })).toHaveAttribute('aria-expanded', 'true');
+  expect(targets).toHaveFocus();
+  expect(targets.querySelector('[data-active]')).toBeNull(); // opened with the pointer: no row is lit until it is pointed at
   await user.keyboard('{ArrowLeft}');
   expect(labels()).toEqual(['Copy path', 'Open in']);
-  await user.keyboard('{ArrowDown}{ArrowRight}{ArrowDown}{Enter}');
+  await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Open in' })); // the row closes what it opened
+  expect(labels()).toEqual(['Copy path', 'Open in']);
+  screen.getByRole('menu', { name: 'File' }).focus();
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('menu', { name: 'Open in' }).querySelector('[data-active]')).toHaveTextContent('Cursor');
+  await user.keyboard('{ArrowDown}{Enter}');
   expect(reveal).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'More' }));
@@ -314,7 +323,7 @@ it('a dimmed row dims the label and icon, not the reason', async () => {
   expect(reason.className).toContain('text-muted-foreground');
 });
 
-// ticket 639: Project settings ▸ Colour ▸: a submenu inside a submenu; Back and ← go up one level, not to the top.
+// ticket 639: Project settings ▸ Colour ▸: a submenu inside a submenu; ← goes up one level, not to the top.
 it('a nested submenu goes back one level at a time; the row name is its label, the explanation its description', async () => {
   const user = userEvent.setup();
   const entries: MenuEntry[] = [
@@ -328,11 +337,15 @@ it('a nested submenu goes back one level at a time; the row name is its label, t
   expect(screen.getByRole('menuitem', { name: 'Rename', description: 'Edits the name in place' })).toBeInTheDocument();
   await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
   await user.click(screen.getByRole('menuitem', { name: 'Colour' }));
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Colour', 'Red']);
+  const top = ['RenameEdits the name in place', 'Project settings'];
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([...top, 'Colour', 'Red']);
   await user.keyboard('{ArrowLeft}');
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Project settings', 'Colour']);
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual([...top, 'Colour']);
+  await user.keyboard('{ArrowLeft}');
+  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(top);
   await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
-  expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['RenameEdits the name in place', 'Project settings']);
+  await user.keyboard('{Escape}'); // Esc closes them all
+  expect(screen.queryByRole('menu')).toBeNull();
 });
 
 it('a search box keeps spaces and Home, and a disabled pinned row does not run', async () => {

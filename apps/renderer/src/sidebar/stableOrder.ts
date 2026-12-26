@@ -33,9 +33,9 @@ export function merge(current: readonly string[], wanted: readonly string[], hol
 
 const sameOrder = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** True while the pointer or keyboard focus is in the sidebar, and for `LISTS.resortIdleMs` after it leaves. */
+/** True while the pointer or keyboard focus is in the sidebar, and for `LISTS.resortIdleMs` after it leaves. `byFocus` off: only the pointer holds. */
 export const SidebarHold = createContext<boolean>(false);
-export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
+export function useSidebarHold(ref: RefObject<HTMLElement | null>, byFocus = true): boolean {
   const [hold, setHold] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -43,13 +43,13 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const enter = () => { if (timer) clearTimeout(timer); timer = undefined; setHold(true); };
     const leave = () => {
-      if (el.matches(':hover') || el.contains(document.activeElement)) return;
+      if (el.matches(':hover') || (byFocus && el.contains(document.activeElement))) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => setHold(false), LISTS.resortIdleMs);
     };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerdown', enter);
-    el.addEventListener('focusin', enter);
+    if (byFocus) el.addEventListener('focusin', enter);
     el.addEventListener('pointerleave', leave);
     el.addEventListener('focusout', leave);
     return () => {
@@ -60,7 +60,7 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
       el.removeEventListener('pointerleave', leave);
       el.removeEventListener('focusout', leave);
     };
-  }, [ref]);
+  }, [ref, byFocus]);
   return hold;
 }
 

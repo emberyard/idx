@@ -1,4 +1,4 @@
-import { CHAT_MENU, type ChatActionId } from '#config';
+import { CHAT_MENU, type ChatActionId, keysFor } from '#config';
 import { Copy, Ellipsis, ListFilter } from 'lucide-react';
 import { type MenuEntry, oneLine } from '../ui';
 import { type ChatAction, chatMenuEntries } from './chatActions';
@@ -55,7 +55,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
 export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
   const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids)
     .map((e) => (e.kind === 'item' && e.destructive ? { ...e, destructive: false } : e));
-  const all: MenuEntry = { kind: 'item', id: 'all-actions', label: CHAT_MENU.allActions, icon: ListFilter, tooltip: CHAT_MENU.allActionsHint, onSelect: x.allActions ?? (() => undefined) };
+  const all: MenuEntry = { kind: 'item', id: 'all-actions', label: CHAT_MENU.allActions, icon: ListFilter, tooltip: CHAT_MENU.allActionsHint, ...(x.surface === 'header' ? { keys: keysFor('palette') } : {}), onSelect: x.allActions ?? (() => undefined) };
   // A group is drawn only when it has a row: its label never hangs over nothing.
   const group = (id: string, label: string, rows: MenuEntry[]): MenuEntry[] => {
     const kept = tidyChatMenu(rows);

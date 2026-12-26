@@ -48,7 +48,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(answer.style.opacity).toBe('');
     expect(answer.querySelector('[data-streaming], .stream-in')).toBeNull();
     expect(log().querySelectorAll('.stream-in')).toHaveLength(0);
-    expect(within(answer).getByRole('group', { name: 'Answer actions' })).toHaveAttribute('data-latest', 'true');
+    expect(within(answer).getByRole('group', { name: 'Answer actions' })).toHaveAttribute('data-reveal');
   });
 
   it('only a reply that is still streaming fades in; it loses the fade when the turn ends', () => {
@@ -85,7 +85,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('answer actions: targets at the prose edge; every answer keeps its buttons for hover and focus (the footer stays visible)', () => {
+  it('answer actions: targets at the prose edge; every answer keeps its buttons for hover and focus (nothing stands at rest)', () => {
     const msgs = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('one')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
@@ -98,7 +98,7 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(older).not.toHaveAttribute('data-shown');
     expect(older!.closest('[data-reveal-group]')).toHaveAttribute('data-answer');
     expect(older).not.toHaveClass('absolute');
-    expect(latest).toHaveAttribute('data-shown');
+    expect(latest).not.toHaveAttribute('data-shown');
     for (const b of within(latest!).getAllByRole('button')) expect(b).toHaveClass('size-control-sm');
     expect(log()).toHaveClass('gap-transcript');
   });

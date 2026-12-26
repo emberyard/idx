@@ -30,13 +30,13 @@ const list = () => screen.getByRole('listbox', { name: 'All chats' });
 const shown = () => [...list().querySelectorAll('[data-all-chat]')].map((e) => e.getAttribute('data-all-chat'));
 
 describe('ticket 1580 All chats page', () => {
-  it('is a page in the main area: every chat newest first, a scope line, filters with counts', async () => {
+  it('is a page in the main area: every chat newest first, filters with counts', async () => {
     useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     const { user } = renderWithIdx(<AllChatsPage />, { state });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('Every project · 12 chats');
+    expect(screen.queryByTestId('all-chats-summary')).toBeNull();
     expect(shown().slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
-    expect(screen.getByTestId('all-chats-showing')).toHaveTextContent('Showing 12 of 12 · newest first');
+    expect(screen.getByTestId('all-chats-filter-all')).toHaveTextContent('All 12');
     expect(screen.queryByTestId('all-chats-filter-needsYou')).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Work' })).toBeNull();
     await user.click(screen.getByTestId('all-chats-filter-pinned'));
@@ -52,17 +52,20 @@ describe('ticket 1580 All chats page', () => {
     renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p1' } });
     expect(screen.queryAllByTestId('all-chats-project')).toHaveLength(0);
   });
-  it('shows the one line of what a chat did under its title, and none when there is none', () => {
+  it('keeps what a chat did off the row: it is the hover text of the title', async () => {
     useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
-    renderWithIdx(<AllChatsPage />, { state });
-    expect(list().querySelector('[data-all-chat="c2"] [data-chat-summary]')).toHaveTextContent('rewrote the ranking notes');
-    expect(list().querySelector('[data-all-chat="c1"] [data-chat-summary]')).toBeNull();
+    const { user } = renderWithIdx(<AllChatsPage />, { state });
+    const row = list().querySelector<HTMLElement>('[data-all-chat="c2"]')!;
+    expect(row).not.toHaveTextContent('rewrote the ranking notes');
+    await user.hover(row.querySelector('[data-chat-title]')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('rewrote the ranking notes');
   });
   it('is scoped to one project when asked, and says so', () => {
     useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' } });
     expect(shown().every((id) => Number(id!.slice(1)) % 2 === 1)).toBe(true);
-    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('billing · 6 chats');
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('billing');
+    expect(screen.getByTestId('all-chats-filter-all')).toHaveTextContent('All 6');
   });
   it('lists chats started outside the app, marked, in the same newest-first order; the Outside filter shows only them; Pin is offered only for app chats', async () => {
     useOutsideIndex.setState({ on: null, ready: false, byFolder: new Map(), total: 0, askedAt: 0 });
@@ -96,13 +99,12 @@ describe('ticket 1580 All chats page', () => {
     useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`m${i}`, makeSession({ id: `m${i}`, projectId: 'p1', title: `Row ${i}`, lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000, createdAt: now - i * 1000 - 1 })]));
     renderWithIdx(<AllChatsPage />, { state: { ...state, sessions: many, attention: [] } });
-    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('250 chats');
+    expect(screen.getByTestId('all-chats-filter-all')).toHaveTextContent('All 250');
     expect(shown().length).toBeLessThan(100);
   });
 });
 
 const noOutside = () => useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
-const groups = () => [...list().querySelectorAll('[data-work-group]')].map((e) => e.textContent);
 
 describe('ticket 1941 All chats searches what was said', () => {
   const said = { sessionId: 'c4', projectId: 'p1', messageId: 'm9', role: 'assistant', ts: now, snippet: 'so the quokka budget is fine', matchStart: 7, matchLength: 6, matches: [[7, 6]], cli: 'claude' };
@@ -126,7 +128,7 @@ describe('ticket 1941 All chats searches what was said', () => {
   });
 });
 
-describe('ticket 1790 All chats: one line per chat, groups, preview at wide widths', () => {
+describe('ticket 1790 All chats: one list, preview at wide widths', () => {
   const startOfToday = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate()).getTime();
   const mk = (id: string, lastActivityAt: number, over: Record<string, unknown> = {}) => makeSession({ id, projectId: 'p1', title: `Title ${id}`, titleSource: 'user', lastEventAt: lastActivityAt, lastActivityAt, createdAt: lastActivityAt - 1, ...over });
   const dated = { ...state, attention: [], sessions: {
@@ -138,14 +140,12 @@ describe('ticket 1790 All chats: one line per chat, groups, preview at wide widt
   const width = (w: number) => Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => w });
   afterEach(() => { delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
 
-  it('groups chats under Today / Yesterday / Older by last activity, one line each', () => {
+  it('is one newest-first list with no day headings', () => {
     noOutside();
     renderWithIdx(<AllChatsPage />, { state: dated });
-    expect(groups()).toEqual(['Today2 chats', 'Yesterday1 chat', 'Older1 chat']);
+    expect(list().querySelector('[data-work-group]')).toBeNull();
     expect(shown()).toEqual(['t1', 't2', 'y1', 'o1']);
-    const row = list().querySelector<HTMLElement>('[data-all-chat="t1"]')!;
-    expect(row.querySelector('[data-chat-line]')).toHaveTextContent('Title t1');
-    expect(within(row).getByText('compared the two prices').closest('[data-chat-line]')).not.toBeNull();
+    expect(list().querySelector('[data-all-chat="t1"] [data-chat-line]')).toHaveTextContent('Title t1');
   });
   it('the preview pane shows only on a wide page', async () => {
     noOutside();
@@ -159,12 +159,14 @@ describe('ticket 1790 All chats: one line per chat, groups, preview at wide widt
     expect(pane).toHaveAttribute('data-preview-chat', 't1');
     expect(screen.getByTestId('all-chats-preview-summary')).toHaveTextContent('compared the two prices');
   });
-  it('Up / Down move over chats (headings skipped), the preview follows, Enter opens', async () => {
+  it('Up / Down move over chats, the preview follows, Enter opens', async () => {
     noOutside();
     width(1800);
     const { user, store } = renderWithIdx(<AllChatsPage />, { state: dated });
     await screen.findByTestId('all-chats-preview');
     const search = screen.getByRole('searchbox');
+    // Nothing is highlighted at rest: the first Down takes the newest chat.
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     await waitFor(() => expect(screen.getByTestId('all-chats-preview')).toHaveAttribute('data-preview-chat', 'y1'));

@@ -17,10 +17,29 @@ import { ChangesView, resetScopeMemory } from './ChangesView';
 import { tipOf } from '../test/tooltip';
 
 const C = REVIEW.copy;
+// ticket 2034: the per-change strip is drawn only for a file with two or more changes.
+const twoChanges = () => file('src/sort.py', { patch: twoHunks, hunkHashes: ['h1', 'h2'], add: 2, del: 2 });
 const view = (client = reviewHost(), state = reviewState()) => renderWithIdx(<ChangesView projectId="p1" />, { client, state });
 const ready = async () => { await screen.findByTestId('diff-body'); };
 // IDX-1247: in the stacked layout the file list starts closed (each file shows once, as its diff header); the summary opens it.
-const openList = async () => { const t = await screen.findByTestId('file-list-toggle'); if (t.getAttribute('aria-expanded') === 'false') fireEvent.click(t); };
+const openList = async () => {
+  await screen.findByTestId('diff-body');
+  if (screen.queryByTestId('file-list')) return;
+  fireEvent.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
+  fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: C.fileList }));
+};
+// ticket 2034: the three scopes are one menu.
+const scopeItem = async (label: string) => {
+  fireEvent.click(screen.getByTestId('scope-chip'));
+  return screen.findByRole('menuitemcheckbox', { name: label });
+};
+const pickScope = async (label: string) => {
+  const item = await scopeItem(label);
+  fireEvent.click(item);
+  // A scope this chat cannot show is dimmed with its reason: the press does nothing.
+  if (item.getAttribute('aria-disabled') === 'true') fireEvent.keyDown(item, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+};
 const rowsReady = (n: number) => waitFor(() => expect(screen.getAllByTestId('changes-file-row')).toHaveLength(n));
 const has = async (text: string) => { await waitFor(() => expect(screen.queryAllByText(text).length).toBeGreaterThan(0)); };
 const expandAll = async (user: ReturnType<typeof view>['user']) => {
@@ -48,7 +67,6 @@ describe('changes-view', () => {
     expect(rows[0]).toHaveTextContent('+1');
     expect(rows[0]).toHaveTextContent('−1');
     expect(rows[1]!.textContent).not.toContain('−0');
-    expect(screen.getByTestId('file-list-toggle')).toHaveTextContent('2 files changed');
     expect(screen.getAllByTestId('diff-row').map((r) => r.dataset.kind)).toContain('del');
     expect(screen.getByTestId('ship-bar')).toBeInTheDocument();
   });
@@ -68,7 +86,6 @@ describe('changes-view', () => {
     expect(screen.getByTestId('scope-fallback-note')).toHaveTextContent(C.turnFellBack);
     // IDX-1247: one file is listed once, as its header in the diff (no list row and no summary repeating it).
     expect(screen.queryByTestId('changes-file-row')).toBeNull();
-    expect(screen.queryByTestId('file-list-toggle')).toBeNull();
     expect(screen.getAllByTestId('file-header')).toHaveLength(1);
     expect(screen.queryByText(C.turnNotSaved)).toBeNull();
     expect(calls(client, 'session.changes').every((c) => (c.params as { scope: string }).scope === 'commit')).toBe(true);
@@ -78,14 +95,14 @@ describe('changes-view', () => {
     const msgs = [{ id: 'a1', sessionId: 's1', role: 'assistant' as const, ts: 1, parts: [{ type: 'files_changed' as const, files: [{ path: '/repo/src/sort.py', add: 2, del: 0 }] }] }];
     const { user } = view(reviewHost(), { ...base, messages: { s1: msgs } } as never);
     await ready();
-    await user.click(screen.getByRole('radio', { name: C.scope.turn }));
+    await pickScope(C.scope.turn);
     expect(await screen.findByTestId('changes-card-files')).toHaveTextContent('src/sort.py');
     expect(screen.getByTestId('changes-card-reason')).toHaveTextContent(CHANGED_FILES.diffGone);
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'turn');
     expect(screen.queryByTestId('scope-fallback-note')).toBeNull();
   });
   it('IDX-1183 UX-44: Accept stages: the marks are read again at once for the card and the commit sheet, and no file is written', async () => {
-    const client = reviewHost();
+    const client = reviewHost({ files: [twoChanges()] });
     const { user } = view(client);
     await ready();
     const before = calls(client, 'review.get').length;
@@ -101,18 +118,19 @@ describe('changes-view', () => {
     expect(screen.getAllByRole('button', { name: /^Undo file src\/sort\.py/ })).toHaveLength(1);
     expect(screen.queryByTestId('file-list')).toBeNull();
   });
-  it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {
+  it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change has no strip of its own', async () => {
     const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] })], { source: 'git' }) } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.commit);
     await has('notes.txt');
     const head = document.querySelector('[data-testid="file-header"][data-path-id="notes.txt"]') as HTMLElement;
     expect(within(head).queryByTestId('file-revert')).toBeNull();
     await user.click(within(head).getByTestId('file-more'));
     expect(screen.getByRole('menuitem', { name: C.deleteFile })).toBeInTheDocument();
     expect(screen.queryByTestId('hunk-revert')).toBeNull();
-    expect(screen.getByTestId('hunk-accept')).toBeInTheDocument();
+    expect(screen.queryByTestId('hunk-header')).toBeNull();
+    expect(within(head).getByTestId('file-accept')).toBeInTheDocument();
   });
   it('an empty turn, an error with Retry, and a vanished turn copy', async () => {
     const empty = reviewHost({ files: [] });
@@ -201,27 +219,27 @@ describe('changes-scope', () => {
     } });
     const { user } = view(client);
     await has('turn-only.ts');
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.commit);
     // while the other scope loads, nothing of This turn is on screen
     lacks('turn-only.ts');
     expect(screen.getByRole('status', { name: 'Loading diff' })).toBeInTheDocument();
     await has('git-only.ts');
     expect(calls(client, 'session.changes').map((c) => (c.params as { scope: string }).scope)).toEqual(['turn', 'commit']);
-    await user.click(screen.getByRole('radio', { name: C.scope.turn }));
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.turn);
+    await pickScope(C.scope.commit);
     await act(async () => { releaseTurn(null); });
     lacks('late-turn.ts');
     await has('git-only.ts');
   });
-  it('ticket 1871: the summary counts the lines of the files it counts, not those folded under Not from this chat', async () => {
+  it('ticket 1871: the file list holds the chat\'s own files, not those folded under Not from this chat', async () => {
     const client = reviewHost({ byScope: {
       commit: result([file('mine.ts', { add: 2, del: 1 }), file('other.ts', { add: 1, del: 0 }), file('theirs.ts', { add: 5, del: 4, hunkHashes: ['t1'] })], { source: 'git', chatFiles: ['mine.ts', 'other.ts'] }),
     } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
-    await waitFor(() => expect(screen.getByTestId('file-list-toggle')).toHaveTextContent('2 files changed'));
-    expect(screen.getByTestId('file-list-toggle')).toHaveTextContent(/\+3\s*−1$/);
+    await pickScope(C.scope.commit);
+    await openList();
+    await rowsReady(2);
   });
   it('Since last commit tags files this chat never touched; Whole chat is read only', async () => {
     const client = reviewHost({ byScope: {
@@ -230,7 +248,7 @@ describe('changes-scope', () => {
     } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.commit);
     await openList();
     expect(await screen.findByTestId('outside-chat-toggle')).toBeInTheDocument();
     expect(within(screen.getByTestId('file-list')).queryByText('theirs.ts')).toBeNull();
@@ -239,7 +257,7 @@ describe('changes-scope', () => {
     await user.click(screen.getByTestId('outside-chat-toggle'));
     expect(within(screen.getByTestId('file-list')).getByText('theirs.ts')).toBeInTheDocument();
     expect(screen.getAllByTestId('not-from-chat')).toHaveLength(1);
-    await user.click(screen.getByRole('radio', { name: C.scope.chat }));
+    await pickScope(C.scope.chat);
     expect(screen.queryByTestId('read-only-note')).toBeNull();
     expect(screen.queryByText(C.chatReadOnly)).toBeNull();
     await ready();
@@ -247,7 +265,7 @@ describe('changes-scope', () => {
     expect(screen.queryByTestId('hunk-accept')).toBeNull();
     expect(screen.queryByTestId('file-revert')).toBeNull();
     // but comments are allowed there
-    expect(screen.getAllByTestId('comment-add').length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByTestId('comment-add').length).toBeGreaterThan(0));
   });
   it('IDX-1183 R3-05: a chat that is not a git repository, with the turn copy gone, shows the card\'s files and one reason in every scope', async () => {
     const gone = { ...result([]), unavailable: CHANGED_FILES.diffGone };
@@ -265,11 +283,11 @@ describe('changes-scope', () => {
       expect(screen.queryByTestId('read-only-note')).toBeNull();
     };
     await story();
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.commit);
     await story();
-    await user.click(screen.getByRole('radio', { name: C.scope.chat }));
+    await pickScope(C.scope.chat);
     await story();
-    await user.click(screen.getByRole('radio', { name: C.scope.turn }));
+    await pickScope(C.scope.turn);
     await story();
   });
   it('a folder that is not a repository disables Since last commit with its reason', async () => {
@@ -277,9 +295,9 @@ describe('changes-scope', () => {
     const state = reviewState();
     state.messages.s1 = [];
     view(client, state);
-    await waitFor(() => expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-description', C.scopeDisabled.notGit);
-    expect(tipOf(screen.getByRole('radio', { name: C.scope.commit }))).toBe(C.scopeDisabled.notGit);
+    await waitFor(() => expect(calls(client, 'git.status')).not.toHaveLength(0));
+    const item = await scopeItem(C.scope.commit);
+    await waitFor(() => expect(item).toHaveAttribute('aria-disabled', 'true'));
   });
   it('the turn picker names the turn and asks for it', async () => {
     const state = reviewState();
@@ -287,7 +305,7 @@ describe('changes-scope', () => {
     const client = reviewHost();
     const { user } = view(client, state);
     await ready();
-    await user.click(screen.getByTestId('turn-picker'));
+    await user.click(screen.getByTestId('scope-chip'));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: C.scopeTurnPick(1, 1) }));
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { messageId: string }).messageId).toBe('a1'));
   });
@@ -369,7 +387,7 @@ describe('hunk-revert and file-revert', () => {
     const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] }), file('src/sort.py')], { source: 'git' }) } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await pickScope(C.scope.commit);
     await has('notes.txt');
     const notes = document.querySelector('[data-testid="file-header"][data-path-id="notes.txt"]') as HTMLElement;
     await user.click(within(notes).getByTestId('file-more'));
@@ -385,35 +403,35 @@ describe('hunk-revert and file-revert', () => {
     expect(calls(client, 'session.revert')[1]!.params).toMatchObject({ path: 'src/sort.py', scope: 'commit' });
   });
   it('Whitespace hidden: per-hunk Revert and Accept are off with the reason, and the host is asked without whitespace', async () => {
-    const client = reviewHost();
+    const client = reviewHost({ files: [twoChanges()] });
     const { user } = view(client);
     await ready();
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: C.whitespace }));
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { ignoreWhitespace?: boolean }).ignoreWhitespace).toBe(true));
-    expect(screen.getByTestId('hunk-revert')).toBeDisabled();
-    expect(screen.getByTestId('hunk-accept')).toBeDisabled();
-    expect(screen.getByTestId('hunk-revert')).toHaveAttribute('aria-description', C.needWhitespace);
-    expect(tipOf(screen.getByTestId('hunk-revert').closest('span.inline-flex')!)).toBe(C.needWhitespace); // disabled Button: the wrapper span is the hover target
-    await user.click(screen.getByTestId('hunk-revert'));
+    expect(screen.getAllByTestId('hunk-revert')[0]!).toBeDisabled();
+    expect(screen.getAllByTestId('hunk-accept')[0]!).toBeDisabled();
+    expect(screen.getAllByTestId('hunk-revert')[0]!).toHaveAttribute('aria-description', C.needWhitespace);
+    expect(tipOf(screen.getAllByTestId('hunk-revert')[0]!.closest('span.inline-flex')!)).toBe(C.needWhitespace); // disabled Button: the wrapper span is the hover target
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     expect(calls(client, 'session.revert')).toHaveLength(0);
   });
 });
 
 describe('revert-refused', () => {
   it('shows the reason and the way on in the hunk header, writes nothing, leaves the view consistent', async () => {
-    const client = reviewHost({ overrides: { 'session.revert': () => Promise.reject(conflict()) } });
+    const client = reviewHost({ files: [twoChanges()], overrides: { 'session.revert': () => Promise.reject(conflict()) } });
     const { user } = view(client);
     await ready();
     const before = JSON.stringify(client.disk);
-    await user.click(screen.getByTestId('hunk-revert'));
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     const note = await screen.findByTestId('revert-refused');
     expect(note).toHaveTextContent(C.revertRefused);
     expect(within(note).getByRole('button', { name: C.showInSinceLastCommit })).toBeInTheDocument();
     expect(JSON.stringify(client.disk)).toBe(before);
     // nothing is marked reverted; the lines are still there
     expect(document.querySelector('[data-reverted]')).toBeNull();
-    expect(screen.getAllByTestId('diff-row')).toHaveLength(4);
+    expect(screen.getAllByTestId('diff-row')).toHaveLength(8);
     expect(useToasts.getState().items.some((t) => t.tone === 'error')).toBe(false);
     await user.click(screen.getByTestId('show-in-commit'));
     await waitFor(() => expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'commit'));
@@ -873,7 +891,7 @@ void smallPatch;
 
 describe('ask the agent about a change', () => {
   it('puts the file in the message box, including a binary file', async () => {
-    const { store } = view();
+    const { store } = view(reviewHost({ files: [twoChanges()] }));
     await ready();
     fireEvent.click(within(screen.getAllByTestId('file-header')[0]!).getByTestId('ask-agent'));
     expect(store.getState().composerInsert?.text).toContain(PANES_ASK.about);
@@ -890,10 +908,10 @@ describe('ask the agent about a change', () => {
 
 describe('undo that the host no longer has', () => {
   it('says "Undo no longer available" (not a failure) when the undo copy is gone', async () => {
-    const client = reviewHost({ overrides: { 'session.revertUndo': () => Promise.reject(new RpcError(RpcErrorCode.NotFound, 'Unknown undo: that revert can no longer be undone')) } });
+    const client = reviewHost({ files: [twoChanges()], overrides: { 'session.revertUndo': () => Promise.reject(new RpcError(RpcErrorCode.NotFound, 'Unknown undo: that revert can no longer be undone')) } });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByTestId('hunk-revert'));
+    await user.click(screen.getAllByTestId('hunk-revert')[0]!);
     const header = await waitFor(() => { const h = document.querySelector('[data-testid="hunk-header"][data-reverted]')!; expect(h).not.toBeNull(); return h as HTMLElement; });
     await user.click(within(header).getByTestId('hunk-undo-revert'));
     await waitFor(() => expect(useToasts.getState().items.map((t) => t.title)).toContain('Undo no longer available'));

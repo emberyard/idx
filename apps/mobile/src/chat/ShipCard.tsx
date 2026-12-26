@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_GRID } from '@idx/tokens';
+import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { useApp } from '../store';
 import { loadPr, markFixSent, usePrs } from '../ship';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { ActionRow, Button, Chevron, Press, T } from '../kit';
+import { Button, Chevron, Press, T } from '../kit';
 import { Sheet } from '../kit';
 import { RpcNote } from './RpcNote';
 
@@ -67,32 +70,10 @@ export function useChatResult(conn: Connection, id: string, working: boolean): {
 }
 
 /**
- * The pull request of the chat in the verdict card, read only (IDX-1166): its state with its glyph and word, and the one thing a phone may do about it: send
- * the failing checks to the agent (a message). Commit, push, open pull request, revert, accept and undo stay on the Mac.
- */
-export function PrRow({ id, conn, ship }: { id: string; conn: Connection; ship: PhoneShip }) {
-  const { c } = useTheme();
-  const online = useApp((x) => x.conn === 'online');
-  const sentAt = usePrs((x) => x.fixSentAt[id]);
-  const fixing = sentAt !== undefined && Date.now() - sentAt < SHIP_UI.fixTickMs;
-  return (
-    <View style={st.pr}>
-      <Press role={(ship.url ? 'link' : 'text') as 'link'} label={ship.text} disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url).catch(() => undefined); }} testID="ship-row" hitSlop={0} style={st.row}>
-        {ship.glyph ? <T style={[TYPE.secondary, SEMIBOLD, { color: ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['ink-2'] }]} testID="ship-glyph" accessibilityElementsHidden>{GLYPH[ship.glyph]}</T> : null}
-        <T style={[TYPE.secondary, s.grow, { color: ship.kind === 'failing' ? c['danger-text'] : c.foreground }]}>{ship.text}</T>
-        {ship.url ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
-      </Press>
-      {fixing ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
-      {ship.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
-    </View>
-  );
-}
-
-/**
  * "Send failure to agent": a sheet with Not now left of the send and the text the agent gets behind a fold. From the 3rd send for one pull
  * request the Mac refuses until asked ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the sheet asks again.
  */
-function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; disabled: boolean }) {
+export function SendFailure({ id, conn, disabled, wide }: { id: string; conn: Connection; disabled: boolean; /** The button takes the whole row. */ wide?: boolean }) {
   const { c } = useTheme();
   const [step, setStep] = useState<Step>('closed');
   const [report, setReport] = useState<string | null>(null);
@@ -124,6 +105,8 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   // IDX-1354: as on the Mac, the first and second send are one press. Only when the Mac refuses a further send (the loop guard) does the sheet open,
   // with the report and the count, to ask; a send that fails for another reason opens it too, with the error and Send again.
   const [quick, setQuick] = useState(false);
+  const kind = useApp((x) => x.sessions[id]?.kind);
+  const agent = kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[kind] : undefined;
   const sendNow = async () => {
     if (quick) return;
     setQuick(true);
@@ -141,26 +124,30 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
     }
   };
   const ask = sendFailureAsk(third ?? 1);
+  const sentAt = usePrs((x) => x.fixSentAt[id]);
+  const fixing = sentAt !== undefined && Date.now() - sentAt < SHIP_UI.fixTickMs;
   return (
     <>
-      <Button label={C.card.sendFailure} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={st.send} />
-      <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead} testID="send-failure-sheet">
+      {fixing ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
+      <Button label={C.card.sendFailingChecks(agent)} disabled={disabled || quick} onPress={() => void sendNow()} testID="send-failure" style={wide ? st.sendWide : st.send} />
+      <Sheet visible={step !== 'closed'} onClose={close} title={step === 'third' && third !== null ? C.thirdSend(third) : C.card.sendFailingAsk} testID="send-failure-sheet">
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
-        <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{SHIP_UI.sendFixWhat}</T>
+        <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{PHONE_CHAT.copy.sendWords(agent)}</T>
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
         {report ? (
           <View>
-            <Press state={{ expanded: !folded }} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={{ minHeight: 44, justifyContent: 'center' }}>
-              <T style={[TYPE.subhead, { color: c.foreground, textDecorationLine: 'underline' }]}>{C.whatAgentGets}</T>
+            <Press state={{ expanded: !folded }} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" hitSlop={0} style={[st.door, { backgroundColor: c.fill }]}>
+              <T style={[TYPE.secondary, s.grow, { color: c.foreground }]}>{C.whatAgentGets}</T>
+              <Chevron color={c['ink-3']} dir={folded ? 'right' : 'down'} size={SPACE.lg} />
             </Press>
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
           </View>
         ) : null}
         {error ? <RpcNote raw={error} testID="send-failure-error" /> : null}
-        <ActionRow testID="send-failure-actions" actions={[
-          { id: 'cancel', label: C.notNow, testID: 'send-failure-cancel', onPress: close },
-          { id: 'go', label: C.card.sendFailure, testID: 'send-failure-go', primary: true, variant: 'primary', disabled: step === 'loading' || step === 'sending' || report === null, onPress: () => void send(step === 'third') },
-        ]} />
+        <View style={st.answers} testID="send-failure-actions">
+          <Button label={C.notNow} testID="send-failure-cancel" onPress={close} style={st.answer} />
+          <Button label={C.card.sendFailingGo} testID="send-failure-go" variant="primary" disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} style={st.answer} />
+        </View>
       </Sheet>
     </>
   );
@@ -168,8 +155,10 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
 
 const st = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
-  pr: { gap: SPACE.sm },
   send: { alignSelf: 'flex-start', marginBottom: SPACE.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
+  sendWide: { alignSelf: 'stretch' },
+  door: { minHeight: PHONE_GRID.buttonTall, borderRadius: RADIUS.control, flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, paddingHorizontal: SPACE.md },
+  answers: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
+  answer: { flexGrow: 1, flexBasis: 0, minHeight: PHONE_GRID.buttonTall },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

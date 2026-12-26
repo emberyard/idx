@@ -18,7 +18,7 @@ export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttribut
       <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border-2 border-field-border bg-transparent transition-quick',
         'peer-enabled:group-hover/sw:border-foreground/70 peer-enabled:group-hover/sw:bg-overlay-hover peer-enabled:group-active/sw:bg-overlay-pressed',
         'peer-checked:border-primary peer-checked:bg-primary peer-checked:bg-none',
-        'peer-checked:peer-enabled:group-hover/sw:border-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-none peer-checked:peer-enabled:group-active/sw:border-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-none',
+        'peer-checked:peer-enabled:group-hover/sw:border-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-primary-hover peer-checked:peer-enabled:group-active/sw:border-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-primary-pressed',
         'peer-focus-visible:outline-(length:--idx-size-focus-ring) peer-focus-visible:outline-focus peer-focus-visible:outline-offset-(length:--idx-size-focus-offset) peer-disabled:opacity-(--idx-effect-disabled-opacity)')} />
       {/* The thumb: 2 px in from the track's edge, off at the left, on at the right. */}
       <span aria-hidden className={cn('pointer-events-none absolute top-1/2 left-0.5 size-switch-thumb -translate-y-1/2 rounded-full bg-muted-foreground shadow-none transition-quick',

@@ -3,11 +3,12 @@ import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { ALL_CHATS, CHAT_ACTIONS } from '@idx/protocol/config';
+import { ALL_CHATS, CHAT_ACTIONS, PERMISSION_ANSWER } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { APPROVAL_TEST_IDS } from '@idx/phone-core';
 import { dropMac, liveMac, macBack } from './liveMac';
+import { cardIs, roomIs } from './requestCard';
 import { sendQueue } from '../src/sender';
 import { resetPendingAllows } from '../src/safeAllow';
 import { setChat, useApp } from '../src/store';
@@ -56,10 +57,6 @@ function keyboard() {
   };
 }
 
-/** A system menu (mocked): its entries, and picking one. */
-const actionsOf = (menu: string) => screen.getByTestId(menu).props.actions as Array<{ id: string; title: string; subtitle?: string; attributes?: { disabled?: boolean } }>;
-const pick = (menu: string, id: string) => fireEvent(screen.getByTestId(menu), 'pressAction', { nativeEvent: { event: id } });
-
 describe('native Chat screen (IDX-1592 lane M2)', () => {
   jest.setTimeout(30_000);
   afterEach(async () => { await cleanup(); dropMac(); resetPendingAllows(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
@@ -89,34 +86,50 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       return () => fake.calls.filter(([m]) => m === 'session.answerPermission');
     };
 
-    it('a waiting request stays on the box while the person types a reply', async () => {
-      const sent = await typing([tool('t1')]);
-      // One line, so the conversation stays readable: what it asks, Deny and Review.
-      expect(screen.getByTestId('request-line')).toBeTruthy();
+    it('while the person types the request is the smaller card: the whole command, Deny, and Allow only once it is measured to fit (ticket 2039)', async () => {
+      const sent = await typing([tool('t1', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
+      expect(screen.getByTestId('command')).toBeTruthy();
+      await roomIs(300);
+      await cardIs(400);
       expect(screen.queryByTestId('command')).toBeNull();
-      expect(sent()).toHaveLength(0);
-    });
-
-    it('with the keyboard up the folded line never allows: Review', async () => {
-      const sent = await typing([tool('t1')]);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
       await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
       expect(sent()).toHaveLength(0);
     });
 
-    it('a command scrolled out of the capped card is not allowed from it: Review; one that fits is one tap', async () => {
+    it('while the person types a medium request is Review only: a tap allows nothing (ticket 2025)', async () => {
+      const sent = await typing([tool('t1')]);
+      expect(screen.queryByTestId('command')).toBeNull();
+      expect(screen.getByTestId('risk-reason')).toBeTruthy();
+      await roomIs(900);
+      await cardIs(120);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect(sent()).toHaveLength(0);
+    });
+
+    it('typed words refuse the request and go with the refusal; Send after answer sends them as a message (ticket 2039)', async () => {
+      const sent = await typing([tool('t9')]);
+      expect(screen.getByTestId('composer').props.placeholder).toBe('Or say what to do instead');
+      await fireEvent.changeText(screen.getByTestId('composer'), 'keep the old names');
+      expect(screen.getByTestId('send')).toHaveTextContent('Deny and send');
+      expect(screen.getByTestId('send-after')).toHaveTextContent('Send after answer');
+      await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't9', decision: 'deny', message: `${PERMISSION_ANSWER.denyReasonPrefix}\nkeep the old names` }]]);
+      expect(screen.getByTestId('composer').props.value).toBe('');
+    });
+
+    it('a command that does not fit the room is not allowed from the card: Review; one that fits is one tap', async () => {
       open({ status: 'needs_you' }, [tool('t1')]);
       const fake = fakeConn();
       liveMac(fake.conn);
       await view(fake.conn);
-      const measure = (content: number) => act(async () => {
-        fireEvent(screen.getByTestId('permission-scroll'), 'layout', { nativeEvent: { layout: { height: 120 } } });
-        fireEvent(screen.getByTestId('permission-scroll'), 'contentSizeChange', 300, content);
-      });
-      await measure(300);
-      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
-      await measure(120);
+      await roomIs(500);
+      await cardIs(120);
       expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Allow tests');
+      await cardIs(400);
+      await cardIs(380);
+      expect(screen.getByTestId(APPROVAL_TEST_IDS.allow)).toHaveTextContent('Review');
     });
 
     it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {
@@ -135,34 +148,41 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
   });
 
   describe('header, menu and This chat', () => {
-    it('the title is one line beside Back (ticket 1904)', async () => {
+    it('the whole title stands beside Back, two lines at most (ticket 2038)', async () => {
       open({ title: 'Release v0.1.89 and push the tag to the remote when the checks are green' });
       await view(fakeConn().conn);
-      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(1);
+      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(2);
       expect(screen.getByTestId('chat-title-text')).toHaveTextContent(/Release v0.1.89/);
     });
 
-    it('the menu names the actions as the Mac does, in the mock order; Stop only while it works', async () => {
+    /** "This chat": opened by "..." or the title; its actions are the row at the top. */
+    const sheet = async () => { await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-open')); }); };
+    const action = (id: string) => screen.getByTestId(`chat-action-${id}`);
+    const tap = async (id: string) => { await sheet(); await act(async () => { await fireEvent.press(action(id)); }); };
+
+    it('the actions are named to a screen reader as the Mac names them; Stop only while it works', async () => {
       open();
       await view(fakeConn().conn);
+      await sheet();
       for (const [id, label] of [['pin', CHAT_ACTIONS.pin.label], ['rename', CHAT_ACTIONS.rename.label], ['copyAnswer', CHAT_ACTIONS.copyAnswer.label], ['archive', CHAT_ACTIONS.archive.label]] as const) {
-        expect(actionsOf('chat-menu').find((a) => a.id === id)?.title).toBe(label);
+        expect(action(id)).toHaveAccessibleName(label);
       }
-      expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain('stop');
+      expect(screen.queryByTestId('chat-action-stop')).toBeNull();
     });
 
     it('Pin and Archive call the Mac and the row follows; Restore undoes the archive', async () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await act(async () => { await pick('chat-menu', 'pin'); });
+      await tap('pin');
       expect(calls).toContainEqual(['session.setPinned', { id: 's', pinned: true }]);
       expect(useApp.getState().sessions.s?.pinned).toBe(true);
-      await act(async () => { await pick('chat-menu', 'archive'); });
+      await tap('archive');
       expect(calls).toContainEqual(['session.archive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(true);
-      expect(actionsOf('chat-menu').find((a) => a.id === 'archive')?.title).toBe(ALL_CHATS.copy.restore);
-      await act(async () => { await pick('chat-menu', 'archive'); });
+      await sheet();
+      expect(action('archive')).toHaveAccessibleName(ALL_CHATS.copy.restore);
+      await act(async () => { await fireEvent.press(action('archive')); });
       expect(calls).toContainEqual(['session.unarchive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(false);
     });
@@ -171,7 +191,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await pick('chat-menu', 'rename');
+      await tap('rename');
       await fireEvent.changeText(screen.getByTestId('rename-input'), '   ');
       expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: true });
       await fireEvent.changeText(screen.getByTestId('rename-input'), '  Ship it  ');
@@ -185,29 +205,28 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       useApp.setState({ compat: { features: new Set(), source: 'hello' } as never });
       const { conn, calls } = fakeConn();
       await view(conn);
-      expect(actionsOf('chat-menu').find((a) => a.id === 'pin')?.attributes).toMatchObject({ disabled: true });
-      await pick('chat-menu', 'pin');
+      await tap('pin');
       expect(calls.some(([m]) => m === 'session.setPinned')).toBe(false);
     });
 
-    it('Stop in the menu interrupts a working chat', async () => {
+    it('Stop in This chat interrupts a working chat', async () => {
       open({ status: 'working' });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await act(async () => { await pick('chat-menu', 'stop'); });
+      await tap('stop');
       expect(calls).toContainEqual(['session.interrupt', { id: 's' }]);
     });
 
-    it('the menu has Later and no door to This chat; the title opens it, with the last answer\'s checks', async () => {
+    it('This chat has Later, the last answer\'s pictures and its own title', async () => {
       open();
       const result = { files: { count: 1, list: [{ path: 'docs/x.png', add: 0, del: 0 }], diff: false }, detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
       const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : m === 'snooze.set' ? [] : {}));
       await view(conn);
-      for (const id of ['details', 'settings']) expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain(id);
-      await act(async () => { await pick('chat-menu', 'later'); });
+      await tap('later');
       expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
       await fireEvent.press(screen.getByTestId('chat-title'));
-      await waitFor(() => expect(screen.getByTestId('sheet-checks')).toHaveTextContent(/typecheck/));
+      expect(screen.getByTestId('settings-sheet-title')).toHaveTextContent('Chat');
+      await waitFor(() => expect(screen.getByTestId('sheet-pictures')).toBeTruthy());
       await fireEvent.press(screen.getByTestId('sheet-pictures'));
       expect(screen.getByText(/docs\/x\.png/)).toBeTruthy();
       expect(calls).toContainEqual(['session.result', { id: 's', detail: true }]);
@@ -216,7 +235,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
 
   describe('answer buttons keep their whole labels', () => {
     it('side by side when they fit; one under the other on a narrow row or a large text size', async () => {
-      open({ status: 'needs_you' }, [question]);
+      open({ status: 'needs_you' }, [tool('t1')]);
       await view(fakeConn().conn);
       const row = () => StyleSheet.flatten(screen.getByTestId('answer-row').props.style) as { flexDirection?: string };
       await act(async () => { fireEvent(screen.getByTestId('answer-row'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 330, height: 52 } } }); });

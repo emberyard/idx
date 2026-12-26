@@ -47,7 +47,7 @@ describe('ticket 472: agent chip first, named by the agent', () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['mode', 'model', 'all']); // ticket 1953: one model word ('model' is the hidden carrier of the ⌥P key)
+    expect(shown).toEqual(['agent', 'mode', 'model', 'all']); // ticket 1953: one model word ('model' is the hidden carrier of the ⌥P key)
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });

@@ -116,7 +116,7 @@ const PROBE = String.raw`(() => {
     if (role === 'tab') return 'tab|' + (e.closest('[role=tablist]')?.dataset.variant ?? '-');
     if (e.matches('.page-title, .section-title, .card-title')) return 'title:' + [...e.classList].find((c) => /-title$/.test(c));
     if (/^H[1-4]$/.test(e.tagName) && !e.closest('[data-md], .markdown, [data-message], [data-answer], article')) return 'heading:' + e.tagName.toLowerCase() + (e.closest('[role=dialog]') ? '|dialog' : '|page');
-    if (e.matches('header, [role=banner]')) { if (e.closest('[data-kit=card], [data-kit=dialog] [data-kit=card], [data-kit=popover]')) return null; return e.querySelector('.page-title') ? 'page-header' : 'pane-header'; }
+    if (e.matches('header, [role=banner]')) { if (e.closest('[data-kit=card], [data-kit=dialog] [data-kit=card], [data-kit=popover]')) return null; return e.matches('[data-kit=page-header]') || e.querySelector('.page-title') ? 'page-header' : 'pane-header'; }
     return null;
   };
   const ROLE_SEL = '[data-kit], [role=tab], .page-title, .section-title, .card-title, h1, h2, h3, h4, header, [role=banner]';

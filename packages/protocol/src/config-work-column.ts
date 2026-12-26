@@ -2,24 +2,19 @@
  * ticket 1903: the left column leads with work, not chats: what waits on you, the finished results you have not looked at, and what runs now.
  * A bar above the message box walks the results ("2 of 7", Good, next). Off (Labs ▸ Work column) brings the one "N chats need you" line back.
  */
+
+import { WORDS } from './config.js';
 export const WORK_COLUMN = {
   /** Rows shown per group before "N more". */
   rows: { needs: 4, review: 5, working: 5 },
-  /** Resting the pointer on a row opens a look at it beside the column. */
-  peek: { openMs: 350, switchMs: 60, closeMs: 260, lines: 6 },
-  /** Rows wait while the pointer moves over the column (until it rests this long), then slide; the rows a window starts with do not move. */
-  settle: { restMs: 900, afterStartMs: 1500, fadeMs: 180 },
   copy: {
-    needs: 'Needs you',
-    review: 'To review',
-    working: 'Working',
+    needs: WORDS.inbox.needs,
+    review: WORDS.inbox.review,
+    working: WORDS.inbox.working,
     more: (n: number): string => `${n} more`,
     fewer: 'Show fewer',
     helpers: (n: number): string => (n === 1 ? '1 helper' : `${n} helpers`),
-    finished: 'Finished',
-    openReview: (title: string): string => `Review ${title}`,
     nothing: 'Nothing to review',
-    carryingOn: 'Carries on by itself in a moment',
     dismiss: 'Put this failure aside',
     /** ticket 1923: what stopped quietly, said under Needs you with its next steps. */
     stall: {
@@ -36,34 +31,9 @@ export const WORK_COLUMN = {
       discard: 'Discard',
       failed: "Couldn't do that",
     },
-    clearedToast: (n: number): string => (n === 1 ? '1 result marked as reviewed' : `${n} results marked as reviewed`),
+    clearedToast: WORDS.inbox.markedReviewed,
     undo: 'Undo',
-    walk: 'Go through',
-    walkHelp: 'Open the results one after another',
-    toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),
-    clearAll: 'Mark all as reviewed',
-    peek: {
-      label: (title: string): string => `A look at ${title}`,
-      good: 'Done',
-      goodHelp: 'Reviewed: it leaves the list.',
-      open: 'Open',
-      loading: 'Reading the answer\u2026',
-      noAnswer: 'It ended without a written answer.',
-      asks: 'It asks',
-      stopped: 'It stopped with an error.',
-      putAside: 'Put aside',
-      doing: 'Doing now',
-      asked: 'You asked',
-      lastSaid: 'Last said',
-      steps: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
-      expected: (label: string): string => `expected ${label}`,
-      replyReview: 'Ask for a change',
-      replyWorking: 'Add a message; it is read at the next step',
-      replyFailed: 'Say what to do instead',
-      send: 'Send',
-      sent: (title: string): string => `Sent to ${title}`,
-      notSent: 'Not sent. Your words are still in the box.',
-    },
+    clearAll: WORDS.inbox.markAllReviewed,
     bar: {
       label: 'Review finished results',
       at: (at: number, of: number): string => `${at} of ${of}`,

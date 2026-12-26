@@ -1,6 +1,7 @@
 import { DAY_MS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
+import { titleHas } from '../browse/allChats';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
@@ -230,6 +231,41 @@ export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(r
     if (list) list.push(r); else by.set(h, [r]);
   }
   return [...by.values()].flat();
+}
+
+/**
+ * ticket 2043: a typed search shows chats found by name (`titles`, one line each) and found by what was said (`inMessages`, with that line).
+ * A chat found by something else (its project, model, tags, a label) stays under "Chats", after both. The "Show N more" row of the chats stays last.
+ */
+export function byWhereMatched(rows: readonly PaletteItem[], query: string): PaletteItem[] {
+  const { titles: byName, inMessages } = PALETTE_VIEW.copy;
+  const chats = rows.map((r): PaletteItem => {
+    if (r.group === 'Messages') return { ...r, heading: inMessages };
+    if (r.group !== 'Chats' || r.heading || r.more) return r;
+    if (r.snippet && !titleHas(query, r.label)) return { ...r, heading: inMessages };
+    const { snippet: _said, ...rest } = r;
+    return query.trim() && matchScore(query, r.label) !== null ? { ...rest, heading: byName } : rest;
+  });
+  const sections: string[] = [byName, inMessages, headingOf({ group: 'Chats' })];
+  const found = sections.map((h) => chats.filter((r) => !r.more && headingOf(r) === h));
+  found[1]!.sort((a, b) => b.recency - a.recency); // what was said reads newest first
+  const last = sections.findLast((_, i) => found[i]!.length > 0);
+  const headed = chats.map((r) => (r.group === 'Chats' && r.more && last ? { ...r, heading: last } : r));
+  const first = headed.findIndex((r) => sections.includes(headingOf(r)));
+  if (first < 0) return inDrawnOrder(headed);
+  const others = (from: number, to?: number) => headed.slice(from, to).filter((r) => !sections.includes(headingOf(r)));
+  return inDrawnOrder([...others(0, first), ...sections.flatMap((h, i) => [...found[i]!, ...headed.filter((r) => r.more && headingOf(r) === h)]), ...others(first)]);
+}
+
+/**
+ * ticket 2043: among the Chats rows, names first (in rank order), then what was said, newest first, then the rest. Run before the caps, so the
+ * newest hit is among the rows drawn.
+ */
+export function newestSaidFirst(rows: readonly PaletteItem[], query: string): PaletteItem[] {
+  const rank = (r: PaletteItem): number => (r.snippet && !titleHas(query, r.label) ? 1 : matchScore(query, r.label) !== null ? 0 : 2);
+  const inPlace = rows.filter((r) => r.group === 'Chats' && !r.more).sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? b.recency - a.recency : 0));
+  let next = 0;
+  return rows.map((r) => (r.group === 'Chats' && !r.more ? inPlace[next++]! : r));
 }
 
 /** Which filter a row belongs to. Chats started elsewhere have their own filter only while that Labs switch is on; else they are chats. */

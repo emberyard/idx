@@ -3,7 +3,7 @@ import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Ellipsis, Lock, Plus, Shield, ShieldAlert, UserRound } from 'lucide-react';
+import { ChevronDown, Ellipsis, Lock, Plus, ShieldAlert, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
@@ -300,6 +300,7 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
+  const ModeGlyph = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // The first time this install turns the mode on, the confirm stays inside this menu. After that it applies at once.
@@ -363,8 +364,9 @@ export function ModePicker() {
         trigger={(p) => (
           <Tooltip label={title} className="min-w-0 max-w-full shrink">
           <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" size="sm" look="text" data-picker="mode" data-mode-caution={mode === 'bypass' || undefined} className={chipFor('mode')}>
-            {/* v5: a shield for every mode; Run without asking wears the alert shield (ink, never amber or red: the colour rule), and its sentence is the tooltip. */}
-            {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <Shield aria-hidden data-mode-glyph />}
+            {/* The mode is a word; only Run without asking always wears a glyph (ink, never amber or red: the colour rule). Where the row is too
+                narrow for the word, the mode's own glyph stands for it (styles.css), so the chip is never empty. Its sentence is the tooltip. */}
+            {mode === 'bypass' ? <ShieldAlert aria-hidden data-mode-caution-glyph /> : <ModeGlyph aria-hidden data-mode-glyph />}
             <ChipLabel>{info.label}</ChipLabel>
           </Button>
           </Tooltip>

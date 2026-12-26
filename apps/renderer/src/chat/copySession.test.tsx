@@ -22,7 +22,7 @@ const base = (session = s1) => ({
   terminals: { p1: [{ id: 'tt1', launch: { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false }, inChat: true as const }] },
 })
 const pick = async (user: ReturnType<typeof renderWithIdx>['user'], _group: RegExp, leaf: RegExp) => {
-  await user.click(screen.getByRole('button', { name: 'More chat actions' }))
+  await user.click(screen.getByRole('button', { name: 'Chat menu' }))
   // ticket 1600: Copy chat as Markdown and its choices are rows of the palette's chat actions ("Copy chat as Markdown: Whole chat").
   const all = await openAll(user)
   await user.click(await all.findByRole('option', { name: new RegExp(`^Copy chat as Markdown: ${leaf.source.replace(/^\^/, '')}`) }))

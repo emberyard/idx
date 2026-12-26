@@ -12,7 +12,8 @@ const T = APPROVAL_CARD.copy.titles;
 const RANK = { safe: 0, caution: 1, serious: 2 } as const;
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const TEST_WORDS = /^(test|tests|e2e|spec|vitest|jest|pytest|mocha|ava|playwright|cypress)(:|$)/;
-const LINT_WORDS = /^(lint|eslint|biome|oxlint|ruff|clippy|prettier|format|fmt|stylelint|flake8|pylint|black|isort|rustfmt)(:|$)/;
+const LINT_WORDS = /^(lint|eslint|biome|oxlint|ruff|clippy|stylelint|flake8|pylint)(:|$)/;
+const FORMAT_WORDS = /^(prettier|format|fmt|black|isort|rustfmt)(:|$)/;
 const TYPE_WORDS = /^(typecheck|types|tsc|mypy|pyright|check-types|vet)(:|$)/;
 const BUILD_WORDS = /^(build|compile|bundle|assemble|package)(:|$)/;
 const DEV_WORDS = /^(dev|start|serve|preview|watch)(:|$)/;
@@ -38,11 +39,35 @@ function deployTitle(words: readonly string[], script = ''): string {
   return (APPROVAL_CARD.deployPlaces as readonly string[]).includes(named) ? T.deployTo(named === 'prod' ? 'production' : named) : T.deploy;
 }
 
+const RUNNERS = ['node', 'python', 'python3', 'ruby', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php', 'tsx'];
+const SCRIPT_FILE = /^[\w.@+-]+\.(?:[cm]?[jt]sx?|py|rb|pl|php|sh|bash|zsh)$/;
+/** Switches of a runner that take no value and run nothing, so the word after them is the script. Any other switch leaves the script unnamed. */
+const RUNNER_SWITCHES = ['-u', '-x', '--watch', '--no-warnings', '--enable-source-maps', '--experimental-strip-types'];
+
+/** ticket 2032: the file a line runs (`node scripts/recompress.mjs --all`), or null when it is not plain which word that is. */
+function scriptFile(words: readonly string[]): string | null {
+  const own = words[0]!.startsWith('./') ? words[0]! : RUNNERS.includes(base(words[0]!)) ? words.slice(1).find((w) => !RUNNER_SWITCHES.includes(w)) : undefined;
+  // A switch may carry a path of its own (`--require=./log.js`, `-r./log.js`): that is not the script.
+  const file = own === undefined || own.startsWith('-') ? '' : base(own);
+  return SCRIPT_FILE.test(file) && file.length <= APPROVAL_CARD.titleMaxChars ? file : null;
+}
+
+/** ticket 2032: the one branch a forced push names, or null: with no branch, or with several, none is guessed. */
+function pushedBranch(words: readonly string[]): string | null {
+  if (words.some((w) => ['--mirror', '--prune', '--all', '--branches', '--tags', '--follow-tags', '-d', '--delete'].includes(w))) return null;
+  const [, ref, ...more] = positional([...words], words.indexOf('push') + 1, ['-o', '--push-option', '--receive-pack', '--exec', '--repo']);
+  if (ref === undefined || more.length > 0) return null;
+  const [from, to] = ref.replace(/^\+/, '').split(':');
+  const branch = (to ?? from ?? '').replace(/^refs\/heads\//, '');
+  return from !== '' && branch !== 'HEAD' && /^[\w./-]+$/.test(branch) && !branch.startsWith('refs/') ? branch : null;
+}
+
 /** What a tool or script name is for, or null. */
 function purposeOf(name: string): string | null {
   const n = base(name).toLowerCase();
   if (TEST_WORDS.test(n)) return T.tests;
   if (LINT_WORDS.test(n)) return T.lint;
+  if (FORMAT_WORDS.test(n)) return T.format;
   if (TYPE_WORDS.test(n)) return T.types;
   if (BUILD_WORDS.test(n)) return T.build;
   if (DEV_WORDS.test(n)) return T.dev;
@@ -96,11 +121,15 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   // The shell's own `test` / `[` only checks a path or a value; it is not a test runner.
   if (cmd === 'test' || cmd === '[') return T.read;
   const direct = purposeOf(cmd);
-  if (direct) return direct;
+  if (direct) return direct === T.lint && sub === 'format' ? T.format : direct;
   if (cmd === 'git') {
     const g = positional(words, 1, APPROVALS.gitValueFlags);
     const gs = g[0] ?? '';
-    if (gs === 'push') return words.some((w) => w === '-f' || w.startsWith('--force') || w === '--mirror' || w.startsWith('+')) ? T.forcePush : T.gitPush;
+    if (gs === 'push') {
+      if (!words.some((w) => w === '-f' || w.startsWith('--force') || w === '--mirror' || w.startsWith('+'))) return T.gitPush;
+      const branch = pushedBranch(words);
+      return branch ? T.forcePushTo(branch) : T.forcePush;
+    }
     if (gs === 'reset' && words.includes('--hard')) return T.discard;
     if (gs === 'checkout' && (words.includes('--') || g.includes('.'))) return T.discard;
     if (gs === 'restore' || (gs === 'stash' && (g[1] === 'drop' || g[1] === 'clear'))) return T.discard;
@@ -143,7 +172,10 @@ function segmentTitle(seg: Segment, ctx: JudgeContext | null): string {
   if (['grep', 'rg', 'ag', 'egrep', 'fgrep', 'fd', 'find', 'ack'].includes(cmd)) return T.search;
   if (['ls', 'tree', 'exa', 'eza', 'du', 'pwd'].includes(cmd)) return T.list;
   if ((APPROVALS.readCommands as readonly string[]).includes(cmd) || ['sed', 'awk', 'cut'].includes(cmd)) return T.read;
-  if (['node', 'python', 'python3', 'ruby', 'deno', 'bash', 'sh', 'zsh', 'perl', 'php', 'tsx'].includes(cmd) || words[0]!.startsWith('./')) return T.program;
+  if (RUNNERS.includes(cmd) || words[0]!.startsWith('./')) {
+    const file = scriptFile(words);
+    return file ? T.runFile(file) : T.program;
+  }
   return T.command;
 }
 
@@ -157,7 +189,7 @@ function setupOnly(s: Segment): boolean {
 
 /** Titles known to act only in the folder they run in. Any other may reach a server, another repo or the whole Mac. */
 const FOLDER_LOCAL = new Set<string>([
-  T.tests, T.lint, T.types, T.build, T.dev,
+  T.tests, T.lint, T.format, T.types, T.build, T.dev,
   T.read, T.search, T.list, T.write, T.copy, T.move, T.createFolder,
   T.deleteBuild, T.deleteFolders, T.deleteFile, T.deleteFiles,
   T.gitLook, T.gitStage, T.gitCommit, T.gitSwitch, T.gitApply, T.gitClean, T.discard, T.deleteBranch, T.gitRewrite,
@@ -165,6 +197,8 @@ const FOLDER_LOCAL = new Set<string>([
 /** Words that turn a folder command into a whole-Mac one, or take its targets from somewhere not on the line. */
 const BEYOND = new Set(['--global', '--system', 'xargs']);
 const MOVES = new Set(['cd', 'pushd', 'ssh']);
+/** What stands before and after the file's name in a title that names one. */
+const FILE_WORDS = T.runFile('\n').split('\n');
 const ELSEWHERE_FLAGS = new Set(['-C', '--dir', '--cwd', '--prefix', '--git-dir', '--work-tree']);
 
 /**
@@ -175,17 +209,23 @@ export function titleInPlace(title: string, command: string, place: string | nul
   if (!place) return title;
   const plain = title.replace(/ and \d+ more steps?$/, '');
   // ticket 2023: a title that names two steps ("Run tests and build the project") stays in the folder only when both do.
-  const stays = FOLDER_LOCAL.has(plain) || plain.split(' and ').every((part) => FOLDER_LOCAL.has(part.charAt(0).toUpperCase() + part.slice(1)));
   const segments = splitCommand(command).segments;
-  const local = (s: Segment): boolean => setupOnly(s) || (FOLDER_LOCAL.has(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));
+  // ticket 2032: a named script stands in the folder it is started from (`inside` checks its path, its runner and the values set for it): the place says where it runs, not what it reaches.
+  const files = new Set(segments.filter((s) => !s.words.some((w) => PACKAGERS.includes(base(w)))).map((s) => segmentTitle(s, ctx)).filter((t) => t.startsWith(FILE_WORDS[0]!) && t.endsWith(FILE_WORDS[1]!) && SCRIPT_FILE.test(t.slice(FILE_WORDS[0]!.length, -FILE_WORDS[1]!.length))));
+  const here = (t: string): boolean => FOLDER_LOCAL.has(t) || files.has(t);
+  const stays = here(plain) || plain.split(' and ').every((part) => here(part.charAt(0).toUpperCase() + part.slice(1)));
+  const local = (s: Segment): boolean => setupOnly(s) || (here(segmentTitle(s, ctx)) && !s.words.some((w) => BEYOND.has(w)));
   if (!stays || !segments.every(local)) return title;
   const inside = (word: string): boolean => {
+    // `NODE_OPTIONS="--require /tmp/hook.js"`, `PATH=/tmp/bin:$PATH`: a value may name several places, each one counts.
+    const value = /^-{0,2}[A-Za-z_][\w-]*=([\s\S]*)$/.exec(word)?.[1];
+    if (value !== undefined && /[\s:,=]/.test(value)) return value.split(/[\s:,=]+/).every(inside);
     const w = word.replace(/^[^=]*=/, '').replace(/^\d*>+/, '');
     if (w === '/dev/null') return true;
     if (/(^|\/)\.\.(\/|$)/.test(w) || w.startsWith('~') || w.startsWith('$')) return false;
     return !w.startsWith('/') || (!!ctx && (w === ctx.cwd || w.startsWith(`${ctx.cwd}/`)));
   };
-  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words.slice(1), ...s.redirects].every(inside));
+  const elsewhere = segments.some((s) => MOVES.has(s.words[0] ?? '') || s.words.some((w) => ELSEWHERE_FLAGS.has(w)) || ![...s.words, ...s.redirects].every(inside));
   return elsewhere ? title : T.inPlace(title, place);
 }
 

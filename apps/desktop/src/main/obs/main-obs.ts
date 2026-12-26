@@ -160,7 +160,7 @@ export class MainObservability {
     this.restarts += 1;
     this.lastDown = { ts: this.now(), reason };
     this.incident('host-restart', /unresponsive/i.test(reason) ? 'unresponsive' : 'exit');
-    this.record({ component: 'host', kind: 'exit', message: `Background service stopped (${reason}); restarting`, context: { reason, restarts: this.restarts, ...(pid === undefined ? {} : { pid }) } }, true);
+    this.record({ component: 'host', kind: 'exit', message: OBSERVABILITY.page.engineStopped(reason), context: { reason, restarts: this.restarts, ...(pid === undefined ? {} : { pid }) } }, true);
   }
 
   /** A renderer / GPU / utility process died (Electron `render-process-gone` / `child-process-gone`). */

@@ -125,6 +125,31 @@ const width = (el: Element | null): number => el?.getBoundingClientRect().width 
  */
 const asideWidth = (el: Element): number => width(el) - Array.from(el.querySelectorAll('[data-picker]')).reduce((sum, c) => sum + width(c), 0);
 
+/** ticket 2035: what gives way when the row cannot hold every word, in this order. The account goes before the model is cut; its mark and the hover still say it. */
+const FOLD_ORDER = ['hint', 'effort', 'account', 'mode'] as const;
+/** Near a plan limit the account's name outlasts the limit's words: a limit with no account beside it says nothing. Its window goes first, then the figure
+ * (the amber and the hover stay). */
+const FOLD_ORDER_NEAR = ['hint', 'effort', 'mode', 'window', 'left', 'account'] as const;
+
+/** Lists on the row (`data-tight`) the words that must go so the model's name is whole. The right cluster is measured at the width it would like to have.
+ * False: this row has no right cluster, or no width yet. */
+function foldWords(el: HTMLElement, room: number, gap: number): boolean {
+  delete el.dataset.tight;
+  const trail = el.querySelector<HTMLElement>('[data-trail]');
+  if (!trail || room <= 0) return false;
+  trail.style.flex = 'none';
+  trail.style.width = 'max-content';
+  const over = (): boolean => {
+    const kids = Array.from(el.children).filter((c) => getComputedStyle(c).position !== 'absolute').map(width).filter((w) => w > 0);
+    return kids.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, kids.length - 1) > room + 0.5;
+  };
+  const order: readonly string[] = el.querySelector('[data-picker-left]') ? FOLD_ORDER_NEAR : FOLD_ORDER;
+  for (let n = 1; n <= order.length && over(); n++) el.dataset.tight = order.slice(0, n).join(' ');
+  trail.style.removeProperty('flex');
+  trail.style.removeProperty('width');
+  return true;
+}
+
 /** The `picker-label-min` size token, read from the theme (never a literal). */
 const labelMin = (): number => px(getComputedStyle(document.documentElement).getPropertyValue('--idx-size-picker-label-min'));
 
@@ -149,6 +174,7 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
     c.querySelectorAll<HTMLElement>('[data-picker-extra], [data-account-figure]').forEach((x) => x.style.removeProperty('display'));
   });
   const contentW = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const folded = foldWords(el, contentW, gap);
   const groupEl = el.querySelector<HTMLElement>('[data-pickers]');
   const asideW = Array.from(el.children).filter((c) => c !== groupEl && getComputedStyle(c).position !== 'absolute').map(asideWidth);
   const fresh = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
@@ -156,6 +182,7 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
     return { chip, role: chip.dataset.picker as PickerRole, box: { role: chip.dataset.picker as PickerRole, chip: width(chip), label: width(label), natural: label?.scrollWidth ?? 0 } };
   });
   const icons = iconOnlyRoles(fresh.map((f) => f.box), contentW, asideW, gap);
+  if (folded) icons.delete('mode'); // measured above, to the pixel
   for (const f of fresh) {
     if (!icons.has(f.role)) continue;
     f.chip.dataset.iconOnly = 'true';
@@ -220,6 +247,9 @@ export function useHintFits(ref: RefObject<HTMLElement | null>): boolean {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => setFits(hintFits(measureToolbar(el))));
     ro.observe(el);
+    // A model name that arrives later changes the right cluster, not the row.
+    const trail = el.querySelector('[data-trail]');
+    if (trail) ro.observe(trail);
     return () => ro.disconnect();
   }, [ref]);
   return fits;

@@ -104,14 +104,14 @@ describe('agent mark in every list (IDX-474)', () => {
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
   const title = 'A very long chat title that must be cut with an ellipsis long before the mark or the time ever lose their room in the row';
 
-  it('sidebar row: the mark first in its slot (ticket 1756), the title still truncates, the time is still there', () => {
+  it('sidebar row: the mark leads the row (ticket 2053), the whole title is there', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
-    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-agent-slot] [data-cli-mark="grok"]')!;
+    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-cli-mark="grok"]')!;
     expect(tipOf(mark)).toMatch(/^Runs on Grok Build/);
     expect(mark.className).toContain('shrink-0');
     const titleEl = row.querySelector('[data-row-title]')!;
-    expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(mark.compareDocumentPosition(titleEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 
@@ -217,7 +217,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('IDX-1191: the in-bar header packs its icons at gap-1, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
+  it('IDX-1191: the in-bar header spaces its parts at gap-2, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
     expect(usePrefs.getState().cliMarkColour).toBeNull();
     const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
     try {
@@ -226,17 +226,16 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
         { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } },
       );
       const row = document.querySelector('[data-in-bar="true"]') as HTMLElement;
-      expect(row.className.split(/\s+/)).toContain('gap-1');
-      expect(row.className.split(/\s+/)).not.toContain('gap-2');
+      expect(row.className.split(/\s+/)).toContain('gap-2');
       const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
       expect(within(row).queryByRole('img', { name: /^Runs on / })).toBeNull();
       // ticket 1570: the Chat | Terminal switch is in the bar (two icons), no empty slot.
       expect(row.querySelector('[data-testid="chat-cli-slot"]')).toBeNull();
-      for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
-        expect(btn).toHaveAttribute('data-size', 'md');
-        expect(btn.className).toContain('size-control');
+      for (const btn of [screen.getByRole('button', { name: 'Chat menu' })]) {
+        expect(btn).toHaveAttribute('data-size', 'sm');
+        expect(btn.className).toContain('size-control-sm');
         expect(btn.className).toContain('[&_svg]:size-icon');
         expect(btn.className).not.toContain('size-icon-sm');
         expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');

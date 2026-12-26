@@ -70,11 +70,15 @@ export interface AppState extends CoreState {
   cards: Record<string, ProjectCard>;
   /** ticket 746: what the handshake learned about the Mac (null until it ran). */
   compat: Negotiated | null;
-  /** Chats search text from the system search field. */
+  /** Chats search text, and whether its search is open (the Inbox's search button opens it). */
   chatsQuery: string;
+  chatsSearching: boolean;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false }));
+
+/** The Mac cannot be reached: what the lists say is what was last known, and nothing can be answered or started. */
+export const useMacAway = (): boolean => useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -208,7 +212,7 @@ export const onProjectRemoved = (id: string): void => {
 };
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', offlineSince: null }); };
+export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false, offlineSince: null }); };
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away

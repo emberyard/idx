@@ -1,3 +1,4 @@
+import { TurnStepsContext } from './LiveStatusLine';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
@@ -157,7 +158,7 @@ describe('the thread', () => {
 describe('ticket 1872: the running turn keeps its step toggle whole beside the live line', () => {
   it('the toggle never shrinks, so a long "No activity" line wraps instead of squeezing it to "1 s..."', () => {
     const item = { ...foldOf(turns(finished())), running: true };
-    renderWithIdx(<CalmTurn item={item} sessionId="s1" live={<span>No activity for 1m 31s</span>} row={() => null} />);
+    renderWithIdx(<CalmTurn item={item} sessionId="s1" live={<TurnStepsContext.Consumer>{(steps) => <span>No activity for 1m 31s{steps}</span>}</TurnStepsContext.Consumer>} row={() => null} />);
     expect(document.querySelector('[data-turn-fold=live]')).toHaveClass('shrink-0');
   });
 });

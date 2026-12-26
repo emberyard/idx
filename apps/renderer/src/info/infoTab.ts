@@ -18,8 +18,10 @@ function read(): InfoTab | null {
   return null;
 }
 
-export const useInfoTab = create<{ tab: InfoTab | null; set(tab: InfoTab): void }>((set) => ({
+export const useInfoTab = create<{ tab: InfoTab | null; set(tab: InfoTab): void; /** ticket 2034: the tab the column draws now (null = no column), so the thread can fold what it shows. */ drawn: InfoTab | null; setDrawn(tab: InfoTab | null): void }>((set) => ({
   tab: read(),
+  drawn: null,
+  setDrawn: (drawn) => set({ drawn }),
   set: (tab) => {
     try { sessionStorage.setItem(CHAT_INFO.tabs.memoryKey, tab); } catch { /* no storage */ }
     set({ tab });
@@ -32,6 +34,13 @@ export const useMadeAll = create<{ chat: string | null; set(chat: string | null)
 /** Open Details at the full list of what a chat made. Asked for by a click, so a hidden Overview comes back. */
 export function openMade(panes: { open(tab: 'info'): void }, chat: string): void {
   useMadeAll.getState().set(chat);
+  showInfoTab('overview');
+  useInfoTab.getState().set('overview');
+  panes.open('info');
+}
+
+/** ticket 2034: open Details at what runs behind the chat (Overview lists the background tasks). Asked for by a click, so a hidden Overview comes back. */
+export function openTasks(panes: { open(tab: 'info'): void }): void {
   showInfoTab('overview');
   useInfoTab.getState().set('overview');
   panes.open('info');

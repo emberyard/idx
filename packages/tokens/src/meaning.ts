@@ -51,12 +51,12 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'focus', name: 'You are here',
-    /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the primary action, the selected sidebar row and the active tab. */
-    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong'],
+    /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the selected sidebar row and the active tab (ticket 2047: never a button). */
+    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text'],
     shapes: ['ring', 'underline'],
     words: [],
-    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the primary action button, the selected sidebar row, the active tab',
-    mustNeverAppear: 'any status, info, working, questions, meters',
+    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the selected sidebar row, the active tab',
+    mustNeverAppear: 'a button fill, any status, info, working, questions, meters',
   },
   {
     id: 'state', name: 'Hover, pressed, selected',
@@ -94,12 +94,12 @@ export const MEANINGS: readonly Meaning[] = [
   {
     id: 'high-risk', name: 'High risk',
     tokens: [], shapes: ['filled octagon'], words: ['High risk'],
-    mayAppear: 'chip, rail, 2 px border, Review and Hold, in `danger`', mustNeverAppear: 'anywhere but a High-risk request',
+    mayAppear: 'chip, rail, 2 px border, Review and Hold, in `danger`', mustNeverAppear: 'anywhere but a High-risk request (a red word also names Run without asking)',
   },
   {
     id: 'mode', name: 'Permission mode scale',
     tokens: [], shapes: ['exposure bars', 'mode icon'], words: ['mode name'],
-    mayAppear: 'ink for every step, including Bypass: chip, menu row, settings row, header mode chip', mustNeverAppear: 'amber, danger, a per-chat sidebar alarm',
+    mayAppear: 'ink for every step but Run without asking, which is `danger-text` on the box and the header pill', mustNeverAppear: 'amber, a filled red, a per-chat sidebar alarm',
   },
   {
     id: 'meter', name: 'Limits and meters',

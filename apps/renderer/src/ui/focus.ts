@@ -119,6 +119,11 @@ export function wasJustHandedBack(el: EventTarget | null | undefined): boolean {
   if (yes) handedBack = null; // one focus event is one hand-back: reaching the control again by the keyboard is the person's own move
   return yes;
 }
+/** ticket 2049: focus the app moves for the person (a page opened by its key): the control is ready, and its tooltip stays away until they point or move to it. */
+export function focusQuietly(el: HTMLElement): void {
+  handedBack = { el, at: Date.now() };
+  el.focus();
+}
 /**
  * ticket 1353: after a menu, popover, sheet or dialog closes, focus goes back to the control that opened it. When that control is gone (the row
  * it belonged to was archived, the menu that opened the dialog has closed), it goes to the message box; never to the page body.
@@ -130,6 +135,8 @@ export function returnFocus(opener: HTMLElement | null | undefined, fallback?: H
     el.focus({ preventScroll: true });
     if (document.activeElement === el) return;
   }
+  // ticket 2035: beside the Inbox list the keyboard stays free, so the page's keys and the next card go on; the message box takes it only when it is pressed.
+  if (document.querySelector('[data-inbox-reader]')) return;
   const box = [...document.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]')].find(canTake);
   if (box) { box.focus({ preventScroll: true }); return; }
   const main = document.querySelector<HTMLElement>('main [tabindex], main');

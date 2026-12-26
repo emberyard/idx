@@ -84,12 +84,6 @@
     "reason": "Column sort, a short 'show more' in a JSON value, and a tree row. Each is a line in a preview, not a Button."
   },
   {
-    "path": "apps/renderer/src/newchat/ChatSuggestions.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Suggestion rows fill the width of the new-chat list."
-  },
-  {
     "path": "apps/renderer/src/panel/BrowserViewConsole.tsx",
     "what": "button",
     "count": 1,
@@ -128,8 +122,8 @@
   {
     "path": "apps/renderer/src/projects/ProjectsTable.tsx",
     "what": "button",
-    "count": 2,
-    "reason": "A project table row and the empty-state row. They span the table columns."
+    "count": 1,
+    "reason": "A project list row: the name and its count line are one control."
   },
   {
     "path": "apps/renderer/src/recall/PastChatViewer.tsx",

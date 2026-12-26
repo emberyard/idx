@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { WORDS } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Attention, PrInfo, Session } from '@idx/protocol/schemas';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
@@ -21,7 +22,7 @@ describe('Inbox: a finished chat with a failing pull request', () => {
       sessions: { d1: session('d1'), d2: session('d2') }, attention: [done('d1'), done('d2')] });
     putPr('d1', { pr: pr(), checks: [], loaded: true });
     await render(<SafeAreaProvider initialMetrics={frame}><InboxV2 /></SafeAreaProvider>);
-    expect(screen.getByTestId('needs-d1')).toHaveTextContent(PHONE_NATIVE.needs.extra.checks, { exact: false });
+    expect(screen.getByTestId('needs-d1')).toHaveTextContent(WORDS.inbox.checksFail(894), { exact: false });
     expect(screen.queryByTestId('review-d1')).toBeNull();
     expect(screen.getByTestId('review-d2')).not.toHaveTextContent(PHONE_NATIVE.needs.extra.checks, { exact: false });
   });

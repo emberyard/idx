@@ -28,8 +28,11 @@ function LevelTabs({ label, value, onChange }: { label: string; value: TrustLeve
 /** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. ticket 786: Last used is a tab on the same control. */
 type GlobalChoice = TrustLevelId | 'autonomous' | 'last';
 
-/** Settings ▸ Trust ▸ New chats start in: one control. Last used, or one level. */
-export function TrustLevelRow() {
+/**
+ * New chats start in: one choice, Last used or one level. ticket 2036: it is one of the three controls of the "A new chat starts with" row,
+ * so this gives the row the choices; the first "Run without asking" still asks once, from the same place.
+ */
+export function useTrustPick() {
   const client = useClient();
   const prefs = usePrefs();
   const [confirming, setConfirming] = useState(false);
@@ -56,13 +59,15 @@ export function TrustLevelRow() {
     ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : []),
   ];
   const description = last ? MODE_MEMORY.lastHint : autonomous ? `${AWAY_ANSWER.copy.autonomousHint}. ${AWAY_ANSWER.copy.autonomousSummary}` : trustLine(level);
-  // The row says the one-line help from its home; what the chosen level means (and which mode each CLI is told) sits behind More.
-  return (
-    <SettingRow k="rememberModeChoice" more={description} stack={items.length > 4}>
-      <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} checkPicked />
-      <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); prefs.update({ rememberModeChoice: false }); setGlobalTrust('full'); mark(false); }} />
-    </SettingRow>
-  );
+  const current = value ?? 'custom';
+  return {
+    value: current,
+    label: items.find((i) => i.value === current)?.label ?? '',
+    items: items.filter((i) => i.value !== 'custom'),
+    choose: (v: string) => { if (v !== 'custom') choose(v as GlobalChoice); },
+    description,
+    confirm: <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); prefs.update({ rememberModeChoice: false }); setGlobalTrust('full'); mark(false); }} />,
+  };
 }
 
 // ---- A project's own level (project menu ▸ Trust) ----

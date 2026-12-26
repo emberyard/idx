@@ -239,7 +239,7 @@ function mainDiagnostics(mode: SettingsLabMode): MainDiagnostics {
     errorsThisWeek: filled ? 2 : 0,
     errors: filled ? [{
       id: 'e1', ts: Date.now() - 3_600_000, count: 2, version: '0.1.78', component: 'host', kind: 'exit',
-      message: long ? `Background service stopped while reading ${LONG_PATH}` : 'Background service stopped (exit code=null signal=SIGSEGV); restarting',
+      message: long ? `IDX in the background stopped while reading ${LONG_PATH}` : 'IDX in the background stopped (exit code=null signal=SIGSEGV); restarting',
       context: { pid: 11 },
     }] : [],
   };
@@ -492,7 +492,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
       }] : [],
     }),
     'processes.list': () => {
-      fail(page === 'diagnostics', 'The background service did not answer.');
+      fail(page === 'diagnostics', 'IDX in the background did not answer.');
       if (!rich(mode) || page !== 'diagnostics') return processesEmpty;
       return {
         ...processesEmpty,
@@ -505,7 +505,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
     },
     'supervisor.list': () => ({ enabled: true, watching: rich(mode) && page === 'diagnostics' ? 1 : 0, checkedAt: now, chats: [] }),
     'diagnostics.info': () => {
-      fail(page === 'diagnostics', 'The background service did not answer.');
+      fail(page === 'diagnostics', 'IDX in the background did not answer.');
       return {
         hostVersion: '0.1.78', protocol: 1, nodeVersion: '24.1.0', pid: 11, uptimeMs: 60_000,
         memory: { rssBytes: 80_000_000, heapUsedBytes: 40_000_000 },
@@ -518,7 +518,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode, find?: SettingsLabF
       window: p.window, now,
       groups: rich(mode) && page === 'diagnostics' ? [{
         level: 'error' as const,
-        message: long ? `Background service stopped while reading ${LONG_PATH}` : 'Background service stopped',
+        message: long ? `IDX in the background stopped while reading ${LONG_PATH}` : 'IDX in the background stopped',
         count: 2, firstTs: now - 3_600_000, lastTs: now - 60_000, explanation: 'It restarted on its own.',
       }] : [],
     }),

@@ -28,7 +28,7 @@ describe('chat menu: the memory record', () => {
     useLabsStore.setState({ snapshot: lab([P]), load: 'ready' });
     useSubagentBoard.getState().set(true);
     const { user, store } = render();
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^All actions/ }));
     await user.click(await screen.findByRole('option', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) }));
     await waitFor(() => expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' }));

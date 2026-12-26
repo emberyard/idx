@@ -40,7 +40,7 @@ describe('Settings in the content area', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'appearance' } });
     const header = document.querySelector('[data-settings-header]') as HTMLElement;
-    expect(header).toHaveTextContent(SETTINGS_NAV.copy.title);
+    expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     // ticket 1899: the section is named by the list beside it, not a second time in the header.
     expect(screen.queryByTestId('settings-header-section')).toBeNull();
   });
@@ -74,7 +74,7 @@ const host = () => createFakeHost({
 });
 
 describe('Settings in the whole app', () => {
-  it('keeps the main sidebar, lets a chat row leave Settings, and marks the foot icon active', async () => {
+  it('puts the section list in the sidebar\'s place, keeps the sidebar mounted under it, and Back leaves (ticket 2036)', async () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={host()} store={store} />);
@@ -82,15 +82,13 @@ describe('Settings in the whole app', () => {
     const before = screen.getByRole('navigation', { name: 'Sidebar' });
     act(() => { store.setState({ view: 'settings', settingsSection: 'labs' }); });
     expect(await screen.findByRole('region', { name: SETTINGS_NAV.copy.title })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBe(before);
-    expect(document.querySelector('[data-testid="sidebar-column"] [data-project-row]')).not.toBeNull();
-    expect(screen.getByTestId('settings-button')).toHaveAttribute('aria-pressed', 'true');
-    // the section list is inside the content sheet, beside the page
-    expect(document.querySelector('[data-sheet] [data-testid="settings-nav"]')).not.toBeNull();
-    const row = await waitFor(() => { const r = document.querySelector('[data-testid="sidebar-column"] [data-chat-row="s1"]'); expect(r).not.toBeNull(); return r as HTMLElement; });
-    fireEvent.click(row.querySelector('button') ?? row);
+    await waitFor(() => expect(document.querySelector('[data-testid="sidebar-column"] [data-testid="settings-nav"]')).not.toBeNull());
+    expect(document.querySelector('[data-sheet] [data-testid="settings-nav"]')).toBeNull();
+    expect(before.isConnected).toBe(true);
+    expect(before.closest('[inert]')).not.toBeNull();
+    fireEvent.click(screen.getByTestId('settings-back'));
     await waitFor(() => expect(store.getState().view).toBe('chat'), { timeout: 5000 });
-    await waitFor(() => expect(screen.queryByRole('region', { name: SETTINGS_NAV.copy.title })).toBeNull());
+    await waitFor(() => expect(before.closest('[inert]')).toBeNull());
   }, 20000);
 
   it('the page under Settings is inert, and the chat panel column is not drawn beside it', async () => {

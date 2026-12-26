@@ -32,7 +32,7 @@ afterEach(() => { resetAllowWatch(); resetPending(); vi.useRealTimers(); });
 const ui = (p: Permission = LOW) => <><PendingAllowWatch /><ToastViewport /><ApprovalCard permission={p} variant="full" active /></>;
 
 describe('IDX-1183 pressed Allow toast and the reasons it is dropped', () => {
-  it('Undo and Run now stay on a toast that does not take focus; Undo sends nothing', () => {
+  it('Undo and Allow now stay on a toast that does not take focus; Undo sends nothing', () => {
     const { client } = renderWithIdx(ui(), { state: world() });
     fireEvent.click(screen.getByTestId('approval-allow'), { detail: 1 });
     const region = document.querySelector('[data-toast-region="top"]')!;
@@ -45,7 +45,7 @@ describe('IDX-1183 pressed Allow toast and the reasons it is dropped', () => {
     expect(answers(client.calls)).toEqual([]);
   });
 
-  it('Run now on the toast sends once', () => {
+  it('Allow now on the toast sends once', () => {
     const { client } = renderWithIdx(ui(), { state: world() });
     fireEvent.click(screen.getByTestId('approval-allow'), { detail: 1 });
     const region = document.querySelector('[data-toast-region="top"]') as HTMLElement;

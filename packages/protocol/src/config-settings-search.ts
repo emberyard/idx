@@ -28,9 +28,12 @@ export const PALETTE_MATCH = {
 export type PaletteKind = 'all' | 'chats' | 'projects' | 'commands' | 'elsewhere';
 export const PALETTE_VIEW = {
   kinds: ['all', 'chats', 'projects', 'commands', 'elsewhere'] as readonly PaletteKind[],
-  /** Rows per group with an empty box (All). */
-  emptyCaps: { Chats: 6, Projects: 4, Commands: 6 },
+  /** Rows per group with an empty box (All). The first set is the usual one; a window too short to show `commandsInView` commands under it takes the next (ticket 2048). */
+  emptyCaps: [{ Chats: 4, Projects: 3, Commands: 4 }, { Chats: 3, Projects: 2, Commands: 4 }, { Chats: 2, Projects: 1, Commands: 4 }, { Chats: 1, Projects: 1, Commands: 4 }],
+  commandsInView: 2,
   /** Rows per group while typing (All). A kind filter lifts the cap. */
+  /** ticket 2043: where the box stands beside a docked sidebar: the reading column's left edge, never closer than `edgePx` to the window's edges. */
+  frame: { columnPx: 720, widthPx: 760, edgePx: 24, sheetGutterPx: 8 },
   typedCaps: { Chats: 8, Projects: 5, Commands: 6, Settings: 4, Messages: 5, 'Past chats': 4, Archive: 4, 'From terminal': 4 },
   copy: {
     filters: 'Show',
@@ -42,6 +45,13 @@ export const PALETTE_VIEW = {
     more: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
     /** ticket 1941: the last row of a typed search: the same words, in All chats. */
     allResults: 'All results',
+    /** ticket 2043: a typed search lists chats found by their name apart from chats found by what was said. */
+    titles: 'Titles',
+    inMessages: 'In messages',
+    /** ticket 2043: a filter and how many rows are behind it ("Chats 21"). */
+    counted: (kind: string, n: number) => `${kind} ${n.toLocaleString('en-US')}`,
+    /** ticket 2043: the footer's words, each after its key. */
+    footer: { move: 'Move', open: 'Open', beside: 'Beside', filter: 'Filter' },
     /** What a search with no hit names (ACTION_COPY.noMatch takes the plural noun). */
     noMatchNoun: { all: 'results', chats: 'chats', projects: 'projects', commands: 'commands or settings', elsewhere: 'chats started elsewhere' } as Readonly<Record<PaletteKind, string>>,
     /** A filter with nothing in it and nothing typed. */

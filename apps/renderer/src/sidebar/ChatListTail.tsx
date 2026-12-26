@@ -95,15 +95,15 @@ export function SnoozedFold<T>({ listId, items, idOf, nested = false, renderRow 
     <>
       <Row variant="list" size="sm" title={SNOOZE.copy.row(items.length)} onClick={() => setOpen(!open)}
         leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', open && 'rotate-90')} />}
-        controlProps={{ className: nested ? ROW_NESTED : ROW_SHELF, 'data-snoozed-chats': listId, 'aria-expanded': open, 'aria-description': SNOOZE.copy.rowHint }} />
+        controlProps={{ className: nested ? ROW_NESTED : cn(ROW_SHELF, 'pl-6'), 'data-snoozed-chats': listId, 'aria-expanded': open, 'aria-description': SNOOZE.copy.rowHint }} />
       {open ? items.map((x) => <Fragment key={idOf(x)}>{renderRow(x)}<SnoozeLine sessionId={idOf(x)} pad={pad} /></Fragment>) : null}
     </>
   );
 }
 
 /** ticket 563: what follows a project's listed chats: older parked ones, the snooze fold, then the "N more chats" line. */
-export function ChatListTail<T>({ projectId, listed, older, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id, idle = 0 }: {
-  projectId: string | null; /** rows listed above (pinned + recent). */ listed: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
+export function ChatListTail<T>({ projectId, more = true, listed, older, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id, idle = 0 }: {
+  projectId: string | null; /** ticket 2030: false where the list's own heading says how many more there are. */ more?: boolean; /** rows listed above (pinned + recent). */ listed: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
   nested?: boolean; renderRow(x: T): ReactNode;
   /** ticket 698: the snoozed chats, one quiet "N snoozed" row (click to list them, each with Wake now). `snoozedId` reads a chat id off an item. */
   snoozed?: readonly T[]; snoozedId?(x: T): string;
@@ -115,7 +115,7 @@ export function ChatListTail<T>({ projectId, listed, older, nested = false, rend
       {older.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}</Fragment>)}
       <SnoozedFold listId={projectId ?? 'quick'} items={snoozed} idOf={snoozedId} nested={nested} renderRow={renderRow} />
       {/* ticket 1580: the one plain line after a short list; no fold, no "See more". */}
-      <AllChatsLine projectId={projectId} nested={nested} idle={idle} noProject={projectId === null} listed={listed + older.length + snoozed.length} />
+      {more ? <AllChatsLine projectId={projectId} nested={nested} idle={idle} noProject={projectId === null} listed={listed + older.length + snoozed.length} /> : null}
     </>
   );
 }

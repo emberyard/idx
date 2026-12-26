@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { WORDS } from '#config';
 import { LEAD } from '@idx/protocol/config-lead';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { TryRows, laneNames } from '../compare/TryRows';
@@ -32,7 +33,8 @@ const chatRow = (id: string) => document.querySelector<HTMLElement>(`[data-chat-
 const nestOf = (id: string) => document.querySelector<HTMLElement>(`[data-nest-list="${id}"]`);
 /** The rows drawn under a parent (ticket 1894: the fold line stays when folded). */
 const rowsUnder = (id: string) => nestOf(id)?.querySelector('[data-chat-row], [data-try-lane]') ?? null;
-const toggle = (id: string) => document.querySelector<HTMLElement>(`[data-nest-toggle="${id}"]`)!;
+/** ticket 2053: a lead chat's fold is its row's second hover action; a try still has its own fold line. */
+const toggle = (id: string) => (chatRow(id)?.querySelector<HTMLElement>('[data-testid="row-helpers"]') ?? document.querySelector<HTMLElement>(`[data-nest-toggle="${id}"]`))!;
 
 /** ticket 1191: hover text is the kit tooltip now (no browser title): point at the element and read the tooltip it names. */
 async function hoverTip(el: Element): Promise<string> {
@@ -98,13 +100,14 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     expect(document.querySelectorAll('[data-chat-row="w1"]')).toHaveLength(1); // listed once, under the lead
     expect(chatRow('lead')!.nextElementSibling).toBe(nest); // right under the lead, and not inside its row: a hover on a worker is not a hover on the lead
     expect(chatRow('lead')!.contains(nest)).toBe(false);
-    // ticket 1894: the fold line (how many, and the arrow) is the first line under the lead.
-    expect(nest.querySelectorAll('[data-nest-guide]')).toHaveLength(3);
-    expect(nest.querySelectorAll('[data-nest-elbow]')).toHaveLength(3);
-    expect(nest.querySelector('[data-nest-count]')).toHaveTextContent(LEAD.nest.countLabel(2));
+    // ticket 2053: no line of its own any more: one guide and elbow per helper; the lead's row says how many at its right.
+    expect(nest.querySelectorAll('[data-nest-guide]')).toHaveLength(2);
+    expect(nest.querySelectorAll('[data-nest-elbow]')).toHaveLength(2);
+    expect(chatRow('lead')!.querySelector('[data-row-meta] [data-nest-count]')).toHaveTextContent(LEAD.nest.countLabel(2));
     expect(toggle('lead')).toHaveAttribute('aria-expanded', 'true');
     expect(toggle('lead')).toHaveAccessibleName(LEAD.nest.hide(2));
-    expect(chatRow('other')!.querySelector('[data-nest-toggle]')).toBeNull();
+    expect(chatRow('other')!.querySelector('[data-testid="row-helpers"]')).toBeNull();
+    expect(chatRow('other')!.querySelector('[data-nest-count]')).toBeNull();
     // The title is not cut in the markup, and the full title is the hover text of a cut one.
     expect(screen.getByText(base.w2.title)).toBeInTheDocument();
     await user.click(toggle('lead'));
@@ -115,7 +118,7 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
   });
   it('is closed when every worker is finished, opens on a click, and the choice is remembered over the default', async () => {
     const { user, store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state({ ...base, w1: { ...base.w1, status: 'done' as const } }) });
-    await waitFor(() => expect(nestOf('lead')?.querySelector('[data-nest-count]')).toBeTruthy());
+    await waitFor(() => expect(chatRow('lead')?.querySelector('[data-nest-count]')).toBeTruthy());
     expect(rowsUnder('lead')).toBeNull();
     expect(toggle('lead')).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle('lead'));
@@ -135,10 +138,13 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     act(() => { setNestFold('lead', false); });
     const dot = chatRow('lead')!.querySelector('[data-row-mark] [data-row-mark-kind="needs"]')!;
     expect(dot).not.toBeNull();
-    expect(dot).toHaveAttribute('aria-label', LEAD.needsYouTitle);
+    expect(dot).toHaveTextContent(WORDS.state.needs);
+    expect(chatRow('lead')!.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining(LEAD.needsYouTitle));
+    expect(await hoverTip(dot)).toContain(LEAD.needsYouTitle);
     act(() => store.setState({ sessions: { ...needs, w1: { ...needs.w1, status: 'done' as const } } }));
     const failed = chatRow('lead')!.querySelector('[data-row-mark-kind="failed"]')!;
-    expect(failed).toHaveAttribute('aria-label', LEAD.failedTitle);
+    expect(failed).toHaveTextContent(WORDS.state.failed);
+    expect(chatRow('lead')!.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining(LEAD.failedTitle));
     act(() => store.setState({ sessions: { ...needs, w1: { ...needs.w1, status: 'done' as const }, w2: { ...needs.w2, status: 'done' as const } } }));
     expect(chatRow('lead')!.querySelector('[data-row-mark]')).toBeNull();
   });
@@ -146,7 +152,7 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host([]), state: state() });
     await waitFor(() => expect(chatRow('w1')).not.toBeNull());
     expect(document.querySelector('[data-nest-list]')).toBeNull();
-    expect(document.querySelector('[data-nest-toggle]')).toBeNull();
+    expect(document.querySelector('[data-nest-toggle], [data-testid="row-helpers"]')).toBeNull();
   });
 });
 
@@ -160,7 +166,7 @@ describe('IDX-1329 nesting of a pinned lead, in a window of one project, and the
     expect(pinned.contains(chatRow('lead'))).toBe(true);
     expect(pinned.contains(nestOf('lead'))).toBe(true);
     expect(document.querySelectorAll('[data-chat-row="w1"]')).toHaveLength(1);
-    expect(pinned.querySelector('[data-nest-toggle="lead"]')).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle('lead')).toHaveAttribute('aria-expanded', 'true');
   });
   it('a window of one project nests the same way', async () => {
     const sessions = { ...base, w1: { ...base.w1, status: 'working' as const } };

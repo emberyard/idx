@@ -1,6 +1,6 @@
-import { STATUS_HINTS } from '#config';
-import { STATUS_RULE, type StatusId } from '@idx/tokens';
-import { Check, Gauge, X } from 'lucide-react';
+import { STATUS_HINTS, WORDS } from '#config';
+import { STATE_MARK, STATUS_RULE, type StateId, type StatusId } from '@idx/tokens';
+import { Check, Gauge, ShieldAlert, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { cn } from '../lib/cn';
 import { useRef } from 'react';
@@ -106,4 +106,38 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
       {tip.node}
     </span>
   );
+}
+
+const role = (name: string): string => `var(--idx-${name})`;
+
+/**
+ * ticket 2027: the one state pill (the chat header, and anywhere a state is said in words): the mark's shape, its word and its colour, all from
+ * `STATE_MARK` and `WORDS.state`. `iconOnly` keeps the shape alone for a narrow header; the word is then its name and hover text. Quiet = nothing.
+ */
+export function StatePill({ state, iconOnly = false, className }: { state: StateId; iconOnly?: boolean; className?: string | undefined }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const word = state === 'quiet' ? undefined : WORDS.state[state];
+  const tip = useAnchoredTooltip(iconOnly ? word : undefined, ref);
+  if (state === 'quiet' || !word) return null;
+  const { icon, ink, pill } = STATE_MARK[state];
+  return (
+    <span ref={ref} {...tip.handlers} aria-describedby={tip.describedBy} data-state-pill={state} {...(iconOnly ? { role: 'img', 'aria-label': word } : {})}
+      className={cn('inline-flex h-state-pill shrink-0 select-none items-center gap-1.5 rounded-full border sidebar-state', iconOnly ? 'px-1.5' : 'px-2', className)}
+      style={{ color: role(ink), borderColor: role(pill.border), ...(pill.fill ? { background: role(pill.fill) } : {}) }}>
+      {icon === 'triangle' ? <ApprovalShape kind="approval" />
+        : icon === 'x' ? <X aria-hidden strokeWidth={2} className="size-icon-status" />
+          : icon === 'shield-alert' ? <ShieldAlert aria-hidden strokeWidth={1.75} className="size-icon-status" />
+            : icon === 'loader' ? <Loader className="size-icon-status text-current" />
+              : <span aria-hidden className="size-2 rounded-full bg-current" />}
+      {iconOnly ? null : <span data-state-word>{word}</span>}
+      {tip.node}
+    </span>
+  );
+}
+
+/** The thin bar over a chat's header, in the pill's colour. The header it sits in is `relative`. */
+export function StateBar({ state, className }: { state: StateId; className?: string | undefined }) {
+  if (state === 'quiet') return null;
+  const mark = STATE_MARK[state];
+  return <span aria-hidden data-state-bar={state} className={cn('pointer-events-none absolute inset-x-0 top-0 h-state-bar', className)} style={{ background: role(('bar' in mark ? mark.bar : mark.rail) ?? mark.pill.border) }} />;
 }

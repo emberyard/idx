@@ -22,7 +22,7 @@ const BASELINE: Record<string, Counts> = {
   inbox: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   'settings-general': { hues: 2, sizes: 6, /* ticket 1617: the fold toggles use the caption size (12), the one the sidebar section toggles already use */  weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   activity: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
-  projects: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 2, filled: 1, animations: 1 },
+  projects: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 2, /* ticket 2030: the drawing fills Add project and the picked project's New chat */ filled: 2, animations: 1 },
   'commit-sheet': { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
 };
 

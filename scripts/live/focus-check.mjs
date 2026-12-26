@@ -267,7 +267,7 @@ const focusShot = async (name, { anySize = false } = {}) => {
   await shot(name);
   await M.eval(`document.getElementById('__fxmark')?.remove(); document.getElementById('__fxcap')?.remove(); 0`);
 };
-const SHOT_TRIGGERS = /^(More chat actions|Mode: |Add to this message|Project actions|More answer actions)/;
+const SHOT_TRIGGERS = /^(Chat menu|Mode: |Add to this message|Project actions|More answer actions)/;
 const shotOnce = async (kind, name) => { if (!SHOTS || SHOT_DONE.has(`${SIZE}|${kind}|${name}`)) return; SHOT_DONE.add(`${SIZE}|${kind}|${name}`); await shot(`${kind}-${name}`); };
 
 /* ---------- A. layers: focus goes back to the opener ---------- */

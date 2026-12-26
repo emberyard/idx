@@ -1,9 +1,10 @@
 import { failToast } from '../ui/Toast';
 import { FAIL_TITLE } from '@idx/protocol/config-plain-failure';
-import { CHANGED_FILES, SNAPSHOTS } from '#config';
+import { CHANGED_FILES, SNAPSHOTS, WORDS } from '#config';
+import { useEngine } from '../app/engine';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Ellipsis, FileText, Image as ImageIcon } from 'lucide-react';
+import { ChevronRight, CircleAlert, CircleCheck, CircleDashed, Ellipsis, FileText, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import { Fragment, type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useDetails } from '../details/useDetails';
@@ -99,7 +100,8 @@ function Latest({ itemId, made, ...props }: BlockProps & { itemId: string; made:
   const turn = useIdx((s) => lastSummaryId(s.messages[props.sessionId]));
   const { result } = useAnswerResult(props.sessionId, turn);
   const d = result?.replyId && itemId.startsWith(`${result.replyId}-`) ? result.detail : undefined;
-  const checks = d ? { checks: d.checks, unproven: d.unproven ?? [] } : props.checks;
+  const said = props.checks?.failedTests;
+  const checks = d ? { checks: d.checks, unproven: d.unproven ?? [], ...(said ? { failedTests: said } : {}) } : props.checks;
   if (props.files.length === 0 && !checks && made.length === 0) return null;
   return <Block {...props} checks={checks} made={made} />;
 }
@@ -130,6 +132,9 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const projectId = useIdx((s) => s.sessions[sessionId]?.projectId ?? null);
   const root = useIdx((s) => s.projects[s.sessions[sessionId]?.projectId ?? s.activeProjectId ?? '']?.path ?? '');
   const working = useIdx((s) => { const st = s.sessions[sessionId]?.status; return st === 'working' || st === 'needs_you'; });
+  // Undo and Commit are calls to the engine: while it does not answer they wait, and the line above the message box says so.
+  const waits = useEngine((s) => s.down !== null);
+  const held = waits ? WORDS.engine.actionWaits : SNAPSHOTS.copy.working;
   const snaps = useLab(SNAPSHOTS.labId).allows({ projectId });
   const ship = useShipState(sessionId, { ask: latest });
   const barOnScreen = useHasShipBar(sessionId);
@@ -167,7 +172,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const unproven = ran?.unproven ?? [];
   const failed = checks.filter((c) => !c.ok).map((c) => c.label);
   const words = [
-    ...checks.map((c) => ({ key: c.id, ok: c.ok as boolean | null, text: c.ok ? C.checkOk(c.label) : C.checkFailed(c.label) })),
+    ...checks.map((c) => ({ key: c.id, ok: c.ok as boolean | null, text: c.ok ? C.checkOk(c.label) : c.id === 'tests' && ran?.failedTests ? C.checkFailedWith(c.label, ran.failedTests) : C.checkFailed(c.label) })),
     ...unproven.map((c) => ({ key: c.id, ok: null, text: C.checkUnproven(c.label, c.state) })),
     ...(answered && files.length > 0 && checks.length === 0 && unproven.length === 0 ? [{ key: 'none', ok: null, text: C.noCheck }] : []),
     ...(accepted > 0 && undone === null ? [{ key: 'accepted', ok: null, text: R.card.accepted(accepted) }] : []),
@@ -187,12 +192,12 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
     if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 'r' || k === 'enter') { e.preventDefault(); if (undone) undoTheUndo(); else review(); }
-    else if (k === 'u' && snaps && !working && !unknownEdits && !undone) { e.preventDefault(); setUndoOpen(true); }
-    else if (k === 'c' && (run || olderCommit)) { e.preventDefault(); if (run) run(); else commitOlder(); }
+    else if (k === 'u' && snaps && !working && !waits && !unknownEdits && !undone) { e.preventDefault(); setUndoOpen(true); }
+    else if (k === 'c' && !waits && (run || olderCommit)) { e.preventDefault(); if (run) run(); else commitOlder(); }
   };
 
   const undo = (
-    <Button size="sm" variant="quiet" data-testid="turn-end-undo" disabled={working} aria-expanded={undoOpen} {...(working ? { 'aria-description': SNAPSHOTS.copy.working } : {})} onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
+    <Button size="sm" variant="quiet" look="action" data-testid="turn-end-undo" disabled={working || waits} aria-label={C.undo} aria-expanded={undoOpen} {...(working || waits ? { 'aria-description': held } : {})} onClick={() => setUndoOpen((v) => !v)}><RotateCcw aria-hidden className="size-icon-sm!" />{C.undo}</Button>
   );
   const isOutside = (f: CardFile): boolean => root !== '' && !isInsideProject(root, f.path);
   const ordered = [...files.filter((f) => !isOutside(f)), ...files.filter(isOutside)];
@@ -214,42 +219,48 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   return (
     <div data-testid="result-block" data-files={files.length} data-latest={latest || undefined} data-session={sessionId}
       {...(changes ? { role: 'region', 'aria-label': R.tabLabel, tabIndex: 0, onKeyDown: key } : {})}
-      className={cn('focus-ring mt-2 flex min-w-0 flex-col gap-1 rounded-sm', enter && 'animate-message-in')}>
+      className={cn('focus-ring mt-3 flex min-w-0 flex-col gap-1', (changes || words.length > 0) && 'border-y border-separator', enter && 'animate-message-in')}>
       {changes || words.length > 0 ? (
-      <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-x-2 gap-y-1 type-meta text-muted-foreground">
+      <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 type-meta text-muted-foreground">
+        {words.map((w) => {
+          const Icon = w.ok === true ? CircleCheck : w.ok === false ? CircleAlert : w.key === 'accepted' || w.key === 'pr' ? null : CircleDashed;
+          return (
+            <span key={w.key} data-check={w.key} className={cn('inline-flex min-w-0 max-w-full items-center gap-1 text-foreground', w.ok === false && 'text-danger-text')}>
+              {Icon ? <Icon aria-hidden className={cn('size-icon-sm shrink-0', w.ok === true ? 'text-ok' : w.ok === false ? 'text-danger' : 'text-muted-foreground')} /> : null}{w.ok === false ? <Truncate text={w.text} /> : w.text}
+            </span>
+          );
+        })}
         {changes ? (
           files.length > 0 ? (
-            <Button look="text" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="-ml-2 gap-2 type-meta text-foreground">
-              <FoldChevron open={list.open} />
-              <span>{head}</span>
-              {undone ? null : <DiffCounts add={add} del={del} />}
-            </Button>
+            <Tooltip label={C.showChanges}>
+              <Button look="row" variant="quiet" size="sm" {...list.buttonProps} data-testid="turn-end-head" className="gap-1 text-foreground">
+                <span className="type-ui font-medium">{head}</span>
+                <ChevronRight aria-hidden className={cn('size-icon-sm! shrink-0 transition-quick', list.open && 'rotate-90')} />
+              </Button>
+            </Tooltip>
           ) : <span data-testid="turn-end-head" className="text-foreground">{head}</span>
         ) : null}
-        {words.map((w, i) => (
-          <Fragment key={w.key}>
-            {i > 0 || changes ? <span aria-hidden>{'\u00b7'}</span> : null}
-            <span data-check={w.key} className={cn(w.ok === false && 'text-danger-text')}>{w.text}</span>
-          </Fragment>
-        ))}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {olderCommit ? <Button size="sm" variant="secondary" data-testid="result-commit" onClick={commitOlder}>{R.card.commit}</Button> : null}
+        {files.length > 0 && !undone ? <span className="text-caption font-normal"><DiffCounts add={add} del={del} /></span> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
           {failed.length > 0 && newestAnswer ? (
-            <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
+            <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" look="action" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
-          {changes ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{unknownEdits ? R.card.showUncommitted : C.seeChanges}</Button> : null}
-          {files.length > 0 && snaps && !undone && !moved ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
+          {changes && files.length === 0 ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{R.card.showUncommitted}</Button> : null}
+          {files.length > 0 && snaps && !undone && !moved ? (working || waits ? <Tooltip label={held}>{undo}</Tooltip> : undo) : null}
           {moved && !answered ? (
             <DropdownMenu label={R.card.more} align="end" entries={[{ kind: 'item', id: 'undo-files', label: R.card.undoFiles, onSelect: () => setUndoOpen(true) }]}
               trigger={(p) => <IconButton {...p} label={R.card.more} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
           ) : null}
-          {undone ? <Button size="sm" variant="quiet" data-testid="result-undo-the-undo" onClick={undoTheUndo}>{R.card.undoTheUndo}</Button> : null}
+          {undone ? <Button size="sm" variant="quiet" look="action" data-testid="result-undo-the-undo" disabled={waits} onClick={undoTheUndo}>{R.card.undoTheUndo}</Button> : null}
+          {olderCommit ? <Button size="sm" variant="secondary" look="action" data-testid="result-commit" disabled={waits} onClick={commitOlder}>{R.card.commit}</Button> : null}
           {shipState?.kind === 'changed' && left.length === 0 ? <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} /> : null}
         </span>
       </div>
       ) : null}
       {files.length > 0 && list.open ? (
         <ul {...list.panelProps}>
+          {/* Each file row opens the changes. A turn with no stored changes has no row to press, so it keeps the one button. */}
+          {diffAvailable ? null : <li role="presentation"><Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{C.seeChanges}</Button></li>}
           {shown.map((f, i) => (
             <Fragment key={f.path}>
               {isOutside(f) && (i === 0 || !isOutside(shown[i - 1]!)) ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
@@ -270,7 +281,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
       {left.length > 0 ? (
         <div data-testid="turn-end-left" className="flex min-h-control-sm min-w-0 items-center gap-2 type-meta text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{R.card.notCommitted(left.length)}</span>
-          <Button size="sm" variant="secondary" data-testid="turn-end-commit-left" onClick={() => openSheet(sessionId, 'commit', messageId)}>{R.card.commit}</Button>
+          <Button size="sm" variant="secondary" look="action" data-testid="turn-end-commit-left" disabled={waits} onClick={() => openSheet(sessionId, 'commit', messageId)}>{R.card.commit}</Button>
         </div>
       ) : null}
       {shipState && shipState.kind !== 'changed' ? (

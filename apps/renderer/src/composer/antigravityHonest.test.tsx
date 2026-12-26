@@ -51,7 +51,7 @@ describe('Antigravity is honest about its models', () => {
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', status: 'idle', permissionMode: 'ask' }) } } as never;
     renderWithIdx(<Composer />, { client: host(), state: st });
     const chip = await screen.findByRole('button', { name: MODEL_WORD });
-    expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Model');
+    expect(chip.querySelector('[data-picker-label]')!.textContent).toBe('Antigravity');
     expect(screen.getByRole('button', { name: /^Mode: / })).toHaveTextContent(/Ask first/);
   });
 });
