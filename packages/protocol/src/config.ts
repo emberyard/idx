@@ -4204,9 +4204,9 @@ export const LAYOUT = {
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
-  paletteListVh: 50,
+  paletteListVh: 56,
   /** IDX-1538: and never taller than this (rem, so it follows Display size): on a tall screen the palette stays a palette, not a page. */
-  paletteListMaxRem: 28,
+  paletteListMaxRem: 32,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
@@ -5696,14 +5696,9 @@ export const ALL_CHATS = {
   settleMergedQuietMs: 60 * 60_000,
   sorts: ['recent', 'name', 'project'] as const,
   /** Row height (px) of the list: one line (ticket 1790: the title with what it did after it). */
-  rowPx: 36,
+  rowPx: 40,
   /** ticket 1790: the preview pane beside the list shows from this page width (px); narrower pages show the list alone. */
   previewMinPx: 1600,
-  /** ticket 1790: the list is grouped by when the chat last had activity, newest group first. A chat is in the first group it fits. `weekDays` = days back that still count as this week. */
-  groups: ['today', 'yesterday', 'week', 'older'] as const,
-  /** ticket 1946: the archived chats come after every day group. */
-  archivedGroup: 'Archived',
-  weekDays: 7,
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
   previewDelayMs: 120,
@@ -5724,7 +5719,6 @@ export const ALL_CHATS = {
     restoreSelected: (n: number): string => `Restore ${n === 1 ? 'selected' : `${n} selected`}`,
     select: (title: string): string => `Select ${title}`,
     archivedNote: (why: string, when: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)} \u00b7 ${when}`,
-    archivedScope: (n: number): string => `${n.toLocaleString('en-US')} archived`,
     archivedProjects: (n: number): string => (n === 1 ? '1 archived project' : `${n.toLocaleString('en-US')} archived projects`),
     archivedLoading: 'Reading archived chats\u2026',
     archivedFailed: 'Archived chats didn\u2019t load.',
@@ -5746,9 +5740,7 @@ export const ALL_CHATS = {
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
-    /** ticket 1790: the group headings of the list (by last activity) and the preview pane beside it. */
-    groupCount: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
-    groupTitles: { today: 'Today', yesterday: 'Yesterday', week: 'This week', older: 'Older' } as Readonly<Record<'today' | 'yesterday' | 'week' | 'older', string>>,
+    /** ticket 1790: the preview pane beside the list. */
     preview: {
       label: 'Chat preview',
       now: 'What it did',
@@ -5757,13 +5749,15 @@ export const ALL_CHATS = {
       empty: 'Pick a chat to see it here.',
     },
     outsideHint: 'Started directly in an agent\u2019s own tool',
+    /** ticket 2043: the project column of a chat started outside the app, before its folder. */
+    outsideApp: `Outside ${PRODUCT_NAME}`,
+    /** ticket 2043: a filter and how many chats are behind it ("Archived 3"). */
+    counted: (filter: string, n: number): string => `${filter} ${n.toLocaleString('en-US')}`,
     pinToSidebar: 'Pin to sidebar',
     unpinFromSidebar: 'Unpin from sidebar',
-    scopeLine: (scope: string, n: number): string => `${scope} \u00b7 ${n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`}`,
     allScope: 'Every project',
     /** IDX-1580: the scope of the page opened from the Chats side of the sidebar. */
     noProjectScope: 'Chats with no project',
-    showing: (shown: number, total: number): string => `Showing ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} \u00b7 newest first`,
     moreOutside: 'Show older chats from outside the app',
     outsideLoading: 'Reading the chats saved outside the app\u2026',
     /** Shown when the whole-Mac list is off: the page then lists the app\u2019s own chats. */
@@ -5773,7 +5767,7 @@ export const ALL_CHATS = {
     sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
-    search: 'Search chats and what was said',
+    search: 'Search titles and messages',
     /** ticket 1941: the host did not answer the message search: only titles and summaries were matched. */
     searchFailed: 'Message text was not searched. Only titles and summaries were.',
     anyProject: 'Every project',

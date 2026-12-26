@@ -42,6 +42,13 @@ export const PALETTE_VIEW = {
     more: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
     /** ticket 1941: the last row of a typed search: the same words, in All chats. */
     allResults: 'All results',
+    /** ticket 2043: a typed search lists chats found by their name apart from chats found by what was said. */
+    titles: 'Titles',
+    inMessages: 'In messages',
+    /** ticket 2043: a filter and how many rows are behind it ("Chats 21"). */
+    counted: (kind: string, n: number) => `${kind} ${n.toLocaleString('en-US')}`,
+    /** ticket 2043: the footer's words, each after its key. */
+    footer: { move: 'Move', open: 'Open', beside: 'Beside', filter: 'Filter' },
     /** What a search with no hit names (ACTION_COPY.noMatch takes the plural noun). */
     noMatchNoun: { all: 'results', chats: 'chats', projects: 'projects', commands: 'commands or settings', elsewhere: 'chats started elsewhere' } as Readonly<Record<PaletteKind, string>>,
     /** A filter with nothing in it and nothing typed. */

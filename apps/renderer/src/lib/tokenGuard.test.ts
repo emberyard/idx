@@ -175,6 +175,8 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^sidebar\/SectionFold\.tsx$/,
     // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
     /^browse\/AllChatsPage\.tsx$/,
+    // ticket 2043: the search box says "Needs you" on the row of a chat that waits on you.
+    /^palette\/CommandPalette\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
     // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
     // a Meter at its near-limit line, a Notice that waits on the person.

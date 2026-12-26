@@ -1,6 +1,6 @@
 import { cn } from '../lib/cn';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
-import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD, WORDS } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
@@ -27,7 +27,7 @@ import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_VIEW, type PaletteKind, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { formatAge, uiPlatform } from '../lib/format';
-import { Age, listGlyph } from '../sidebar/marks';
+import { Age, ChatMark } from '../sidebar/marks';
 import { iconNameOf } from '../settings/settingsIndex';
 import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -37,7 +37,6 @@ import { rowDot } from '../sidebar/rowDot';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { glyphFor } from '../sidebar/status';
 import { preload } from '../host/preload';
 import { hitShortcut, runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
@@ -56,10 +55,10 @@ import { useTheme } from '../theme/theme';
 import { REVIEW } from '@idx/protocol/config-review';
 import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, EmptyState, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
-import { Tabs } from '../ui/Tabs';
+import { Segmented } from '../ui/Segmented';
 import { Tooltip } from '../ui/Tooltip';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
-import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
+import { byWhereMatched, capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { hitLine, isSummaryHit, titleHas } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
@@ -72,6 +71,8 @@ import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** A key in the box and in the footer: outlined, quiet. */
+const FOOT_KEY = 'border border-border bg-transparent text-caption text-subtle-foreground';
 /** A closed palette builds no rows. */
 const NO_ITEMS: PaletteItem[] = [];
 const ALL_RESULTS = 'all-results';
@@ -506,6 +507,13 @@ export function CommandPalette() {
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   // While the palette closes, the rows it showed stay as they were; nothing is ranked again until it opens.
   const lastResults = useRef<PaletteItem[]>(NO_ITEMS);
+  // ticket 2043: everything a typed search matched, before the filter and the caps: the number on each filter counts it.
+  const matched = useMemo(() => {
+    if (!open || !typed || chatScope) return NO_ITEMS;
+    const top = rankPalette(ranked, rankQuery, Date.now(), Number.POSITIVE_INFINITY);
+    const folded = foldHitsIntoChats(top, messageItems);
+    return [...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems).slice(0, LIST_CAPS.palette['Past chats'])];
+  }, [open, typed, chatScope, ranked, rankQuery, messageItems, pastItems]);
   const results = useMemo(() => {
     if (!open) return lastResults.current;
     const limit = tuned('paletteResults');
@@ -529,10 +537,17 @@ export function CommandPalette() {
     // ticket 1327: a chat is one row. A chat already listed carries its first matching line (and the count of the rest); hits in other chats are rows of their own.
     const folded = foldHitsIntoChats(top, messageItems.filter(inKind));
     const rows = inDrawnOrder([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems.filter(inKind)).slice(0, LIST_CAPS.palette['Past chats'])]);
-    return kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows;
-  }, [open, ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
+    return byWhereMatched(kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows, (label) => titleHas(parsed.text, label));
+  }, [open, ranked, rankQuery, parsed.text, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
   if (open) lastResults.current = results;
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
+  // ticket 2043: a typed search draws only the filters that have something behind them (and the one in use), each with its number.
+  const perKind = useMemo(() => {
+    const n: Partial<Record<PaletteKind, number>> = { all: matched.length };
+    for (const r of matched) { const k = kindOf(r, elsewhereOn); n[k] = (n[k] ?? 0) + 1; }
+    return n;
+  }, [matched, elsewhereOn]);
+  const drawnKinds = useMemo(() => (typed ? kinds.filter((k) => k === 'all' || k === kind || (perKind[k] ?? 0) > 0) : kinds), [typed, kinds, kind, perKind]);
   // ticket 1941: a typed search that lists chats ends with the same words in All chats.
   const rows = useMemo(() => {
     const words = query.trim();
@@ -545,12 +560,13 @@ export function CommandPalette() {
   const attentionList = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);
   const snoozes = useIdx((s) => s.snoozes);
-  const dotOf = useMemo(() => {
+  const stateOfChat = useMemo(() => {
     const waiting = new Map(needsYou.map((e) => [e.sessionId, e.waiting]));
     return (x: (typeof sessions)[string]) => {
       const attn = chatAttention({ session: x, waiting: waiting.get(x.id), unread: isUnread({ attention: attentionList }, x.id), parked: parked[x.id] !== undefined, snoozed: snoozes[x.id] !== undefined });
       const worst = attn.state === 'needs_you' ? worstRisk(permissions[x.id]) : null;
-      return rowDot({ status: x.status, attn, riskGlyph: attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread: attn.state === 'new_reply', startFailed: failedStarts[x.id] !== undefined, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: x.lastError ?? null });
+      const dot = rowDot({ status: x.status, attn, riskGlyph: attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread: attn.state === 'new_reply', startFailed: failedStarts[x.id] !== undefined, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: x.lastError ?? null });
+      return { dot, needs: attn.state === 'needs_you' && attn.reason !== 'error' };
     };
   }, [needsYou, attentionList, parked, snoozes, permissions, failedStarts]);
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
@@ -592,10 +608,10 @@ export function CommandPalette() {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const ev = e.nativeEvent;
     // Tab / Shift+Tab move through the kind filters; focus stays in the box.
-    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && kinds.length > 1 && !recentOnly && !chatScope) {
+    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && drawnKinds.length > 1 && !recentOnly && !chatScope) {
       e.preventDefault();
-      const i = kinds.indexOf(kind);
-      pickKind(kinds[(i + (e.shiftKey ? -1 : 1) + kinds.length) % kinds.length]!);
+      const i = drawnKinds.indexOf(kind);
+      pickKind(drawnKinds[(i + (e.shiftKey ? -1 : 1) + drawnKinds.length) % drawnKinds.length]!);
       return;
     }
     if (hitShortcut(ev, 'palette.move')) { e.preventDefault(); setActive(moveActive(rows, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
@@ -610,20 +626,21 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Search'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className={cn('flex min-h-control shrink-0 items-center gap-2 px-4 py-2', !filtersShown && 'border-b border-border')}>
-        <Search aria-hidden className="size-icon text-muted-foreground" />
-        <input ref={input} aria-label={prompt} placeholder={prompt}
+      <div className={cn('mx-2 flex h-13 shrink-0 items-center gap-3 px-2', !filtersShown && 'border-b border-separator')}>
+        {/* The in: / cli: prefixes are said where the search starts. */}
+        <Tooltip label={`${SEARCH.copy.howItMatches} ${PALETTE_VIEW.copy.prefixesTip}`}>
+          <span data-testid="palette-prefixes" className="grid shrink-0 place-items-center"><Search aria-hidden className="size-icon text-subtle-foreground" /></span>
+        </Tooltip>
+        <input ref={input} aria-label={prompt} placeholder={prompt} aria-description={PALETTE_VIEW.copy.prefixesTip}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
+        <Kbd keys="esc" className={FOOT_KEY} />
       </div>
       {filtersShown ? (
-        <div data-testid="palette-kinds" className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-1.5">
-          <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
-            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
-          <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
-            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-meta text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
-          </Tooltip>
+        <div data-testid="palette-kinds" className="mx-2 flex h-11 shrink-0 items-center border-b border-separator px-1">
+          <Segmented label={PALETTE_VIEW.copy.filters} look="well" value={kind} onValueChange={pickKind}
+            options={drawnKinds.map((k) => ({ value: k, label: typed ? PALETTE_VIEW.copy.counted(PALETTE_VIEW.copy.kinds[k], perKind[k] ?? 0) : PALETTE_VIEW.copy.kinds[k], hint: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
         </div>
       ) : null}
       <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `min(${LAYOUT.paletteListVh}vh, ${LAYOUT.paletteListMaxRem}rem)` }}>
@@ -632,39 +649,41 @@ export function CommandPalette() {
             <EmptyState compact icon={SearchX} title={ACTION_COPY.noMatch(PALETTE_VIEW.copy.noMatchNoun[kind], query)} description={kind === 'all' ? `${SETTINGS_SEARCH.copy.paletteEmptyHint} ${SEARCH.copy.notSearched}` : PALETTE_VIEW.copy.onlyKind(PALETTE_VIEW.copy.kinds[kind])} />
           </div>
         ) : (
-        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])}
+        <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])} className="px-2 py-0" headingClassName="pb-0.5 text-caption font-semibold text-subtle-foreground"
           options={rows.map((r) => {
             // Its own group with no heading: it is the end of the list, not one of the commands.
             if (r.id === ALL_RESULTS) return { id: r.id, label: r.label, group: '', icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><List aria-hidden className="size-icon-sm" /></span> };
             if (r.more) return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><ChevronDown aria-hidden className="size-icon-sm" /></span> };
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
-            // every chat row wears its state (the sidebar's one map), so titles line up on one edge.
-            const dot = chat ? dotOf(chat) : null;
+            // ticket 2043: a chat that waits on you, works or has a new reply wears its mark (the sidebar's one map); a quiet one leaves the cell empty, so titles keep one edge.
+            const state = chat ? stateOfChat(chat) : null;
             const SettingIcon = r.settingIcon;
             const icon: ReactNode = r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" />
               : SettingIcon ? <SettingIcon aria-hidden className="size-icon-sm" />
-              : dot ? <StatusGlyph kind={listGlyph(dot.kind)} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
-              // A chat not held by this app (started in a terminal) is not running here: the quiet dot, so it lines up with the rest.
-              : r.group === 'From terminal' ? <StatusGlyph kind="idle" label={glyphFor('idle', false, null).label} /> : null;
-            // ticket 1770: the agent mark sits first (a fixed cell, so titles line up; lists leave the default agent unmarked); the project is a quiet suffix right after the title.
-            const agent = r.project !== undefined ? <span data-palette-agent className="grid size-icon shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span> : null;
-            const suffix = r.project ? <span data-palette-project>{r.project}</span> : null;
-            return { id: r.id, label: r.label, group: headingOf(r), icon: <><span data-palette-icon className="grid size-icon shrink-0 place-items-center">{icon}</span>{agent}</>, ...(suffix ? { suffix } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
+              : state ? <ChatMark kind={state.dot.kind} {...(state.dot.hollow ? { hollow: true } : {})} label={state.dot.label} />
+              : null;
+            // The project and the agent mark are columns at the right (lists leave the default agent unmarked), then the age.
+            const columns = r.project === undefined ? undefined : (
+              <>
+                <span data-palette-project className="w-50 shrink-0 text-right type-meta [overflow-wrap:anywhere] text-subtle-foreground group-aria-selected/opt:text-muted-foreground">{r.project}</span>
+                <span data-palette-agent className="grid w-3 shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span>
+                <span data-option-meta className="min-w-7 shrink-0 text-right type-meta whitespace-nowrap tabular-nums text-subtle-foreground group-aria-selected/opt:text-muted-foreground [&_*]:type-meta [&_*]:text-inherit">{r.meta}</span>
+              </>
+            );
+            return { id: r.id, label: r.label, group: headingOf(r), wrap: true, icon: <span data-palette-icon className="grid w-3 shrink-0 place-items-center">{icon}</span>, ...(state?.needs ? { trail: <span data-palette-needs className="sidebar-state text-attn-text">{WORDS.state.needs}</span> } : {}), ...(columns ? { aside: columns } : r.meta ? { aside: <span data-option-meta className="shrink-0 text-right type-meta whitespace-nowrap text-muted-foreground">{r.meta}</span> } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
           })} />
         )}
       </div>
-      <footer className="flex shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1 text-meta text-muted-foreground">
-        <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
-        <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
-        <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
-        <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
-        {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
-        {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {/* ticket 1497: while typing, one line says what a search matches (unless the index has something more pressing to say). */}
-        {!searching && !indexNote && query.trim() ? <span data-testid="palette-how" className="min-w-0 truncate">{SEARCH.copy.howItMatches}</span> : null}
-        </div>
+      <footer className="mx-2 mt-2 flex h-9 shrink-0 flex-nowrap items-center gap-4 border-t border-separator px-2 pt-1 text-caption whitespace-nowrap text-subtle-foreground">
+        <span className="flex items-center gap-1"><Kbd keys="up" className={FOOT_KEY} /><Kbd keys="down" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.move}</span>
+        <span className="flex items-center gap-1"><Kbd keys="enter" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.open}</span>
+        {rows.find((r) => r.id === activeId)?.runInColumn ? <span data-testid="palette-beside" className="flex items-center gap-1"><Kbd keys={shortcutInfo('palette.openInColumn').keys[0]!} className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.beside}</span> : null}
+        {!recentOnly && !chatScope && drawnKinds.length > 1 ? <span className="flex items-center gap-1"><Kbd keys="tab" className={FOOT_KEY} />{PALETTE_VIEW.copy.footer.filter}</span> : null}
         <span data-testid="palette-count" role="status" className="sr-only">{PALETTE_VIEW.copy.count(counts)}</span>
       </footer>
+      {searching || indexNote ? (
+        <p data-testid={searching ? 'palette-searching' : 'palette-index-note'} className="shrink-0 truncate px-4 pb-2 text-caption text-subtle-foreground">{searching ? SEARCH.copy.searching : indexNote}</p>
+      ) : <div aria-hidden className="h-2 shrink-0" />}
     </Dialog>
     {handoff.dialog}
     </>

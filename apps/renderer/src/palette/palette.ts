@@ -232,6 +232,27 @@ export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(r
   return [...by.values()].flat();
 }
 
+/**
+ * ticket 2043: a typed search shows chats under two headings: found by name (`titles`, one line each) and found by what was said (`inMessages`, with
+ * that line). `named` says whether the words are in the title. Other hits in message text join the second. The "Show N more" row of the chats stays last.
+ */
+export function byWhereMatched(rows: readonly PaletteItem[], named: (label: string) => boolean): PaletteItem[] {
+  const chats = rows.map((r): PaletteItem => {
+    if (r.group === 'Messages') return { ...r, heading: PALETTE_VIEW.copy.inMessages };
+    if (r.group !== 'Chats' || r.heading || r.more) return r;
+    if (!r.snippet || named(r.label)) { const { snippet: _said, ...rest } = r; return { ...rest, heading: PALETTE_VIEW.copy.titles }; }
+    return { ...r, heading: PALETTE_VIEW.copy.inMessages };
+  });
+  const last = chats.some((r) => r.heading === PALETTE_VIEW.copy.inMessages) ? PALETTE_VIEW.copy.inMessages : PALETTE_VIEW.copy.titles;
+  const headed = chats.map((r) => (r.group === 'Chats' && r.more ? { ...r, heading: last } : r));
+  const first = headed.findIndex((r) => r.heading === PALETTE_VIEW.copy.titles || r.heading === PALETTE_VIEW.copy.inMessages);
+  if (first < 0) return inDrawnOrder(headed);
+  const titles = headed.filter((r) => r.heading === PALETTE_VIEW.copy.titles);
+  const said = headed.filter((r) => r.heading === PALETTE_VIEW.copy.inMessages);
+  const others = (from: number, to?: number) => headed.slice(from, to).filter((r) => r.heading !== PALETTE_VIEW.copy.titles && r.heading !== PALETTE_VIEW.copy.inMessages);
+  return inDrawnOrder([...others(0, first), ...titles, ...said, ...others(first)]);
+}
+
 /** Which filter a row belongs to. Chats started elsewhere have their own filter only while that Labs switch is on; else they are chats. */
 export function kindOf(i: Pick<PaletteItem, 'group' | 'id'>, elsewhereOn: boolean): Exclude<PaletteKind, 'all'> {
   switch (i.group) {
