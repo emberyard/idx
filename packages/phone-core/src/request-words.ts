@@ -84,14 +84,41 @@ export function stepWords(p: Permission): Array<{ text: string; does: string }> 
   const command = shellCommandOf(p);
   const steps = command ? splitSteps(command) : [];
   if (steps.length < 2) return [];
-  return steps.map(({ text }) => {
+  return steps.map(({ text: raw }) => {
+    // A line carried over with a backslash is the same step: with the backslash in front the step would read as an unknown command.
+    const text = raw.replace(/^(?:\\\r?\n\s*)+/, '');
     const one = { tool: 'Bash', input: { command: text }, judgeCwd: p.judgeCwd, judgeHome: p.judgeHome };
     return { text, does: stepLoses(one) ?? requestReason(one) ?? commandTitle(text, judgeContextOf(p)) };
   });
 }
 
+/**
+ * Ticket 2051: the lines Review shows over the whole command, in the order the steps run. Neighbours that do the same are one line that says how many
+ * they are, so a line never stands for more steps than it says.
+ */
+export function stepLines(steps: ReturnType<typeof stepWords>): string[] {
+  const runs: Array<{ does: string; n: number }> = [];
+  for (const { does } of steps) {
+    const last = runs.at(-1);
+    if (last?.does === does) last.n += 1; else runs.push({ does, n: 1 });
+  }
+  return runs.map((x) => (x.n === 1 ? x.does : PHONE_WORK.copy.answer.steps(x.n, x.does)));
+}
+
 /** The one line about what a request loses: the Mac's own sentence for a held one, else the shared reading. A low risk loses nothing worth a line. */
 export const losesLine = (p: Permission, tier: 'low' | 'medium' | 'high'): string | null => (p.held ? p.held.reason : tier === 'low' ? null : requestReason(p));
+
+/**
+ * Ticket 2051: the title of a card that has the losing line under it (`outcomeTitle` gave `title`). Where every step of a chain loses something and the
+ * line names all of it, the title is the Mac's short one ("Throw away changes and 2 more steps"): nothing is said twice. Else the title names every step.
+ */
+export function titleOverLoss(p: Permission, title: string): string {
+  const command = shellCommandOf(p);
+  const said = command && !p.held ? reasonParts(p) : null;
+  if (!command || !said?.loses || said.other) return title;
+  const loses = (text: string): boolean => reasonParts({ tool: 'Bash', input: { command: text }, judgeCwd: p.judgeCwd, judgeHome: p.judgeHome }).loses !== null;
+  return splitSteps(command).every((x) => loses(x.text)) ? commandTitle(command, judgeContextOf(p)) : title;
+}
 
 /** What stands over the steps in Review: only what no step says by itself, so nothing is read twice. */
 export function overSteps(p: Permission, tier: 'low' | 'medium' | 'high', steps: ReturnType<typeof stepWords>): string | null {

@@ -13,6 +13,7 @@ import {
   questionsOf,
   requestDetail,
   stackAnswers,
+  titleOverLoss,
   unbrokenWords,
   type Connection,
 } from '@idx/phone-core';
@@ -410,7 +411,7 @@ export function Approval({ p, sessionId, conn, more, room, typing }: { p: Permis
       {detail && form !== 'bare' ? <CopyIcon text={detail} /> : null}
     </View>
   );
-  const ask = <T style={[small ? TYPE.section : TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID={qs.length > 0 ? 'question-text' : 'request-title'}>{qs.length > 0 ? question.ask : title}</T>;
+  const ask = <T style={[small ? TYPE.section : TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID={qs.length > 0 ? 'question-text' : 'request-title'}>{qs.length > 0 ? question.ask : loses ? titleOverLoss(p, title) : title}</T>;
   let middle: ReactNode;
   let foot: ReactNode = null;
   const tall = small ? st.reach : st.tall;

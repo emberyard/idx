@@ -127,14 +127,12 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   // A floating sheet already stands `SPACE.sm` off the bottom edge.
   const lift = floating ? SPACE.sm : 0;
   const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom - lift, floating ? SPACE.md : SPACE.lg);
-  const [bodyH, setBodyH] = useState(0);
   const probe = useProbe('chrome', testID, title, { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
   const [footH, setFootH] = useState(0);
   const [headH, setHeadH] = useState(SHEET_HEAD_H);
   const grab = SPACE.md * 2 + SPACE.xs;
   const above = grab + headH;
-  const scrollH = Math.min(bodyH || 0, Math.max(0, cap - above - footH));
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap + lift, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={out}>
@@ -171,8 +169,9 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             {action}
             {onBack ? null : <GlassButton name="close" label={PHONE_CHAT_V2.copy.close} onPress={out} testID={closeTestID ?? `${testID}-close`} />}
           </View>
-          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - above - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
-            <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
+          {/* As tall as what is on it, laid out and not measured: a height read back from an earlier content left a request's command below the fold (ticket 2051). */}
+          <ScrollView style={{ maxHeight: Math.max(0, cap - above - (footer ? footH : 0)), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
+            <View style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
           {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}
         </Animated.View>

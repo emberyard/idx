@@ -12,6 +12,7 @@ import { tapHaptic } from '../haptic';
 import { Badge } from './Chip';
 import { Loader, Rail, useInset, type RailColor } from './Surfaces';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
+import { useMacAway } from '../store';
 import { useProbe } from '../probe';
 
 /**
@@ -28,6 +29,11 @@ const LEAD = SPACE.lg;
 /** From the words of a row with an icon tile back to the tile. */
 const ICON_STEP = SPACE.xl + SPACE.xs + SPACE.md;
 
+/** With the Mac away a state is what was last known (the one line over the list says as of when): its word stays, its colour goes. Failed stays red: that has happened. */
+function useTone(tone: RowProps['detailTone']): RowProps['detailTone'] {
+  const away = useMacAway();
+  return away && tone !== 'error' ? undefined : tone;
+}
 /** The rail of a row's state (`STATE_MARK`); a row with nothing to say has the quiet one, so the column still reads. */
 function railRole(tone: RowProps['detailTone']): RailColor {
   return tone === 'needs' ? STATE_MARK.needs.rail : tone === 'error' ? STATE_MARK.failed.rail : tone === 'running' ? STATE_MARK.working.rail : tone === 'new' ? STATE_MARK.reply.rail : QUIET_RAIL;
@@ -143,8 +149,9 @@ export function RowLine() {
  * the project or branch and whatever else is quiet; a third line where one is needed. The rail at the left says the state too. Its words start on
  * the screen's text edge. At large text the age goes under the title.
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone, detailLines = 2, detailMark, line, trailing, pinned, titleMark, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, detailCap }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, bad, detail, detailTone: said, detailLines = 2, detailMark, line, trailing, pinned, titleMark, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine, card, rail, detailCap }: RowProps & { kind: string }) {
   const { c } = useTheme();
+  const detailTone = useTone(said);
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const { fontScale } = useWindowDimensions();
   const large = fontScale >= PHONE_INBOX.stackScale;

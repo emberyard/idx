@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, overSteps, questionsOf, runDidWork, stepWords, unbrokenWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { rpcReason, allowStep, allowWordFor, alwaysAllowOffered, denyNoteMessage, firstPending, fitsInView, imagePreviewParams, lastSentByPerson, needsYou, overSteps, questionsOf, runDidWork, stepLines, stepWords, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -275,6 +275,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   // Ticket 2020: with the keyboard up, a request that no longer fits has part of it off the screen: Allow waits until the keyboard is down.
   const covered = plain && kb > 0 && size.page === page && size.view > 0 && !fitsInView(size.content, size.view);
   const unread = plain && at.whole !== text;
+  // It says to scroll only where there is more to scroll to, never while the sheet is still being measured.
+  const longer = unread && size.page === page && size.foot > 0 && size.view > 0 && !fitsInView(size.content, size.view);
 
   // ---- What it says --------------------------------------------------------------------------------------------------------------------
   const chatName = session ? session.title || GLOSSARY.newChat : '';
@@ -375,7 +377,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
       <>
         {here ? <View style={st.edge}>{from2}</View> : (
           <View style={[st.edge, st.from]}>
-            <Press label={`${W.openChat}: ${where}`} onPress={openChat} testID="answer-open" style={st.grow}>{from2}</Press>
+            <Press label={`${W.openChat}: ${where}`} onPress={openChat} testID="answer-open" hitSlop={{ top: 0, bottom: HIT - TYPE.meta.lineHeight! }} style={st.grow}>{from2}</Press>
             {/* On to the next one without an answer to this one. */}
             {after && !at.given ? <Press label={W.next(after.session.title || GLOSSARY.newChat)} onPress={passOn} testID="answer-pass" hitSlop={0} style={st.pass}><T style={[TYPE.meta, { color: c.link }]}>{PHONE_WORK.copy.bar.next}</T></Press> : null}
           </View>
@@ -383,18 +385,13 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {steps.length > 0 ? (
           <>
             {said}
+            {/* What the steps do, in words and in their order; the steps themselves are the lines of the command under it, whole and once. */}
             <View style={[st.steps, { backgroundColor: c.fill }]} testID="answer-steps">
-              {steps.map((x, i) => (
-                <View key={`${i} ${x.text}`} style={[st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
-                  <T style={[TYPE.secondary, { color: c.foreground }]}>{x.does}</T>
-                  <T style={[TYPE.code, { color: c['ink-2'] }]} accessibilityLabel={x.text}>{unbrokenWords(x.text)}</T>
-                </View>
+              {stepLines(steps).map((does, i) => (
+                <T key={i} style={[TYPE.secondary, st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null, { color: c.foreground }]}>{does}</T>
               ))}
             </View>
-            <View style={[st.edge, st.whole]}>
-              <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`${WORDS.request.whole} `}<T style={[TYPE.code, { color: c['ink-2'] }]} accessibilityLabel={command} testID="answer-command">{command}</T></T>
-              <View style={st.copy}><CopyIcon text={command} testID="answer-command-copy" /></View>
-            </View>
+            <CommandWell p={p} text={command} testID="answer-command" />
           </>
         ) : (
           <>
@@ -408,7 +405,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     // With words written, Deny takes them to the agent and Allow waits: nothing moves under a finger.
     const shut = off || speaking || unread || covered || noting;
     const word = allowWordFor(title);
-    const hint = unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T>
+    const hint = longer && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T>
       : covered && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-covered">{W.closeKeyboard}</T> : null;
     foot = granting ? <AlwaysButtons off={shut} onCancel={() => set({ always: null })} onGrant={() => say('always', { decision: 'allow', always: true })} /> : (
       <>
@@ -464,9 +461,9 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   useEffect(() => { if (spoken) AccessibilityInfo.announceForAccessibility(spoken); }, [spoken]);
 
   return (
-    <Sheet visible hug leave={leave} onClose={closeAnswer} testID="answer-sheet" {...(plain && kind === tier ? granting ? { title: WORDS.always.title, onBack: () => set({ always: null }) } : { title: kindWord(tier), titleInk: kindInk(c, tier).text } : { title: W.title })}
+    <Sheet visible hug leave={leave} onClose={closeAnswer} testID="answer-sheet" {...(plain && kind === tier ? granting ? { title: WORDS.always.title, onBack: () => set({ always: null }) } : { title: kindWord(tier), titleInk: kindInk(c, tier).text, action: <View style={st.copy}><CopyIcon text={askedFor(p, cardTitle(p))} testID="answer-command-copy" /></View> } : { title: W.title })}
       footer={
-        <View key={page} style={st.foot} onLayout={(e) => { footH.current = e.nativeEvent.layout.height; measured({ foot: footH.current }); }}>
+        <View key={page} testID="answer-foot" style={st.foot} onLayout={(e) => { footH.current = e.nativeEvent.layout.height; measured({ foot: footH.current }); }}>
           {!online && !how ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T> : null}
           {foot}
         </View>
@@ -556,11 +553,11 @@ const st = StyleSheet.create({
   edge: { marginHorizontal: PHONE_GRID.text - PHONE_GRID.edge },
   steps: { borderRadius: RADIUS.control },
   step: { paddingHorizontal: PHONE_GRID.text - PHONE_GRID.edge, paddingVertical: SPACE.sm },
-  whole: { marginBottom: SPACE.xs },
   from: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
   /** A full target that reaches down past the line it stands on: over it is the sheet's close button. */
   pass: { minWidth: HIT, minHeight: HIT, marginBottom: TYPE.meta.lineHeight! - HIT, alignItems: 'flex-end' },
-  copy: { alignItems: 'flex-end' },
+  /** Clear of Close: the icon's own pull to a card's edge is given back. */
+  copy: { marginRight: SPACE.sm + SPACE.xs / 2 },
   instead: { gap: SPACE.xs },
   field: { minHeight: HIT, maxHeight: HIT * 3 },
 });

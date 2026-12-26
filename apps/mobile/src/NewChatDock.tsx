@@ -14,7 +14,7 @@ import type { TabId } from './lastTab';
 import { openNewChat } from './newChatOpen';
 import { newChatPrefs } from './newChatPrefs';
 import { ProbeLayer, layerIn, useProbe } from './probe';
-import { back, go, useApp } from './store';
+import { back, go, useApp, useMacAway } from './store';
 import { useKeyboardUp } from './ui';
 import { HAIRLINE, SEMIBOLD, SPACE, TYPE, liftStyle, useTheme } from './theme';
 
@@ -33,11 +33,6 @@ export function useDockRoom(shown: boolean, inset: number): { height: number; li
   const [measured, onHeight] = useState<number | null>(null);
   const height = shown ? measured ?? PHONE_DOCK.top + PHONE_DOCK.height + Math.max(inset, PHONE_DOCK.bottom) : 0;
   return { height, listEnd: shown ? height + SPACE.sm : SPACE.lg + inset, onHeight };
-}
-
-/** With the Mac away no chat can start: New chat and speak stay where they are, off, and the Mac's one line says when he can answer. */
-export function useMacAway(): boolean {
-  return useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
 }
 
 /** The colour with no paint, for the fade's top (a plain `transparent` would fade through grey). */
@@ -66,6 +61,7 @@ export const NewChatDock = memo(function NewChatDock({ other, project, onHeight 
   const waiting = useAttentionCount();
   const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: `new-in-${p.id}`, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, onPress: () => openNewChat({ projectId: p.id }) }));
   const held = !project && items.length > 0 ? items : [];
+  // With the Mac away no chat can start: New chat and speak stay where they are, off, and the Mac's one line says when he can answer.
   const away = useMacAway();
   if (typing) return null;
   const height = large ? PHONE_DOCK.heightLarge : PHONE_DOCK.height;

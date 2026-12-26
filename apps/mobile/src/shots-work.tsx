@@ -5,6 +5,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { Attention, Permission, PrCheck, PrInfo, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
+import { SCRIPTS } from './shots-answer';
 import { closeSender, sendQueue } from './sender';
 import { bareOptions, chatsOptions, useNavTheme, workOptions } from './nav';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
@@ -117,8 +118,9 @@ type Scene = { pr?: typeof DRAWN_PR; data: () => Data; net?: 'online' | 'connect
 /** Ticket 2040: the Inbox drawing's own data (same rows, same lengths of names), so the screen can be laid over it. */
 const ago2 = (m: number) => m * min;
 const drawnChat = (id: string, projectId: string, title: string, status: string, m: number, extra: Partial<Session> = {}): Session => chat(id, projectId, 'claude', title, status, ago2(m), { profileId: 'other', ...extra });
+// The high one carries the Mac's own sentence for that command; the app adds the rest of what it loses.
 const DRAWN_ASKS = (): Record<string, Permission> => ({
-  h: asks('h', 'Reset', 'git reset --hard origin/main && rm -rf ./build ./dist && git clean -fd', 'serious', { risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits. Deletes build, dist and new files.' } } as Partial<Permission>),
+  h: asks('h', 'Reset', 'git reset --hard origin/main && rm -rf ./build ./dist && git clean -fd', 'serious', { risk: { level: 'serious', reason: 'Deletes 2 paths: ./build, ./dist' } } as Partial<Permission>),
   l: asks('l', 'Run tests', 'pnpm --dir apps/mobile test', 'safe'),
   m: asks('m', 'Resize', 'node scripts/resize.mjs --all --out public/img --quality 82', 'caution', { risk: { level: 'caution', reason: 'May replace images already in public/img.' } } as Partial<Permission>),
   q: asks('q', 'Which crop?', '', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box' }, { label: 'Keep the old centre crop' }] }] } }),
@@ -249,8 +251,12 @@ function Searching({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+const drawnScripts = (): Data => { const d = drawnInbox(); return { ...d, waiting: { ...d.waiting, h: { ...d.waiting.h!, input: { command: SCRIPTS }, risk: { level: 'serious', reason: 'Loses unsaved changes and unpushed commits' } as never } } }; };
+
 export const WORK_SCENES: Record<string, Scene> = {
   'draw-inbox': { data: drawnInbox, screen: drawnWork(drawnInbox) },
+  /** Ticket 2051: a high request whose title only counts the other steps. */
+  'inbox-high-scripts': { data: drawnScripts, screen: drawnWork(drawnScripts) },
   'draw-inbox-rare': { data: drawnRare, pr: DRAWN_PR, screen: rareWork(AT_TOP) },
   'draw-inbox-more': { data: rare(AT_FOOT), pr: DRAWN_PR, screen: rareWork(AT_FOOT) },
   'draw-inbox-empty': { data: drawnEmpty, screen: drawnWork(drawnEmpty) },
