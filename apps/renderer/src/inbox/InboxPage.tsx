@@ -24,9 +24,9 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { usePrefs } from '../theme/prefs';
 import { IconButton, Row, Tooltip } from '../ui';
-import { landOn } from '../work/review';
+import { landOn, type ReviewRow } from '../work/review';
 import { useReviewRows } from '../work/useReviewRows';
-import { byVerdict, useReviewResults } from '../work/verdicts';
+import { byVerdict, isQuietResult, useReviewResults } from '../work/verdicts';
 import { useAnswered } from './answered';
 import { CutOffCard } from './CutOffCard';
 import { DoneRow } from './DoneRow';
@@ -240,6 +240,7 @@ function useWaitingWorkers(): WorkerStamp[] {
 }
 
 const NO_READY: readonly WorkUpdate[] = [];
+const NO_ROWS: readonly ReviewRow[] = [];
 /** The first match that is drawn: a request waiting behind another one stays mounted, hidden, and no key may answer it. */
 const onScreen = (selector: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>(selector)].find((x) => x.closest('[hidden]') === null) ?? null;
 const byChat = (r: { session: { id: string } }): string => r.session.id;
@@ -290,19 +291,25 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
   // ticket 1931: a result still to review is listed there, not again among the day's.
   const reviewed = useMemo(() => doneList.filter((d) => !reviewNow.some((r) => r.session.id === d.session.id)), [doneList, reviewNow]);
 
-  // Rows keep their place while the pointer is on the list; the keys walk them as drawn.
-  const needs = useHeld(needsList, (e) => e.sessionId);
-  const review = useHeld(reviewNow, byChat);
-  const working = useHeld(workingNow, byChat);
-  const [reviewedOpen, setReviewedOpen] = useState(false);
-  const calm = needsList.length === 0 && extras.length === 0 && reviewNow.length === 0 && ready.length === 0;
-  const order = useMemo(() => walkOrder(needs.map((e) => e.sessionId), review.map(byChat), calm ? [] : working.map(byChat), reviewedOpen ? reviewed.map(byChat) : []), [needs, review, working, reviewed, reviewedOpen, calm]);
-
   // The picked row. Nothing is picked until the person does it, and an answer never picks another: the chat stays open, and the next key goes on from its place.
   const [pickedAt, setPicked] = useState<{ key: string; sessionId: string } | null>(null);
-  const place = useRef(0);
   const known = pickedAt !== null && sessions[pickedAt.sessionId] !== undefined && sessions[pickedAt.sessionId]!.archived !== true && !pendingArchive[pickedAt.sessionId];
   const picked = known ? pickedAt.sessionId : null;
+
+  // Rows keep their place while the pointer is on the list; the keys walk them as drawn.
+  const needs = useHeld(needsList, (e) => e.sessionId);
+  const reviewAll = useHeld(reviewNow, byChat);
+  const working = useHeld(workingNow, byChat);
+  const [reviewedOpen, setReviewedOpen] = useState(false);
+  // ticket 2049: finished chats with nothing to look at are one line (one alone keeps its name); the picked one is always a row.
+  const [quietOpen, setQuietOpen] = useState(false);
+  const quiet = useMemo(() => { const all = reviewAll.filter((r) => isQuietResult(results.get(r.session.id) ?? null)); return all.length < 2 ? NO_ROWS : quietOpen ? all : all.filter((r) => r.session.id !== picked); }, [reviewAll, results, picked, quietOpen]);
+  const review = useMemo(() => reviewAll.filter((r) => !quiet.includes(r)), [reviewAll, quiet]);
+  const reviewIds = useMemo(() => [...review, ...(quietOpen ? quiet : NO_ROWS)].map(byChat), [review, quiet, quietOpen]);
+  const calm = needsList.length === 0 && extras.length === 0 && reviewNow.length === 0 && ready.length === 0;
+  const order = useMemo(() => walkOrder(needs.map((e) => e.sessionId), reviewIds, calm ? [] : working.map(byChat), reviewedOpen ? reviewed.map(byChat) : []), [needs, reviewIds, working, reviewed, reviewedOpen, calm]);
+
+  const place = useRef(0);
   if (known && order.includes(pickedAt.key)) place.current = order.indexOf(pickedAt.key);
   const isResult = picked !== null && reviewNow.some((r) => r.session.id === picked);
 
@@ -336,9 +343,8 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
   /** Reviewed: it leaves the list and the next result opens; with none left the list is whole again. */
   const reviewedOne = (): void => {
     if (picked === null || !isResult) return;
-    const ids = review.map(byChat);
-    const i = ids.indexOf(picked);
-    const next = ids[i + 1] ?? ids[i - 1];
+    const i = reviewIds.indexOf(picked);
+    const next = reviewIds[i + 1] ?? reviewIds[i - 1];
     markReviewed([picked]);
     if (next === undefined) setPicked(null); else pick(next);
   };
@@ -444,7 +450,7 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
                 <InboxCalm {...folds} working={working.length} workingRows={<WorkingGroup rows={working} picked={picked} onPick={onPick} head={false} />} reviewedRows={doneGroup(false)} />
               ) : (
                 <>
-                  <ReviewGroup rows={review} ready={ready} results={results} now={now} picked={picked} onPick={onPick} />
+                  <ReviewGroup rows={review} quiet={quiet} quietOpen={quietOpen} onQuiet={() => setQuietOpen((v) => !v)} ready={ready} results={results} now={now} picked={picked} onPick={onPick} />
                   <WorkingGroup rows={working} picked={picked} onPick={onPick} />
                   {reviewedOpen ? doneGroup(true) : null}
                   <InboxFolds {...folds} />

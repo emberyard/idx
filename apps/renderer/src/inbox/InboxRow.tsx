@@ -48,7 +48,7 @@ export interface InboxRowProps {
 
 /**
  * ticket 2035: the ONE row of the Inbox, for a request, a question, a failure, a finished result and a working chat alike: the state's mark, the chat's
- * whole name, one line of what it waits for, then the age (or the checks) and the answers at the right. Names and commands wrap; nothing is cut.
+ * whole name, one line of what it waits for, then the age (or the checks) and the answers at the right, in the same two columns on every row. Names and commands wrap; nothing is cut.
  */
 export function InboxRow({ testId, sessionId, mark, rail, title, hover, after, children, end, answers, roomy = false, own, more = false, selected = false, onPick, data }: InboxRowProps) {
   const menu = useContext(RowMenuContext);
@@ -68,7 +68,7 @@ export function InboxRow({ testId, sessionId, mark, rail, title, hover, after, c
       onClick={press}
       onContextMenu={(e) => { if (!menu) return; e.preventDefault(); open(e.currentTarget); }}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => { if (menu && isContextMenuKey(e)) { e.preventDefault(); open(e.currentTarget); } }}
-      className={cn('grid cursor-pointer grid-cols-[var(--idx-size-icon-status)_minmax(0,1fr)_auto_auto] items-center rounded-md px-2 transition-quick hover:bg-hover', beside ? 'gap-x-1.5' : 'gap-x-2',
+      className={cn('grid cursor-pointer items-center rounded-md px-2 transition-quick hover:bg-hover', beside ? 'grid-cols-[var(--idx-size-icon-status)_minmax(0,1fr)_auto_auto] gap-x-1.5' : 'grid-cols-[var(--idx-size-icon-status)_minmax(0,1fr)_auto_minmax(--spacing(36),auto)] gap-x-2',
         two ? 'min-h-11 py-1.25' : cn(roomy ? 'min-h-7.5' : 'min-h-control-sm', 'py-1'), selected && 'bg-overlay-selected hover:bg-overlay-selected')}>
       <span data-row-mark-slot className={cn('flex h-4.5 items-center justify-center', two && 'self-start')}>{mark}</span>
       <div className="flex min-w-0 flex-col">

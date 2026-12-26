@@ -44,12 +44,18 @@ export function checkedOf(r: ChatResult | null): Checked | null {
   return r.files.count > 0 ? { state: 'open', word: WORDS.result.noTests, all } : { state: 'none', word: WORDS.result.noChanges, all };
 }
 
+/** Nothing to look at: it changed no file, ran no check, asks nothing and left nothing undone. A result the host has not read yet is never one. */
+export const isQuietResult = (r: ChatResult | null): boolean => checkedOf(r)?.state === 'none' && verdictOf(r) === null;
+
 const NONE: ReadonlyMap<string, ChatResult> = new Map();
+
+/** What the last Inbox read, so the page does not fold its rows again each time it opens. Only the results still listed are kept. */
+let kept: ReadonlyMap<string, { at: number; result: ChatResult | null }> = new Map();
 
 /** The host's own reading of each result, once per result; one it could not give is missing here, never empty. */
 export function useReviewResults(rows: readonly ReviewRow[]): ReadonlyMap<string, ChatResult> {
   const client = useClient();
-  const [got, setGot] = useState<ReadonlyMap<string, { at: number; result: ChatResult | null }>>(new Map());
+  const [got, setGot] = useState(() => kept);
   const key = rows.map((r) => `${r.session.id}:${r.at}`).join(' ');
   useEffect(() => {
     let live = true;
@@ -62,6 +68,7 @@ export function useReviewResults(rows: readonly ReviewRow[]): ReadonlyMap<string
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `rows` by value
   }, [client, key]);
+  useEffect(() => { kept = new Map([...got].filter(([id]) => rows.some((r) => r.session.id === id))); });
   if (got.size === 0) return NONE;
   const out = new Map<string, ChatResult>();
   for (const r of rows) { const had = got.get(r.session.id); if (had?.at === r.at && had.result) out.set(r.session.id, had.result); }
