@@ -84,7 +84,7 @@ function summaryOf(line: string): [number, number | null] | null {
 function failingName(line: string): string | null {
   const m = /^FAIL\s+(?:\|[^|]*\|\s*)?\S+\s+>\s+(.+)$/.exec(line) // vitest "FAIL  a.test.ts > suite > name"
     ?? /^\u25cf\s+(.+\s\u203a\s.+)$/.exec(line) // jest "● suite › name"
-    ?? /^FAILED\s+\S+?::(\S+)/.exec(line) // pytest "FAILED test_a.py::test_x - why"
+    ?? /^FAILED\s+\S+?::(.+?)(?:\s+-\s.*)?$/.exec(line) // pytest "FAILED test_a.py::test_x - why"
     ?? /^not ok \d+\s+-?\s*(.+)$/.exec(line) // TAP
     ?? /^--- FAIL: (\S+)/.exec(line) // go
     ?? /^test (\S+) \.\.\. FAILED$/.exec(line); // cargo
