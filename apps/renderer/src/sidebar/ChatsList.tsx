@@ -254,7 +254,8 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   }, [moreRows, shown.length]);
   const hiddenLoose = Math.max(0, allCount - shown.length - older.length);
   if (section) {
-    if (rows.length === 0 && total === 0) return null;
+    // ticket 879, 2049: a heading with nothing under it and nothing behind it is not drawn; the first chat with no project brings it back.
+    if (rows.length === 0 && hiddenLoose === 0) return null;
     return (
       <SectionFold id="chats" icon={<MessageSquare />} label={SIDEBAR_COLUMN.chats} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
         // ticket 2030: the newest few stay; the rest is "3 more" on the heading, as on a project. ⋯ (All chats, the sort) shows on hover; New chat with no project stays.

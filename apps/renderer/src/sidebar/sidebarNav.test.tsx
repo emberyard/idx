@@ -39,8 +39,8 @@ describe('IDX-295 sidebar sections', () => {
   it('ticket 1931: Projects and Chats only, also while a chat waits (no Needs you group, no Pinned group)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
+    // ticket 879, 2049: with no chat outside a project there is no Chats heading over nothing.
+    expect(names).toEqual(['other-projects']);
     expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
