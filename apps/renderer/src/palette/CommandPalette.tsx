@@ -27,7 +27,7 @@ import type { RecallHit, SessionSearchHit, TerminalChat } from '../host/rpc';
 import { PALETTE_VIEW, type PaletteKind, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#config';
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { formatAge, uiPlatform } from '../lib/format';
-import { Age, ChatMark } from '../sidebar/marks';
+import { Age, RowMark, rowMarkKind } from '../sidebar/marks';
 import { iconNameOf } from '../settings/settingsIndex';
 import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
@@ -43,7 +43,7 @@ import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
-import { ChevronDown, List, Search, SearchX } from 'lucide-react';
+import { Search, SearchX } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
@@ -58,7 +58,7 @@ import { Dialog, EmptyState, Kbd, Listbox, moveActive, optionDomId, toast } from
 import { Segmented } from '../ui/Segmented';
 import { Tooltip } from '../ui/Tooltip';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
-import { byWhereMatched, capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
+import { byWhereMatched, capWithMore, newestSaidFirst, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
 import { hitLine, isSummaryHit, titleHas } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
@@ -67,6 +67,8 @@ import { useIndexNote } from '../browse/indexNote';
 import { CliMark } from '../ui/CliMark';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
+import { sidebarWidthFor } from '../shell/layout';
+import { useWindowSize } from '../lib/useWindowSize';
 import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
@@ -540,7 +542,7 @@ export function CommandPalette() {
       return start;
     }
     // ticket 1327: a chat is one row, with its first matching line and the count of the rest (`matched`, the same rows the filters count).
-    if (kind === 'all') return byWhereMatched(capWithMore(inDrawnOrder(matched), PALETTE_VIEW.typedCaps, elsewhereOn), rankQuery);
+    if (kind === 'all') return byWhereMatched(capWithMore(newestSaidFirst(inDrawnOrder(matched), rankQuery), PALETTE_VIEW.typedCaps, elsewhereOn), rankQuery);
     const shown = inFilter.slice(0, limit * pages);
     const last = shown[shown.length - 1];
     const left = inFilter.length - shown.length;
@@ -636,9 +638,14 @@ export function CommandPalette() {
     else if (hitShortcut(ev, 'palette.close')) { e.preventDefault(); e.stopPropagation(); close(); }
   };
 
+  // ticket 2043: with the sidebar docked the box starts where the reading column does, so the sidebar stays clear.
+  const windowW = useWindowSize().width;
+  const sidebarPx = useIdx((s) => (s.sidebarOpen && windowW >= LAYOUT.sidebar.narrowBelow ? sidebarWidthFor(s.sizes.sidebar, windowW) : 0));
+  const F = PALETTE_VIEW.frame;
+  const left = sidebarPx === 0 ? null : Math.round(Math.max(F.edgePx, Math.min(sidebarPx + (windowW - sidebarPx - F.sheetGutterPx - F.columnPx) / 2, windowW - F.widthPx - F.edgePx)));
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Search'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Search'} hideTitle placement="palette" className={cn('max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]', left !== null && '!justify-self-start')} {...(left === null ? {} : { style: { marginLeft: `calc(${left}px - 1rem)` } })} initialFocusRef={input}>
       <div className={cn('mx-2 flex h-13 shrink-0 items-center gap-3 px-2', !filtersShown && 'border-b border-separator')}>
         {/* The in: / cli: prefixes are said where the search starts. */}
         <Tooltip label={`${SEARCH.copy.howItMatches} ${PALETTE_VIEW.copy.prefixesTip}`}>
@@ -663,17 +670,18 @@ export function CommandPalette() {
           </div>
         ) : (
         <Listbox id={LIST_ID} label="Results" titleFirst activeId={activeId} onActiveChange={setActive} onSelect={run} emptyText={PALETTE_VIEW.copy.noneYet(PALETTE_VIEW.copy.noMatchNoun[kind])} className="px-2 py-0" headingClassName="pb-0.5 text-caption font-semibold text-subtle-foreground"
-          options={rows.map((r) => {
+          options={rows.map((r, at) => {
             // Its own group with no heading: it is the end of the list, not one of the commands.
-            if (r.id === ALL_RESULTS) return { id: r.id, label: r.label, group: '', icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><List aria-hidden className="size-icon-sm" /></span> };
-            if (r.more) return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center"><ChevronDown aria-hidden className="size-icon-sm" /></span> };
+            // "Show N more" and the All chats door are quiet lines in the title column, so neither reads as a result.
+            if (r.id === ALL_RESULTS || r.more) return { id: r.id, label: r.label, group: r.more ? headingOf(r) : '', quiet: rows[at - 1]?.more ? 'next' : 'first', icon: <span aria-hidden className="w-3 shrink-0" /> };
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
             // ticket 2043: a chat that waits on you, works or has a new reply wears its mark (the sidebar's one map); a quiet one leaves the cell empty, so titles keep one edge.
             const state = chat ? stateOfChat(chat) : null;
+            const mark = state && !state.dot.hollow ? rowMarkKind(state.dot.kind) : null;
             const SettingIcon = r.settingIcon;
             const icon: ReactNode = r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" />
               : SettingIcon ? <SettingIcon aria-hidden className="size-icon-sm" />
-              : state ? <ChatMark kind={state.dot.kind} {...(state.dot.hollow ? { hollow: true } : {})} label={state.dot.label} />
+              : state && mark ? <RowMark kind={mark} label={state.dot.label} />
               : null;
             // The project and the agent mark are columns at the right (lists leave the default agent unmarked), then the age.
             const columns = r.project === undefined ? undefined : (

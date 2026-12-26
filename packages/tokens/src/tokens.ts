@@ -635,7 +635,7 @@ export const size = {
   /** IDX-1191: tallest resting field-plus-tools row. A min-height of this (or more) opens a dead band above the tools. */
   'composer-slab': '72px',
   'composer-max': '320px', attachment: '44px',
-  'empty-tile': '36px', 'palette-top': 'clamp(48px, 10.7vh, 200px)',
+  'empty-tile': '36px', 'palette-top': 'clamp(48px, 10.7vh, 200px)', 'dialog-top': 'clamp(48px, 14vh, 200px)',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
   /** IDX-624 Settings ▸ Phone: the pairing QR code (large enough for a phone camera at arm's length). */

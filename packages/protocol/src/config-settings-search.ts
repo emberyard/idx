@@ -31,6 +31,8 @@ export const PALETTE_VIEW = {
   /** Rows per group with an empty box (All). */
   emptyCaps: { Chats: 6, Projects: 4, Commands: 6 },
   /** Rows per group while typing (All). A kind filter lifts the cap. */
+  /** ticket 2043: where the box stands beside a docked sidebar: the reading column's left edge, never closer than `edgePx` to the window's edges. */
+  frame: { columnPx: 720, widthPx: 760, edgePx: 24, sheetGutterPx: 8 },
   typedCaps: { Chats: 8, Projects: 5, Commands: 6, Settings: 4, Messages: 5, 'Past chats': 4, Archive: 4, 'From terminal': 4 },
   copy: {
     filters: 'Show',

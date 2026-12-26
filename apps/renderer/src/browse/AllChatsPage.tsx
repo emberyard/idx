@@ -10,7 +10,7 @@ import { useIndexNote } from './indexNote';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
-import { ChatMark, ListAgentMark, RowAgentMark } from '../sidebar/marks';
+import { ListAgentMark, RowAgentMark, RowMark, rowMarkKind } from '../sidebar/marks';
 import { lookOf, stateOf } from '../ui/attentionVisual';
 import { rowDot } from '../sidebar/rowDot';
 import { useElementWidth } from '../lib/useElementWidth';
@@ -117,20 +117,20 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, o
   const dot = state !== 'quiet' && att.state === 'needs_you' && c.session ? rowDot({ status: c.session.status, attn: att, riskGlyph: null, unread: false, startFailed: false, limitTip: undefined, failedLabel: START_FAILURE.copy.sidebarState, lastError: c.session.lastError ?? null }) : null;
   const stateWord = dot ? dot.label : state === 'quiet' || state === 'bypass' ? '' : WORDS.state[state];
   const failed = state === 'failed' && c.session?.status === 'error' && dot?.kind !== 'limit';
-  const mark = dot?.kind ?? lookOf(att).glyph;
+  const mark = rowMarkKind(dot?.kind ?? lookOf(att).glyph);
   const pin = () => void actions.setPinned(c.id, !c.pinned);
   const age = formatAge(now - c.lastAt);
   const buttons = !c.archived && c.session !== undefined;
   // ticket 1946: an archived chat says why and when; a search says the line it found. Otherwise the row is its title, and what the chat did is in its hover.
-  const second = c.match ? <span data-chat-match className="truncate type-meta text-subtle-foreground"><Marked text={c.match.text} marks={c.match.marks} /></span>
+  const second = c.match ? <span data-chat-match className="truncate type-meta text-subtle-foreground [&_mark]:bg-transparent [&_mark]:font-semibold"><Marked text={c.match.text} marks={c.match.marks} /></span>
     : c.note ? <span data-chat-archived className="truncate type-meta text-subtle-foreground">{c.note}</span> : null;
   return (
-    <div id={domId} role="option" aria-selected={active} data-all-chat={c.id} data-kind={c.kind} data-active={active || undefined} data-archived={c.archived ? '' : undefined}
+    <div id={domId} role="option" aria-selected={active && lit} data-all-chat={c.id} data-kind={c.kind} data-active={(active && lit) || undefined} data-archived={c.archived ? '' : undefined}
       onMouseEnter={() => onHover(idx)} onClick={() => onOpen(idx)}
       data-reveal-group="" data-reveal-on={active && lit ? '' : undefined}
       className={cn('group relative flex min-h-10 cursor-default items-center gap-3 py-0.5 transition-quick', !last && 'border-b border-separator', active && lit ? 'bg-overlay-hover' : 'hover:bg-overlay-hover')}>
       <span data-all-chats-state className={COL.mark} onClick={picked === null ? undefined : (e: MouseEvent) => e.stopPropagation()}>
-        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived ? null : <ChatMark kind={mark} label={stateWord} />}
+        {picked !== null ? <Check aria-label={C.select(c.title)} checked={picked} onChange={() => onPick(c)} /> : outside || c.archived || !mark ? null : <RowMark kind={mark} label={stateWord} />}
       </span>
       <span data-chat-line className={cn(COL.title, 'flex flex-col')}>
         {renaming ? (
@@ -151,7 +151,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, lit, last, o
       {showProject ? <span data-col="project" data-testid="all-chats-project" className={cn(COL.project, 'type-meta text-subtle-foreground')}>
         {outside ? <Tooltip bare label={C.outsideHint}><span data-col="where">{[C.outsideApp, c.projectName].filter(Boolean).join(' \u00b7 ')}</span></Tooltip> : c.projectName}
       </span> : null}
-      <span data-col="state" className={cn(COL.state, 'type-meta', failed ? 'text-danger-text' /* Failed: the cross at the left says it too */ : state === 'needs' || state === 'failed' ? 'font-semibold text-attn-text' : 'text-subtle-foreground')}>
+      <span data-col="state" className={cn(COL.state, 'type-meta whitespace-nowrap', failed ? 'text-danger-text' /* Failed: the cross at the left says it too */ : state === 'needs' || state === 'failed' ? 'font-semibold text-attn-text' : 'text-subtle-foreground')}>
         {!showProject && outside ? <span data-col="where" className="text-subtle-foreground">{C.where.outside}</span> : stateWord}
       </span>
       {/* The row's buttons take the age's place while the row is hovered, focused or highlighted. */}
@@ -291,6 +291,8 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const active = Math.max(0, found);
   const listRef = useRef(list);
   listRef.current = list;
+  const toTop = (): void => handle.current?.scrollToIndex(0);
+  const type = (q: string): void => { setQuery(q); toTop(); };
   const select = useCallback((i: number): void => { const c = listRef.current[i]; if (c) setActiveId(c.id); }, []);
   // Back on the page: bring the kept row into view, once it is listed (message hits and archived chats arrive a moment later).
   const toShow = useRef(kept?.activeId ?? null);
@@ -382,11 +384,11 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col gap-4', !wide && !saved && 'max-w-all-chats')}>
         {/* The counts are on the filters; a scope that is not every project is said under the title. */}
         <PageHeader testId="all-chats-header" title={C.title} description={scopeProject || noProject ? <span data-testid="all-chats-summary">{scope}</span> : undefined} />
-        {saved ? null : <SearchField className="shrink-0" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
+        {saved ? null : <SearchField className="shrink-0" label={C.search} placeholder={C.search} value={query} onValueChange={type} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
         <div className="flex shrink-0 items-center" data-testid="all-chats-filters">
-          <Segmented label={C.filterLabel} look="well" value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); }}
+          <Segmented label={C.filterLabel} look="well" value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); toTop(); }}
             options={filters.map((f) => ({ value: f, label: C.counted(C.filters[f], counts[f]), testId: `all-chats-filter-${f}` }))} />
         </div>
         {pickable.length > 0 ? (
@@ -412,7 +414,11 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
                 </div>
                 <VirtualList handle={handle} items={list} rowPx={ALL_CHATS.rowPx} measure id={listId} role="listbox" label={C.title} tabIndex={0}
                   activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 focus-ring-inset outline-none" getKey={(c) => c.id}
-                  renderRow={(c, idx) => <ChatRow c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} lit={lit} last={idx === list.length - 1} onOpen={open} onHover={hover} showProject={showProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(c) ? picked.has(c.id) : null} onPick={pick} />} />
+                  renderRow={(c, idx) => <>
+                    {/* ticket 1946: the archived chats close the list; one quiet word says so, or "newest first" would seem to break. */}
+                    {filter === 'all' && c.archived && idx > 0 && !list[idx - 1]!.archived ? <div aria-hidden data-all-chats-archived-head className="flex h-8 items-end border-b border-separator pb-1 text-meta font-medium text-subtle-foreground">{C.filters.archived}</div> : null}
+                    <ChatRow c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} lit={lit} last={idx === list.length - 1} onOpen={open} onHover={hover} showProject={showProject} onRestore={restoreOne} restoring={restoring} picked={picking && canPick(c) ? picked.has(c.id) : null} onPick={pick} />
+                  </>} />
               </div></Card>
             )}
             {footer ? (

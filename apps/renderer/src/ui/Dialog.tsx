@@ -1,6 +1,6 @@
 import { DIALOG_SEVERITY, type DialogSeverity } from '#config';
 import { X } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import { cn } from '../lib/cn';
 import { useFocusTrap } from './focus';
 import { useOverlayRegistration } from './overlay';
@@ -13,7 +13,9 @@ export interface DialogProps {
   title: string;
   hideTitle?: boolean;
   description?: string;
-  placement?: 'center' | 'top';
+  /** `palette` = the search box's own, higher top. */
+  placement?: 'center' | 'top' | 'palette';
+  style?: CSSProperties;
   /** ticket 1178 (polish P8): false = no scrim; the layer separates by fill, border and shadow, and a click outside still closes it (the palette). */
   dim?: boolean;
   className?: string;
@@ -69,7 +71,7 @@ function subscribeFront(fn: () => void) {
 /** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). `window` has no width token: it is the window. */
 export const DIALOG_VARIANTS = ['confirm', 'form', 'danger'] as const;
 export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide' } as const;
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, unasked = false, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, style, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, unasked = false, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
   const danger = severity === 'danger';
@@ -119,7 +121,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         // max-h-full has no height to resolve against and the 805 px Settings dialog ran off any window shorter than that.
         // An `inFront` dialog sits one layer up (the menu layer), so a dialog opened after it is still painted beneath it.
         className={cn('app-no-drag fixed inset-0', inFront ? 'layer-menu' : 'layer-dialog', 'grid grid-rows-1 data-[closing]:pointer-events-none',
-          whole ? '' : cn('px-4 pb-4', dim ? '' : 'data-[behind]:invisible', placement === 'top' ? 'place-items-start justify-items-center pt-palette-top' : 'place-items-center pt-topbar'))}
+          whole ? '' : cn('px-4 pb-4', dim ? '' : 'data-[behind]:invisible', placement === 'palette' ? 'place-items-start justify-items-center pt-palette-top' : placement === 'top' ? 'place-items-start justify-items-center pt-dialog-top' : 'place-items-center pt-topbar'))}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onOpenChange(false);
         }}
@@ -127,6 +129,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         {dim && !whole ? <div data-dialog-scrim data-size={size} className="dialog-backdrop absolute inset-0 layer-base animate-tooltip-in data-[closing]:animate-toast-out" data-closing={closing || undefined} onMouseDown={() => onOpenChange(false)} /> : null}
         <div
           ref={ref}
+          style={style}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
