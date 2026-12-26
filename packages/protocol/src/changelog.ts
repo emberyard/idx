@@ -216,6 +216,27 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.102', date: '2026-12-26',
+    headlines: [
+      'A simpler model picker: one model control, and your account and plan beside it',
+      'The new model list comes to the iPhone, with the same favourites as your Mac',
+    ],
+    improved: [
+      'A chat in Run without asking shows it in red on the message box\'s mode. The line and label at the top of the chat, and the red bar on the box, are gone.',
+      'A new chat has one control for agent and model. The list has Favourites and your agents on the left and that agent\'s models on the right. Choosing an agent picks the model you last used with it.',
+      'The account control beside it says what is left of your plan, or Pay per use, Free on this Mac, or Limit not reported. It opens your accounts with their limits and the switch.',
+      'The context ring stays plain until the chat is nearly full, then says how much is used.',
+      'OpenCode\'s models are grouped by where they run, with counts and an Uncensored switch. You can mark a model as uncensored yourself.',
+      'New chat on the iPhone has one Model row. Its list has your agents in a row, Favourites first, that agent\'s models below, and search at the bottom.',
+      'Your favourite models and uncensored marks are now the same on the Mac and the iPhone. What you had on the Mac is kept.',
+      'OpenCode\'s models on the iPhone are grouped by where they run, with counts and an Uncensored switch. Long press a model to mark it.',
+      'At the top of a chat on the iPhone, a ring shows how full the chat is, beside what is left of your plan. One tap shows both.',
+    ],
+    removed: [
+      'The separate agent word, and the account row, Add an agent and the model filter row inside the model list. Add an agent is in Settings.',
+    ],
+  },
+  {
     version: '0.1.101', date: '2026-12-26',
     headlines: [
       'A new look for the Mac and the iPhone, with every chat showing its agent and its project at a glance',
