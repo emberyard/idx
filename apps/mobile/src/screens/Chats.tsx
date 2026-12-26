@@ -19,7 +19,7 @@ import { warmChat } from '../chatLoad';
 import { Chevron, cliName, EmptyState, GlassButton, Icon, MacCard, Row, RowLine, SearchField, Skeleton, T, Toast, type MenuItem } from '../kit';
 import { attentionMark, loadCards, loadHome, pinChat } from '../net';
 import { openNewChat } from '../newChatOpen';
-import { NewChatDock, useDockRoom, useMacAway } from '../NewChatDock';
+import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { useProbe } from '../probe';
 import { useReview } from '../review';
 import { FoldLine, HeadButton, ListHead, RootTitle } from '../RootHead';
@@ -147,23 +147,22 @@ function ListToasts({ bottom, tidy, front }: { bottom: number; tidy: ReturnType<
 
 interface ChatRowProps { x: Session; detail: Mark['detail']; detailTone: Mark['detailTone']; age: string; away: boolean; ctx: RowCtx }
 
-interface ProjectChatProps extends ChatRowProps { conn: Connection | undefined; /** Since when it waits for him. */ since: number | undefined; /** Another chat on the page has its title. */ twin: boolean }
+interface ProjectChatProps extends ChatRowProps { conn: Connection | undefined; /** Another chat on the page has its title. */ twin: boolean }
 
 /**
- * A chat on its project's page: its name, when it last did something, its one mark and the quiet fact beside it: how long it has waited, how many
- * files a new reply changed, or what it last did. Two chats of one title always say what each did (their first words where nothing else is known).
+ * A chat on its project's page: its name, when it last did something, its one mark and the quiet fact beside it: how many files a new reply changed, or
+ * what it last did. Its age is said once, at the right. Two chats of one title always say what each did (their first words where nothing else is known).
  */
-const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age, away, ctx, conn, since, twin }: ProjectChatProps) {
+const ProjectChatRow = memo(function ProjectChatRow({ x, detail, detailTone, age, away, ctx, conn, twin }: ProjectChatProps) {
   const a = rowActions(x, detailTone === 'needs' || detailTone === 'error', away, ctx);
   const reply = detailTone === 'new';
   const active = lastActive(x);
   // The Mac is asked only for the rows that are drawn and have something to say from it: a new reply, a quiet chat and two chats of one title.
-  const facts = useResultFacts(since === undefined && (reply || twin || !detail) ? conn : undefined, x.id, active);
+  const facts = useResultFacts(reply || twin || !detail ? conn : undefined, x.id, active);
   const held = useHeldSaid(x.id, active);
-  const fact = since !== undefined ? PHONE_WORK.copy.waitingFor(rowAge(since))
-    : twin ? facts?.said ?? held ?? x.preview
-      : reply ? (facts?.files ? PHONE_WORK.copy.files(facts.files) : undefined)
-        : detail ? undefined : facts?.said ?? held;
+  const fact = twin ? facts?.said ?? held ?? x.preview
+    : reply ? (facts?.files ? PHONE_WORK.copy.files(facts.files) : undefined)
+      : detail ? undefined : facts?.said ?? held;
   return (
     <Swipe left={a.swipe}>
       <Row testID={`chat-${x.id}`} kind={x.kind} title={x.title || GLOSSARY.newChat} age={age}
@@ -188,12 +187,10 @@ const ChatLine = memo(function ChatLine({ x, detail, detailTone, age, away, ctx,
 /** The rows of a project's page. */
 function useChatRow({ ctx, away }: ReturnType<typeof useRowActions>, shown: readonly Session[], conn: Connection | undefined): (x: Session) => React.ReactElement {
   const mark = useMarks();
-  const attention = useApp((x) => x.attention);
   return (x) => {
     const m = mark(x);
-    const since = m.detailTone === 'needs' ? attention.find((a) => a.sessionId === x.id)?.since : undefined;
     const twin = shown.some((y) => y.id !== x.id && y.title === x.title);
-    return <ProjectChatRow key={x.id} x={x} conn={conn} since={since} twin={twin} detail={m.detail} detailTone={m.detailTone} age={rowAge(lastActive(x))} away={away.has(x.id)} ctx={ctx} />;
+    return <ProjectChatRow key={x.id} x={x} conn={conn} twin={twin} detail={m.detail} detailTone={m.detailTone} age={rowAge(lastActive(x))} away={away.has(x.id)} ctx={ctx} />;
   };
 }
 
@@ -207,8 +204,8 @@ function useLineRows({ ctx, away }: ReturnType<typeof useRowActions>): (x: Sessi
   };
 }
 
-/** A project on Chats: its name and when it was last busy; under it the branch and what waits or runs there. A line under it at large text. */
-const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, age, testID }: { id: string; name: string; pinned: boolean; path: string | undefined; fact: string; age: string; testID?: string }) {
+/** A project on Chats: its name and when it was last busy; under it the branch. What waits is counted in the Inbox alone. A line under it at large text. */
+const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, age, testID }: { id: string; name: string; pinned: boolean; path: string | undefined; fact?: string; age: string; testID?: string }) {
   const { c } = useTheme();
   const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   return (
@@ -231,21 +228,6 @@ const ProjectLine = memo(function ProjectLine({ id, name, pinned, path, fact, ag
     </Row>
   );
 });
-
-/** What waits and what runs in each project, counted over the chats its page lists (`browseOf`), from the marks those rows draw. */
-function useProjectFacts(listed: readonly Session[]): (projectId: string) => string {
-  const mark = useMarks();
-  return useMemo(() => {
-    const needs = new Map<string, number>();
-    const running = new Map<string, number>();
-    for (const x of listed) {
-      const tone = mark(x).detailTone;
-      const into = tone === 'needs' || tone === 'error' ? needs : tone === 'running' ? running : null;
-      into?.set(x.projectId, (into.get(x.projectId) ?? 0) + 1);
-    }
-    return (id) => (needs.get(id) ? P.needs(needs.get(id)!) : running.get(id) ? P.running(running.get(id)!) : '');
-  }, [listed, mark]);
-}
 
 /**
  * Ticket 2037: the app's own search field, in the app's colours and light or dark (the system's read at 1.29 to 1 with a white keyboard). Cancel
@@ -345,7 +327,6 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const found = useMemo(() => searchLocal(query, { projects, sessions, attention }, {}, Date.now()), [query, projects, sessions, attention]);
   const results = found.chats.filter((x) => !x.archived && !hidden(x.id));
   const chat = lineRows;
-  const facts = useProjectFacts(chats);
   const mark = useMarks();
   // The small iPhone keeps Recent short, and never folds a chat that waits for him.
   const small = height <= PHONE_V2.smallHeight;
@@ -353,7 +334,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const shownRecent = small && !allRecent ? kept : recent;
 
   const project = (r: ProjectRow) => (
-    <ProjectLine key={r.project.id} id={r.project.id} name={r.project.name} pinned={!!r.project.pinned} path={cards[r.project.id]?.branch ?? undefined} fact={facts(r.project.id)} age={rowAge(r.lastAt)} />
+    <ProjectLine key={r.project.id} id={r.project.id} name={r.project.name} pinned={!!r.project.pinned} path={cards[r.project.id]?.branch ?? undefined} age={rowAge(r.lastAt)} />
   );
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;

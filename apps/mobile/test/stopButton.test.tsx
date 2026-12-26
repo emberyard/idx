@@ -11,9 +11,8 @@ describe('IDX-1211 native stop and buttons', () => {
     expect(button.props.accessibilityLabel).toBe('Stop');
     expect(button.props.accessibilityRole).toBe('button');
     const flat = StyleSheet.flatten(button.props.style);
-    // Neutral ink, never the accent (the accent is Send) and never red.
+    // Neutral ink, never red. Send is ink too (ticket 2051): the square says which one it is.
     expect(flat.backgroundColor).toBe(PALETTES.light['foreground-strong']);
-    expect(flat.backgroundColor).not.toBe(PALETTES.light.accent);
     expect(flat.borderRadius).toBeGreaterThanOrEqual(flat.width / 2);
     expect(SPACE.md).toBe(12);
   });

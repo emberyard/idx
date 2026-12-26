@@ -29,16 +29,14 @@ export const PHONE_WORK = {
   copy: {
     title: 'Inbox',
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,
-    /** Ticket 1943: on the phone a result is Done or Skip, and a waiting chat passed over is Skip. "Later" is only the hide-until-it-replies act. */
-    bar: { ...W.bar, good: 'Done', goodLast: 'Done', later: 'Skip' },
+    /** A result is Reviewed or Skip, in the words of the Mac, and a waiting chat passed over is Skip. "Later" is only the hide-until-it-replies act. */
+    bar: { ...W.bar, good: WORDS.inbox.reviewedNext, goodLast: WORDS.inbox.markReviewed, later: WORDS.inbox.skip },
     pinned: 'Pinned',
-    /** A project page's row: how long the chat has waited for him. */
-    waitingFor: (age: string): string => `Waiting ${age}`,
     files: (n: number): string => (n === 1 ? '1 file' : `${n} files`),
     checksFailing: 'checks failing',
     changed: (n: number): string => `${n} changed`, notPushed: (n: number): string => `${n} not pushed`,
     allClear: WORDS.inbox.nothing,
-    good: 'Done', cleared: W.clearedToast, undo: 'Undo',
+    good: WORDS.inbox.markReviewed, cleared: W.clearedToast, undo: 'Undo',
     checkFailed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
     newChatIn: (project: string): string => `New chat in ${project}`,
     newChat: 'New chat',
@@ -77,6 +75,6 @@ export const PHONE_WORK = {
     /** Ticket 2020: under a queued message. Only an agent that reads between steps may say "step". */
     queued: { afterStep: 'Sends after this step', afterReply: 'Sends after this reply' },
     send: { notTaken: 'That message is still in line on your Mac: this agent does not give it back.', hold: 'More ways to send', now: 'Send now', nowHelp: 'The agent reads it at once. A step that runs is not stopped.', stop: 'Stop and send', stopHelp: 'Stops what runs now, then the agent reads it.' },
-    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: 'Looked at', selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
+    changes: { ask: 'Ask about this line', askMany: 'Ask about these lines', looked: WORDS.inbox.reviewed, selected: (n: number): string => (n === 1 ? '1 line selected' : `${n} lines selected`), clear: 'Clear', hint: 'Tap a line to ask about it' },
   },
 } as const;

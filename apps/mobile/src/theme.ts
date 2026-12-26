@@ -38,9 +38,9 @@ export const toRgbaString = (c: Rgba): string => {
  * the readable text step of the steel blue, not the ring token `focus`.
  */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  // IDX-1256 (after IDX-1259): the one accent is the steel blue, as on the Mac: Send, Allow, the selected item and focus. Nothing else.
-  light: { fill: 'accent-solid', text: 'accent-on', link: 'focus-text' },
-  // IDX-1113 look pass: in dark the main action is the warm ink pill with dark text (as in the phone drawing); blue is only the running spinner and links.
+  // The main action is ink in both themes, never blue (the owner's rule, ticket 1259; light followed with ticket 2051): dark ink with light text in light,
+  // the warm light pill with dark text in dark. Blue is only for links.
+  light: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
   dark: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
 };
 

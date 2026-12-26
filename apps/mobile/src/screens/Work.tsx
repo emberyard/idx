@@ -2,7 +2,7 @@ import type { LimitBar } from '@idx/protocol/limit-view';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ViewProps } from 'react-native';
-import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
+import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, titleOverLoss, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
@@ -38,7 +38,7 @@ import { Swipe } from '../Swipe';
 import { usePr } from '../ship';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useShotSheet } from '../shotFixture';
-import { go, useApp } from '../store';
+import { go, useApp, useMacAway } from '../store';
 import { CHROME_SCALE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, clock, failReason, s, useLate } from '../ui';
 import { drawnCommand, hideRows, putLast, rowAge, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
@@ -204,9 +204,10 @@ function useGauge(id: string): { name: string; bar: LimitBar } | undefined {
 /** "Week 19% left" and its short bar, on a line of its own under a row. */
 function Gauge({ g, testID }: { g: { name: string; bar: LimitBar }; testID: string }) {
   const { c } = useTheme();
+  const away = useMacAway();
   return (
     <View style={st.gauge} accessible accessibilityLabel={`${g.name} ${limitWords(g.bar)}`} testID={testID}>
-      <T style={[TYPE.meta, TYPE.num, { color: limitTone(c, g.bar.state).text }]}>{PHONE_CHAT.copy.limitChip(g.name, g.bar.figure, g.bar.state === 'reached')}</T>
+      <T style={[TYPE.meta, TYPE.num, { color: limitTone(c, g.bar.state, away).text }]}>{PHONE_CHAT.copy.limitChip(g.name, g.bar.figure, g.bar.state === 'reached')}</T>
       <Meter bar={g.bar} label={g.name} chip />
     </View>
   );
@@ -290,7 +291,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const well = (inner: React.ReactNode) => <View style={[st.command, { backgroundColor: c.background }]}><View>{inner}</View></View>;
   const box = command !== null && drawn !== null ? well(
     <>
-      <Command text={command} drawn={drawn} lines={ROW_COMMAND_LINES} testID={`row-command-${id}`} />
+      <Command text={command} drawn={drawn} lines={asks === 'high' && fontScale > PHONE_CHAT.wrapFromScale ? PHONE_INBOX.commandLinesLarge : ROW_COMMAND_LINES} testID={`row-command-${id}`} />
       {/* The same text with no line limit, only to read how many lines it needs at this width and text size. */}
       <T style={[TYPE.code, st.measure]} cutOk accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`row-measure-${id}`}
         onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === drawn && cur.lines === lines ? cur : { text: drawn, lines })); }}>{unbrokenWords(drawn)}</T>
@@ -336,7 +337,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
             <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{age}</T>
           </View>
           {/* A request's own title stays whole; a question's, a message's or an error's words can run to pages and would push the other requests away. */}
-          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={error || stalled || question ? ROW_WORDS_LINES : undefined} cutOk={error || stalled || !!question}>{what.replace(/\s+/g, ' ')}</T>
+          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} numberOfLines={error || stalled || question ? ROW_WORDS_LINES : undefined} cutOk={error || stalled || !!question}>{(loses && p && !question ? titleOverLoss(p, what) : what).replace(/\s+/g, ' ')}</T>
           <Place id={id} title={title} place={place} />
           {loses ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID={`row-why-${id}`}>{loses}</T> : null}
           {box}

@@ -130,7 +130,6 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
   it('says 1 needs you and 2 need you', () => {
     expect(needsYouCount(1)).toBe('1 needs you');
     expect(needsYouCount(2)).toBe('2 need you');
-    expect(PHONE_V2.copy.projects.needs(2)).toBe('2 need you');
   });
 
   it('formats percent used and a reset clock', () => {

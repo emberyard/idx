@@ -125,8 +125,8 @@ export const PHONE_V2 = {
     chats: { recent: 'Recent', projects: 'Projects', showMore: (n: number): string => `Show ${n} more` },
     projects: {
       filterPlaceholder: 'Filter projects', empty: 'No projects yet.', noMatch: 'No project matches.',
-      needs: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`), newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
-      running: (n: number): string => `${n} running`, noProjectSub: 'Chats with no folder',
+      newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      noProjectSub: 'Chats with no folder',
       branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
         dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
       worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', resultsEmpty: 'Finished chats appear here.', back: 'Projects',

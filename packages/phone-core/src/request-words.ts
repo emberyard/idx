@@ -93,6 +93,18 @@ export function stepWords(p: Permission): Array<{ text: string; does: string }> 
 /** The one line about what a request loses: the Mac's own sentence for a held one, else the shared reading. A low risk loses nothing worth a line. */
 export const losesLine = (p: Permission, tier: 'low' | 'medium' | 'high'): string | null => (p.held ? p.held.reason : tier === 'low' ? null : requestReason(p));
 
+/**
+ * Ticket 2051: the title of a card that has the losing line under it (`outcomeTitle` gave `title`). Where every step of a chain loses something and the
+ * line names all of it, the title is the Mac's short one ("Throw away changes and 2 more steps"): nothing is said twice. Else the title names every step.
+ */
+export function titleOverLoss(p: Permission, title: string): string {
+  const command = shellCommandOf(p);
+  const said = command && !p.held ? reasonParts(p) : null;
+  if (!command || !said?.loses || said.other) return title;
+  const loses = (text: string): boolean => reasonParts({ tool: 'Bash', input: { command: text }, judgeCwd: p.judgeCwd, judgeHome: p.judgeHome }).loses !== null;
+  return splitSteps(command).every((x) => loses(x.text)) ? commandTitle(command, judgeContextOf(p)) : title;
+}
+
 /** What stands over the steps in Review: only what no step says by itself, so nothing is read twice. */
 export function overSteps(p: Permission, tier: 'low' | 'medium' | 'high', steps: ReturnType<typeof stepWords>): string | null {
   const line = steps.length === 0 || p.held ? losesLine(p, tier) : reasonParts(p).other;

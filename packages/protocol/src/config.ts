@@ -318,8 +318,6 @@ export const WORDS = {
       other: 'Allow, run it',
     },
     hold: 'Hold to allow',
-    /** In Review, over the whole command, under what each of its steps loses. */
-    whole: 'The one command:',
     /** Under Hold to allow: "Hold 1 second. Letting go early sends nothing." */
     holdNote: (ms: number): string => `Hold ${wordSeconds(ms)} ${ms === 1000 ? 'second' : 'seconds'}. Letting go early sends nothing.`,
     copy: 'Copy the command',
@@ -518,6 +516,8 @@ export const WORDS = {
     needs: 'Needs you', review: 'To review', working: 'Working',
     markReviewed: 'Mark reviewed',
     markAllReviewed: 'Mark all reviewed',
+    /** The box beside one file of a change. */
+    reviewed: 'Reviewed',
     markedReviewed: (n: number): string => (n === 1 ? '1 result marked reviewed' : `${n} results marked reviewed`),
     reviewedNext: 'Reviewed, next',
     /** The walk: "2 of 7 to review". */
@@ -598,7 +598,8 @@ export const WORDS = {
     loading: (mac: string): string => `Loading chats from ${mac}`,
     noChats: 'No chats yet',
     connected: (mac: string): string => `${mac} is connected. Chats from it show here.`,
-    away: (mac: string, saved: string | undefined): string => `${mac} not reachable${saved ? ` · saved ${saved}` : ''}`,
+    /** The states and limits under this line are dimmed: they are as of then. */
+    away: (mac: string, saved: string | undefined): string => `${mac} not reachable${saved ? ` · as of ${saved}` : ''}`,
     tryAgain: 'Try again',
     address: 'Address',
   },

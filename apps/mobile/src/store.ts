@@ -77,6 +77,9 @@ export interface AppState extends CoreState {
 
 export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', chatsSearching: false }));
 
+/** The Mac cannot be reached: what the lists say is what was last known, and nothing can be answered or started. */
+export const useMacAway = (): boolean => useApp((x) => x.conn !== 'online' && x.conn !== 'connecting');
+
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
  * A driver that returns true has performed the navigation itself.

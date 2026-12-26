@@ -238,7 +238,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   // The folded line: every value, in the rows' order. Run without asking stays red, and a reached limit too.
   const several = account !== undefined && accounts.length > 1;
   const beforeLimit = [projectLabel, agentName, several ? account.label : ''].filter(Boolean).join(' \u00b7 ');
-  const modelWord = agent ? modelName ?? V.modelDefault : '';
+  const modelWord = agent ? modelName ?? WORDS.newChat.agentDefault(agentName) : '';
   const folded = [beforeLimit, several ? limit : '', modelWord].filter(Boolean).join(' \u00b7 ');
   const unsaved = card && (card.dirty || card.unpushed) ? WORDS.newChat.unsaved(projectLabel, PHONE_V2.copy.projects.unsaved(card.dirty ?? null, card.unpushed ?? null)) : null;
   // The rows of a picker are made only while it is open.

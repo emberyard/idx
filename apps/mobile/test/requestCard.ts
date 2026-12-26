@@ -14,8 +14,7 @@ export const cardIs = (middle: number): Promise<void> => act(async () => {
 }) as unknown as Promise<void>;
 /** The Answer sheet has drawn its buttons, and all of the request is above them. */
 export const readWhole = (): Promise<void> => act(async () => {
-  const note = screen.queryByTestId('answer-read-all');
-  if (note) fireEvent(note, 'layout', layout(90));
+  fireEvent(screen.getByTestId('answer-foot'), 'layout', layout(90));
   fireEvent(screen.getByTestId('answer-scroll'), 'layout', layout(200));
   fireEvent(screen.getByTestId('answer-scroll'), 'contentSizeChange', 360, 200);
 }) as unknown as Promise<void>;

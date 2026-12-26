@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { changeTotals, filesFrom, numberLines, phoneLines, type Connection, type DiffRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { FileDiff } from '@idx/protocol/schemas';
@@ -17,6 +18,7 @@ import { HAIRLINE, HIT, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { ConnectionLine, Screen, s } from '../ui';
 import { Button, Chevron, EmptyState, Icon, Press, Skeleton, T } from '../kit';
 import { useProbe } from '../probe';
+import { PHONE_GRID } from '@idx/tokens';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy.changes;
@@ -64,7 +66,7 @@ function quoted(file: Shown, p: Picked): string {
 
 /**
  * ticket 1904: a turn's changes, one file after another, first the one he tapped (the Mac's `session.diff`; revert and accept stay on the Mac). A file's head
- * stays on screen while its lines pass; its tick says he has looked at it and folds it away. Lines wrap. A tap picks a line, more taps in the same file extend
+ * stays on screen while its lines pass; its Reviewed box folds it away. Lines wrap. A tap picks a line, more taps in the same file extend
  * it, and "Ask about this line" puts the file, the line and its text into the chat's message box. One virtual list: only what is near the screen is drawn.
  */
 export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection; id: string; summaryId: string; /** The file the reader tapped: first, and opened. */ path?: string | undefined }) {
@@ -206,12 +208,13 @@ const FIRST = 40;
 const keyOf = (x: Item): string => x.key;
 const noop = (): void => undefined;
 
-/** A file's head: a tap folds its lines, the tick says "looked at". It stays at the top while its lines pass under it. */
+/** A file's head: a tap folds its lines, the box beside it says Reviewed. It stays at the top while its lines pass under it. At large text the box stands under the name. */
 const Head = memo(function Head({ file, at, open, looked, onFold, onLook }: { file: Shown; at: number; open: boolean; looked: boolean; onFold: (f: Shown, at: number, closed: boolean) => void; onLook: (f: Shown, at: number, on: boolean) => void }) {
   const { c } = useTheme();
+  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
   return (
-    <View style={[st.head, { backgroundColor: c.background, borderTopColor: c.hairline }]} testID="diff-file">
-      <Press onPress={() => onFold(file, at, open)} testID={`diff-head-${at}`} label={`${file.path}, +${file.add} \u2212${file.del}`} state={{ expanded: open }} hitSlop={0} style={st.fold}>
+    <View style={[st.head, large ? st.headLarge : null, { backgroundColor: c.background, borderTopColor: c.hairline }]} testID="diff-file">
+      <Press onPress={() => onFold(file, at, open)} testID={`diff-head-${at}`} label={`${file.path}, +${file.add} \u2212${file.del}`} state={{ expanded: open }} hitSlop={0} style={[st.fold, large ? st.foldLarge : null]}>
         <Chevron color={c['ink-3']} dir={open ? 'down' : 'right'} size={SPACE.md} />
         <View style={st.names}>
           <T style={[TYPE.secondary, SEMIBOLD, { color: looked ? c['ink-2'] : c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{file.name}</T>
@@ -221,6 +224,7 @@ const Head = memo(function Head({ file, at, open, looked, onFold, onLook }: { fi
       </Press>
       <Press role="checkbox" onPress={() => onLook(file, at, !looked)} testID={`diff-looked-${at}`} label={`${K.looked}: ${file.name}`} state={{ checked: looked }} hitSlop={0} style={st.tick}>
         <View style={[st.ring, looked ? { backgroundColor: c.fill, borderColor: c.fill } : { borderColor: c['ink-3'] }]}><Icon name="check" color={looked ? c['ok-text'] : c['ink-3']} size={SPACE.md} /></View>
+        <T style={[TYPE.meta, { color: looked ? c['ink-2'] : c.foreground }]}>{K.looked}</T>
       </Press>
     </View>
   );
@@ -246,10 +250,12 @@ const st = StyleSheet.create({
   pad: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, gap: SPACE.md },
   top: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, gap: SPACE.xs / 2 },
   note: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, borderTopWidth: HAIRLINE },
+  head: { flexDirection: 'row', alignItems: 'center', gap: PHONE_GRID.gap, minHeight: HIT, borderTopWidth: HAIRLINE },
+  headLarge: { flexDirection: 'column', alignItems: 'stretch' },
+  foldLarge: { flex: 0, paddingRight: SPACE.lg },
   fold: { flex: 1, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingLeft: SPACE.lg },
   names: { flex: 1, minWidth: 0 },
-  tick: { width: HIT + SPACE.lg, minHeight: HIT, alignItems: 'center', justifyContent: 'center' },
+  tick: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2, paddingHorizontal: SPACE.lg },
   ring: { width: SPACE.xl, height: SPACE.xl, borderRadius: SPACE.md, borderWidth: HAIRLINE, alignItems: 'center', justifyContent: 'center' },
   hunk: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
   line: { flexDirection: 'row', paddingVertical: SPACE.xs / 2, paddingRight: SPACE.lg },

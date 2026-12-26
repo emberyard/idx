@@ -5,6 +5,7 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_GRID } from '@idx/tokens';
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme, type Theme } from '../theme';
+import { useMacAway } from '../store';
 import { Press } from './Press';
 import { T } from './base';
 
@@ -17,8 +18,12 @@ import { T } from './base';
 export const LIMIT_BAR_HEIGHT = SPACE.xs + SPACE.xs / 2;
 
 type Colors = Theme['c'];
-/** The colour of a limit's figure and state word, and of its fill (the only place a limit picks a colour in this app). */
-export function limitTone(c: Colors, state: LimitBar['state']): { text: string; fill: string } {
+/**
+ * The colour of a limit's figure and state word, and of its fill (the only place a limit picks a colour in this app). `away`: the Mac cannot be reached,
+ * so the figure is the last known one and quiet; a reached limit keeps its red, it stands until its reset.
+ */
+export function limitTone(c: Colors, state: LimitBar['state'], away = false): { text: string; fill: string } {
+  if (away && state !== 'reached') return { text: c['ink-3'], fill: c['ink-3'] };
   if (state === 'reached') return { text: c['danger-text'], fill: c.danger };
   if (state === 'near') return { text: c['attn-text'], fill: c.attn };
   return { text: state === 'unknown' ? c['ink-2'] : c['foreground-strong'], fill: c['ink-2'] };
@@ -32,8 +37,9 @@ export function limitWords(bar: LimitBar): string {
 /** The bar alone. No bar at all when the figure is not reported. */
 export function Meter({ bar, width, testID, label, chip }: { bar: LimitBar; width?: number | `${number}%`; testID?: string | undefined; label?: string | undefined; /** The short bar of `LimitChip`. */ chip?: boolean }) {
   const { c } = useTheme();
+  const away = useMacAway();
   if (bar.left === undefined || bar.state === 'unknown') return null;
-  const tone = limitTone(c, bar.state);
+  const tone = limitTone(c, bar.state, away);
   const reached = bar.state === 'reached';
   return (
     <View style={[st.track, chip ? [st.chipTrack, { width: PHONE_GRID.limitChip.width }] : null, { backgroundColor: c.fill }, reached ? { borderColor: c.danger, borderWidth: HAIRLINE } : null, chip ? null : width !== undefined ? { width } : st.grow]} testID={testID}
@@ -52,9 +58,10 @@ export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip'
   onPress?: (() => void) | undefined; hint?: string | undefined; testID?: string; style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
+  const away = useMacAway();
   const known = bar && bar.state !== 'unknown' && name ? bar : undefined;
   const words = known ? PHONE_CHAT.copy.limitChip(name!, known.figure, known.state === 'reached') : WORDS.limit.notReported;
-  const ink = !known || known.state === 'ok' ? c['foreground-strong'] : limitTone(c, known.state).text;
+  const ink = !known || (known.state === 'ok' && !away) ? c['foreground-strong'] : limitTone(c, known.state, away).text;
   // ticket 2038: the window's name stays quiet; what is left is the strong part.
   const figure = known ? words.slice(name!.length).replace(/^:?\s*/, '') : '';
   const body = (
@@ -78,7 +85,7 @@ export function LimitChip({ name, bar, age, onPress, hint, testID = 'limit-chip'
 /** One window, every time the same: name (with an optional mark) and figure, bar, then the one state word and the reset. */
 export function LimitRow({ name, bar, reset, leading, testID, accessibilityLabel }: { name: string; bar: LimitBar; reset?: string | undefined; leading?: ReactNode; testID?: string; accessibilityLabel?: string }) {
   const { c } = useTheme();
-  const tone = limitTone(c, bar.state);
+  const tone = limitTone(c, bar.state, useMacAway());
   const under = [bar.word, reset].filter(Boolean).join(' · ');
   return (
     <View style={st.row} testID={testID} accessible accessibilityLabel={accessibilityLabel ?? [name, limitWords(bar), reset].filter(Boolean).join(', ')}>
