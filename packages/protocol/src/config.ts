@@ -14525,7 +14525,6 @@ export const ACCOUNTS = {
     tableLimits: 'Limits',
     allLimits: 'All limits in Usage',
     healthTip: 'Open Usage for resets',
-    /** By window id: only these two go by their column's word; every other window keeps its own name. */
     healthAfterSignIn: 'Limits appear after you sign in',
     howToSignIn: 'How to sign in',
     /** Antigravity does not say whether it is signed in until it is started. */

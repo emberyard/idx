@@ -278,10 +278,10 @@ describe('ticket 1602: the Limits tab', () => {
     expect(screen.getByTestId('limits-checked')).toHaveTextContent(/Checked (just now|\d+ min ago)/);
     expect(screen.getByRole('button', { name: /Re-check all/ })).toBeInTheDocument();
   });
-  it('accounts with nothing used this week collapse into one line with Show all', async () => {
+  it('accounts with nothing used this week, and the one whose agent has no plan limits, are one line with Show all', async () => {
     useAccountMeta.setState({ usage: { ...useAccountMeta.getState().usage, light: { accountId: 'light', updatedAt: NOW - 60_000, windows: [{ id: 'five_hour', percent: 0, resetsAt: NOW + 2 * HOUR }, { id: 'seven_day', percent: 0, resetsAt: NOW + 3 * 24 * HOUR }] } } });
     const { user } = renderPage(<ActivityPage />, { client: host(), state });
-    await waitFor(() => expect(screen.getByTestId('limits-unused')).toHaveTextContent('1 more account, unused or not reporting'));
+    await waitFor(() => expect(screen.getByTestId('limits-unused')).toHaveTextContent('2 more accounts, unused or not reporting'));
     expect(rows().some((r) => r.dataset.account === 'light')).toBe(false);
     await user.click(within(screen.getByTestId('limits-unused')).getByRole('button', { name: 'Show all' }));
     expect(rows().some((r) => r.dataset.account === 'light')).toBe(true);

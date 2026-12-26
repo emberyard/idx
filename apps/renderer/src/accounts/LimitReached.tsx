@@ -1,6 +1,6 @@
 import { agentAccountName, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, MODEL_SWITCHER, modelScopeOf, USAGE_STRIP, WORDS } from '#config';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
-import { limitPercentText, limitResetText, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
+import { limitPercentText, limitResetText, limitUsed, limitWindowName, limitWindowShort } from '@idx/protocol/limit-view';
 import { ArrowRight, ArrowRightLeft, Bell, Check, Ellipsis, ExternalLink, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';

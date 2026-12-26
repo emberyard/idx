@@ -1,6 +1,6 @@
 import { CHAT_PILL } from '#config';
 import { COLOR_ROLES } from '@idx/tokens';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CommandPalette } from '../palette/CommandPalette';
 import { AppShell } from '../shell/AppShell';
@@ -193,6 +193,7 @@ describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar r
     // ticket 1941: the palette pushes no Needs you group; a waiting chat is an ordinary chat row wearing its mark.
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     const palette = screen.getByRole('dialog', { name: 'Search' });
+    fireEvent.keyDown(within(palette).getByRole('combobox'), { key: 'Tab' }); // ticket 2048: the empty box shows four chats; the Chats filter shows them all
     for (const [id, want] of Object.entries(WAITING)) {
       const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
