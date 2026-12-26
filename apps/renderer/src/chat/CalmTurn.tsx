@@ -8,7 +8,7 @@ import type { TurnFoldItem } from './calmTurns';
 import { OpenTurnContext, QuietFailuresContext, useFoldDefault } from './detailLevel';
 import type { QuietItem } from './longChat';
 import { foundText, ToolImages } from './ToolStep';
-import { StepsOpenContext, TurnStepsContext } from './LiveStatusLine';
+import { TurnStepsContext } from './LiveStatusLine';
 import { TurnAuthor } from './TurnAuthor';
 import { useMetered } from './usage';
 import { scrollParent } from './useHistoryPaging';
@@ -95,7 +95,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
         <>
           {body}
           {/* The working block carries the steps toggle in its head; a part of the turn that has no block shows it alone. */}
-          {live ? <StepsOpenContext.Provider value={fold.open}><TurnStepsContext.Provider value={item.steps > 0 ? button : null}>{live}</TurnStepsContext.Provider></StepsOpenContext.Provider> : item.steps > 0 ? <div className="flex min-w-0">{button}</div> : null}
+          {live ? <TurnStepsContext.Provider value={item.steps > 0 ? button : null}>{live}</TurnStepsContext.Provider> : item.steps > 0 ? <div className="flex min-w-0">{button}</div> : null}
         </>
       ) : <>{button}{body}</>}
     </div>

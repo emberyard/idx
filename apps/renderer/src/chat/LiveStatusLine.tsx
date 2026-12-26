@@ -104,8 +104,6 @@ function HeadHover({ sessionId, step = '', children }: { sessionId: string; step
 
 /** The running turn's own "5 steps" toggle, drawn inside the block's head (CalmTurn gives it). */
 export const TurnStepsContext = createContext<ReactNode>(null);
-/** ticket 2047: the turn's steps are listed above the block, so the block does not name the running command again. */
-export const StepsOpenContext = createContext(false);
 
 /** What the block says in one line, for the line above the message box while the block is out of view. */
 type Mark = 'working' | 'idle';
@@ -435,7 +433,6 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const [, rerender] = useState(0);
   const messages = useMessageFacts(sessionId);
   const steps = useContext(TurnStepsContext);
-  const stepsOpen = useContext(StepsOpenContext);
   const task = useBackgroundCount(sessionId).jobs.find((t) => t.taskType !== 'local_agent');
   const signalAt = lastSignal(sessionId);
   const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
@@ -491,8 +488,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const stepClock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   const detail = step ? (stepClock !== null && stepClock !== turnClock ? `${step} ${stepClock}` : step) : '';
   const onHover = s.kind === 'tool' || s.kind === 'agents';
-  // ticket 2047: a command that takes a while stands in its own row, unless the steps are open above and name it there.
-  const command = s.command && !stepsOpen && s.since !== null && now - s.since >= CALM_SCREEN.commandRowAfterMs ? s.command : null;
+  // ticket 2047: a command that takes a while stands in its own row; the head then says only "Working".
+  const command = s.command && s.since !== null && now - s.since >= CALM_SCREEN.commandRowAfterMs ? s.command : null;
   const head = (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className={HEAD}>
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
