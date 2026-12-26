@@ -58,6 +58,18 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
   return order.flatMap((k) => (by.has(k) ? [by.get(k)!] : []));
 }
 
+/**
+ * Which of `now` stand under the one line. While the pointer is on the list a chat may leave it (it has something to say again), and none joins, so no
+ * row goes from under a click. The keyboard holds only the row it is on: a press goes to that row, wherever it stands.
+ */
+function useHeldFold(now: ReadonlySet<string>, list: RefObject<HTMLElement | null>): ReadonlySet<string> {
+  const holding = useSidebarHold(list, false);
+  const [held, setHeld] = useState(now);
+  const on = document.activeElement?.closest<HTMLElement>('[data-testid="inbox-review-row"]')?.dataset.session;
+  const next = new Set([...now].filter((id) => held.has(id) || (!holding && id !== on)));
+  if (next.size !== held.size || [...next].some((id) => !held.has(id))) setHeld(next);
+  return next;
+}
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -303,7 +315,8 @@ function Body({ page, list, beside, listPx }: { page: RefObject<HTMLElement | nu
   const [reviewedOpen, setReviewedOpen] = useState(false);
   // ticket 2049: finished chats with nothing to look at are one line (one alone keeps its name); the picked one is always a row.
   const [quietOpen, setQuietOpen] = useState(false);
-  const quiet = useMemo(() => { const all = reviewAll.filter((r) => isQuietResult(results.get(r.session.id) ?? null)); return all.length < 2 ? NO_ROWS : quietOpen ? all : all.filter((r) => r.session.id !== picked); }, [reviewAll, results, picked, quietOpen]);
+  const folded = useHeldFold(useMemo(() => new Set(reviewAll.filter((r) => isQuietResult(results.get(r.session.id) ?? null)).map(byChat)), [reviewAll, results]), list);
+  const quiet = useMemo(() => { const all = reviewAll.filter((r) => folded.has(r.session.id)); return all.length < 2 ? NO_ROWS : quietOpen ? all : all.filter((r) => r.session.id !== picked); }, [reviewAll, folded, picked, quietOpen]);
   const review = useMemo(() => reviewAll.filter((r) => !quiet.includes(r)), [reviewAll, quiet]);
   const reviewIds = useMemo(() => [...review, ...(quietOpen ? quiet : NO_ROWS)].map(byChat), [review, quiet, quietOpen]);
   const calm = needsList.length === 0 && extras.length === 0 && reviewNow.length === 0 && ready.length === 0;

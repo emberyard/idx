@@ -39,8 +39,8 @@ export function checkedOf(r: ChatResult | null): Checked | null {
   if (failed.length > 0) return { state: 'fail', word: failed.length === 1 ? C.checkFailed(failed[0]!.label) : WORK_COLUMN.copy.row.failed(failed.length), all };
   if (unproven.length > 0) return { state: 'open', word: C.checkUnproven(unproven[0]!.label, unproven[0]!.state), all };
   if (d.checks.length > 0) return { state: 'pass', word: C.checkOk((d.checks.find((c) => /test/i.test(c.label)) ?? d.checks[0]!).label), all };
-  // A turn whose agent reported no edits, though snapshots of it exist, may still have changed files: nothing is said.
-  if (r.files.count === 0 && r.files.diff) return null;
+  // Files may have changed that nobody reported (snapshots of the turn exist, or none show that nothing did): nothing is said.
+  if (r.files.count === 0 && (r.files.diff || r.files.unsure)) return null;
   return r.files.count > 0 ? { state: 'open', word: WORDS.result.noTests, all } : { state: 'none', word: WORDS.result.noChanges, all };
 }
 
@@ -52,7 +52,7 @@ const NONE: ReadonlyMap<string, ChatResult> = new Map();
 /** What the last Inbox read, so the page does not fold its rows again each time it opens. Only the results still listed are kept. */
 let kept: ReadonlyMap<string, { at: number; result: ChatResult | null }> = new Map();
 
-/** The host's own reading of each result, once per result; one it could not give is missing here, never empty. */
+/** The host's own reading of each result, once per result and only when its files are known; one it could not give is missing here, never empty. */
 export function useReviewResults(rows: readonly ReviewRow[]): ReadonlyMap<string, ChatResult> {
   const client = useClient();
   const [got, setGot] = useState(() => kept);
@@ -63,7 +63,7 @@ export function useReviewResults(rows: readonly ReviewRow[]): ReadonlyMap<string
       const id = r.session.id;
       if (got.get(id)?.at === r.at) continue;
       // A failed read keeps the row's plain line; it is asked again when the list changes.
-      client.call('session.result', { id, detail: true }).then((result) => { if (live) setGot((m) => new Map(m).set(id, { at: r.at, result })); }, () => undefined);
+      client.call('session.result', { id, detail: true, settled: true }).then((result) => { if (live) setGot((m) => new Map(m).set(id, { at: r.at, result })); }, () => undefined);
     }
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `rows` by value

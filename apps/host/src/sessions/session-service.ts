@@ -1588,6 +1588,27 @@ export class SessionService {
     return this.resultReader.result(this.get(id), opts);
   }
 
+  /**
+   * ticket 2049: the same result, read once the files the agent did not report have been looked for (that ends a moment after the turn). `unsure`:
+   * it lists no file, and no snapshot from before and after the turn shows that none changed.
+   */
+  async settledResult(id: string, opts: { detail?: boolean } = {}): Promise<ChatResult | null> {
+    await this.filesLookup.get(id);
+    const r = this.result(id, opts);
+    if (!r || r.files.count > 0 || r.steps === 0) return r;
+    const owner = this.turnOwner(this.get(id));
+    const turn = this.turnSnaps.turnsOf(owner).at(-1);
+    const range = turn ? this.turnSnaps.range(owner, turn.messageId) : null;
+    return range?.end && range.end.doneAt >= r.finishedAt ? r : { ...r, files: { ...r.files, unsure: true } };
+  }
+
+  /** ticket 2049: per chat, the look for its last turn's unreported files, while it runs. */
+  private readonly filesLookup = new Map<string, Promise<void>>();
+  private lookForFiles(id: string, look: Promise<void>): void {
+    const done: Promise<void> = look.catch((err: unknown) => this.deps.log(`files of the turn for ${id} dropped`, err)).finally(() => { if (this.filesLookup.get(id) === done) this.filesLookup.delete(id); });
+    this.filesLookup.set(id, done);
+  }
+
   /** IDX-674 P0: what finished since `since` (default: a day ago), newest first. */
   results(p: ChatResultsParams): ChatResult[] {
     const since = p.since ?? this.deps.now() - PHONE_REMOTE.results.catchupDefaultMs;
@@ -4570,7 +4591,7 @@ export class SessionService {
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
-        case 'done': this.terminalReady.add(s.id); void this.noteTerminalFiles(s.id).catch((err: unknown) => this.deps.log(`files of the terminal turn for ${s.id} dropped`, err)); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
+        case 'done': this.terminalReady.add(s.id); this.lookForFiles(s.id, this.noteTerminalFiles(s.id)); this.apply(s.id, { type: 'terminalSignal', signal: 'done' }); void this.deliverToTerminal(s.id); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
         case 'seen': this.terminalReady.delete(s.id); this.apply(s.id, { type: 'terminalSignal', signal: 'seen' }); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
@@ -6014,7 +6035,7 @@ export class SessionService {
           const ended = this.turnSnaps.endTurn(sessionId);
           this.snapshots.drop(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
-          if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
+          if (ended) this.lookForFiles(sessionId, ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)));
         }
         // ticket 1915: a permission card is not the end of the turn: nothing is read back until it ends.
         if ((was === 'working' || was === 'needs_you') && st.status !== 'working' && st.status !== 'needs_you') void this.recordMark(sessionId, st.status !== 'error');

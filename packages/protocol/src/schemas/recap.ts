@@ -83,7 +83,12 @@ export const ChatResultDetail = z.object({
   unproven: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(40), state: z.enum(['unfinished', 'unknown', 'stale']), ok: z.boolean() }).strict()).max(PHONE_REMOTE.results.detail.checks.length).optional(),
 }).strict();
 export type ChatResultDetail = z.infer<typeof ChatResultDetail>;
-export const ChatResultParams = z.object({ id: Id, detail: z.boolean().optional() });
+export const ChatResultParams = z.object({
+  id: Id,
+  detail: z.boolean().optional(),
+  /** ticket 2049, additive: answer once the turn's files are known, also those the agent did not report. */
+  settled: z.boolean().optional(),
+});
 export type ChatResultParams = z.infer<typeof ChatResultParams>;
 export const ChatResult = z.object({
   sessionId: Id,
@@ -104,6 +109,8 @@ export const ChatResult = z.object({
     list: z.array(z.object({ path: z.string().min(1), add: z.number().int().nonnegative(), del: z.number().int().nonnegative() }).strict()).max(PHONE_REMOTE.results.filesMax),
     /** The host kept before/after snapshots for the turn: `session.diff` can show it. */
     diff: z.boolean(),
+    /** ticket 2049, additive: only when the caller asks (`settled`): no file is listed, and nothing shows that none changed. */
+    unsure: z.literal(true).optional(),
   }).strict(),
   workedMs: z.number().int().nonnegative().nullable(),
   steps: z.number().int().nonnegative().nullable(),
