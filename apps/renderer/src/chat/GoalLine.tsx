@@ -24,7 +24,7 @@ export function GoalLine({ sessionId }: { sessionId: string }) {
   if (goal === null) return null;
   return (
     <Tooltip label={goal}>
-      <div data-info-goal className="flex min-w-0 items-start gap-2 pb-3 type-meta text-muted-foreground">
+      <div data-info-goal className="flex min-w-0 items-start gap-2 py-1 type-meta text-muted-foreground">
         <Target aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
         <p className="line-clamp-2 min-w-0 wrap-anywhere">{GOAL.copy.card(goal)}</p>
       </div>

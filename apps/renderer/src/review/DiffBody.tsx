@@ -21,10 +21,11 @@ export interface DiffBodyHandle {
 }
 
 /** The "+" in the pin slot: appears on hover or focus, starts a comment on this line (drag down the gutter for a range). */
-function AddSlot({ path, side, line, hunkHash, pins }: { path: string; side: Side; line: number | null; hunkHash: string; pins: readonly import('../host/rpc').ReviewComment[] }) {
+function AddSlot({ path, side, line, hunkHash, pins, sign = '' }: { path: string; side: Side; line: number | null; hunkHash: string; pins: readonly import('../host/rpc').ReviewComment[]; /** ticket 2034: the line's +/− stands in the same slot; the button covers it. */ sign?: string }) {
   const b = useBody();
   return (
-    <span style={{ width: VIEW.pinSlot }} className="inline-grid shrink-0 place-items-center">
+    <span style={{ width: VIEW.pinSlot }} className="relative inline-grid shrink-0 place-items-center">
+      {sign && pins.length === 0 ? <span aria-hidden data-diff-sign="" className={cn('pointer-events-none absolute transition-quick group-hover/line:opacity-0', sign === '+' ? 'text-success-foreground' : 'text-diff-del')}>{sign}</span> : null}
       {pins.length > 0 ? <Pin comment={pins[0]!} /> : line === null ? null : (
         <button type="button" data-testid="comment-add" aria-label={`Comment on line ${line}`} tabIndex={-1}
           onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); b.act.startDrag({ path, side, line, hunkHash }); }}
@@ -56,12 +57,12 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
       data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
       <div className="sticky left-0 layer-raised flex shrink-0 bg-card">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
-          <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} />
-          <span className={diffNum}>{l.oldNo ?? ''}</span>
-          <span className={diffNum}>{l.newNo ?? ''}</span>
+          {/* ticket 2034: one number (the new file's; a removed line keeps its old one), then the sign. */}
+          <span className={diffNum}>{l.newNo ?? l.oldNo ?? ''}</span>
+          <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} sign={l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ''} />
         </div>
       </div>
-      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
+      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.text}</span>
     </div>
   );
 }
@@ -267,7 +268,7 @@ export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
         <span ref={probe} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre type-code">{PROBE}</span>
         {pinned ? (
-          <div data-testid="pinned-file" className="sticky top-0 left-0 layer-raised-top -mb-8 h-8" style={{ width: ctx.viewportW }}>
+          <div data-testid="pinned-file" className="sticky top-0 left-0 layer-raised-top -mb-9 h-9" style={{ width: ctx.viewportW }}>
             <FileHeader fm={pinned} collapsed={false} cursor={false} pinned />
           </div>
         ) : null}

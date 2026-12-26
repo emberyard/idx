@@ -127,13 +127,13 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
           onChange={(v) => usePaneStore.getState().setDetailsWidth(v)} onReset={() => usePaneStore.getState().setDetailsWidth(null)} onDragChange={actions.setResizing}
           stretch={false} className="absolute inset-y-0 left-0 z-raised -translate-x-1/2" />
       )}
-      <div className="flex h-chat-header shrink-0 items-center border-b border-separator pl-4.5 pr-1.5 type-ui font-medium text-foreground [&_button]:app-no-drag">
-        <span className="min-w-0 flex-1 truncate">{PANEL_MENU.tabLabel.info}</span>
+      {/* ticket 2034: no title row: the close button stands at the end of the view's own tab row, which leaves it the room. */}
+      <div className="absolute right-2 top-0 layer-raised flex h-group-header items-center [&_button]:app-no-drag">
         <Tooltip label={closeLabel}>
           <IconButton label={closeLabel} size="sm" variant="quiet" data-testid="details-close" data-pane-close="info" onClick={() => { cmd.close('info'); actions.focusComposer(); }}><X /></IconButton>
         </Tooltip>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{views.info ?? null}</div>
+      <div className="flex min-h-0 flex-1 flex-col [&_button]:app-no-drag">{views.info ?? null}</div>
     </section>
   );
 }

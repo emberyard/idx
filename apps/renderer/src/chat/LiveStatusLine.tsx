@@ -11,7 +11,7 @@ import { openWork, showAgentRun } from '../agentruns/agentsMemory';
 import { isActive, type RosterEntry } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
 import type { AgentItem } from '../details/agentFacts';
-import { useInfoTab } from '../info/infoTab';
+import { useInfoTab, type InfoTab } from '../info/infoTab';
 import { usePaneCommands } from '../panel/RightPanel';
 import { isShown } from '../panes/paneLayout';
 import { lastUserAt, plainJobName, useBackgroundCount } from './backgroundCount';
@@ -137,13 +137,17 @@ export function ReplyAgents({ items, sessionId }: { items: readonly AgentItem[];
   return rest.length > 0 ? <AgentsBlock items={rest} sessionId={sessionId} /> : null;
 }
 
-/** Is the Details column showing the Helpers list now? Then the block folds its helpers to one line. */
-function useHelpersInDetails(): boolean {
+/** The tab the Details column shows for this chat now, or null when it is not on screen. */
+function useDetailsTab(): InfoTab | null {
   const { layout } = usePaneCommands();
   const open = useIdx((s) => s.rightPanel.open);
-  const tab = useInfoTab((s) => s.tab);
-  return open && tab === 'work' && isShown(layout, 'info');
+  const drawn = useInfoTab((s) => s.drawn);
+  return open && isShown(layout, 'info') ? drawn : null;
 }
+/** Is the Details column showing the Helpers list now? Then the block folds its helpers to one line. */
+const useHelpersInDetails = (): boolean => useDetailsTab() === 'work';
+/** Overview and Helpers both list the background tasks, so the block folds them. */
+const useTasksInDetails = (): boolean => { const t = useDetailsTab(); return t === 'overview' || t === 'work'; };
 
 const MARK = 'inline-flex size-icon-status shrink-0 items-center justify-center';
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
@@ -172,6 +176,11 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
   );
 }
 
+/** One quiet line of the block that opens the Helpers list: its head, or what it folded because Details shows it. */
+function QuietLine({ children, ...rest }: { children: ReactNode; onClick(): void; 'aria-label'?: string } & Record<`data-${string}`, string | undefined>) {
+  return <Button look="text" variant="quiet" size="sm" {...rest} className="h-auto min-h-0 max-w-full justify-start self-start px-0 py-0.5 text-meta font-normal text-subtle-foreground">{children}</Button>;
+}
+
 /** "3 helpers, 2 working", their rows, and the finished ones folded into one row when there are many. */
 function Helpers({ sessionId }: { sessionId: string }) {
   const { rows, extra } = useWorkingHelpers(sessionId);
@@ -185,9 +194,7 @@ function Helpers({ sessionId }: { sessionId: string }) {
   const folded = done.length > AGENT_RUNS.doneShownUpTo && !allDone;
   return (
     <div data-working-helpers={rows.length + extra} className="flex min-w-0 flex-col">
-      <Button look="text" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="h-auto min-h-0 justify-start self-start px-0 py-0.5 text-meta font-normal text-subtle-foreground">
-        {inDetails ? WORDS.work.inDetails(words) : words}
-      </Button>
+      <QuietLine data-live-open="" aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)}>{inDetails ? WORDS.work.inDetails(words) : words}</QuietLine>
       {inDetails ? null : (
         <>
           {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} />)}
@@ -200,8 +207,18 @@ function Helpers({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** The exact command, whole, with its Copy. */
+export function CommandWell({ command }: { command: string }) {
+  return (
+    <div className="flex min-w-0 items-start gap-1 rounded-md border border-separator bg-well p-0.5">
+      <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 type-code text-foreground">{command}</code>
+      <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
+    </div>
+  );
+}
+
 /** "Stop Tests": the task's own name, spelled as it is, when it is short enough, else just "Stop". */
-const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
+export const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
 
 /** One background task: what it is, how long, its exact command on request, and its own Stop (which asks first). */
 function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: string; name: string; now: number }) {
@@ -225,14 +242,7 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
         {command ? <Button size="sm" variant="quiet" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
         {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
       </div>
-      {shown ? (
-        <div className="py-1 pl-5">
-          <div className="flex min-w-0 items-start gap-1 rounded-md border border-separator bg-muted p-0.5">
-            <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 font-mono text-meta text-foreground">{command}</code>
-            <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
-          </div>
-        </div>
-      ) : null}
+      {shown ? <div className="py-1 pl-5"><CommandWell command={command} /></div> : null}
       {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(name, elapsed)} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
     </li>
   );
@@ -244,8 +254,21 @@ function Tasks({ sessionId }: { sessionId: string }) {
   const messages = useMessageFacts(sessionId);
   const panes = usePaneCommands();
   const tasks = bg.jobs.filter((t) => t.taskType !== 'local_agent');
+  const inDetails = useTasksInDetails();
   const now = useNow(tasks.length + bg.ownRunning.length > 0 ? RENDERER.clockTickMs : 0);
-  if (tasks.length + bg.ownRunning.length === 0) return null;
+  const count = tasks.length + bg.ownRunning.length;
+  if (count === 0) return null;
+  // ticket 2034: what Details shows, the thread folds to one line.
+  if (inDetails) {
+    const what = count > 1 ? CALM_SCREEN.copy.alive(0, count) : tasks[0] ? plainJobName(jobTitle(tasks[0], messages)) : bg.ownRunning[0]!.name;
+    return (
+      <div data-working-tasks data-tasks-folded className="flex min-w-0">
+        <QuietLine onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)}>
+          <span className="min-w-0 truncate">{WORDS.work.inDetails(count > 1 ? what : WORDS.work.taskInBackground(what))}</span>
+        </QuietLine>
+      </div>
+    );
+  }
   return (
     <ul data-working-tasks className="flex min-w-0 flex-col">
       {tasks.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}

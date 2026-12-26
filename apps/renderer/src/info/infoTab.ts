@@ -18,8 +18,10 @@ function read(): InfoTab | null {
   return null;
 }
 
-export const useInfoTab = create<{ tab: InfoTab | null; set(tab: InfoTab): void }>((set) => ({
+export const useInfoTab = create<{ tab: InfoTab | null; set(tab: InfoTab): void; /** ticket 2034: the tab the column draws now (null = no column), so the thread can fold what it shows. */ drawn: InfoTab | null; setDrawn(tab: InfoTab | null): void }>((set) => ({
   tab: read(),
+  drawn: null,
+  setDrawn: (drawn) => set({ drawn }),
   set: (tab) => {
     try { sessionStorage.setItem(CHAT_INFO.tabs.memoryKey, tab); } catch { /* no storage */ }
     set({ tab });

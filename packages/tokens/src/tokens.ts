@@ -526,7 +526,7 @@ export const size = {
   spacing: '4px',
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
-  topbar: '44px', 'chat-header': '46px', 'group-header': '42px', 'details-col': '300px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
+  topbar: '44px', 'chat-header': '46px', 'group-header': '40px', 'details-col': '400px', 'result-chip': '34px', 'bar-thin': '3px', 'traffic-inset': '80px',
   sidebar: '268px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',

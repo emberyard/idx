@@ -24,8 +24,8 @@ export interface TabsProps<V extends string> {
   items: readonly TabItem<V>[];
   value: V;
   onValueChange: (v: V) => void;
-  /** `underline` switches a view. `segmented` picks a value: it is drawn by the one `Segmented` control (ticket 1938), so icons, closing and `idBase` do nothing there. */
-  variant?: 'segmented' | 'underline';
+  /** `pill` and `underline` switch a view (`pill`: the right column's tab row, ticket 2034). `segmented` picks a value: it is drawn by the one `Segmented` control (ticket 1938), so icons, closing and `idBase` do nothing there. */
+  variant?: 'segmented' | 'underline' | 'pill';
   /** A check mark on the picked tab, so the choice is not colour alone. Off by default: only a few option rows (Trust level) ask for it. */
   checkPicked?: boolean;
   idBase?: string;
@@ -52,7 +52,7 @@ function isTabCloseKey(e: KeyboardEvent): boolean {
 }
 
 /** ticket 1164: both variants are 28 high (the control tokens); an icon-only strip is the `iconOnly` prop of `underline`. */
-export const TABS_VARIANTS = ['segmented', 'underline'] as const;
+export const TABS_VARIANTS = ['segmented', 'underline', 'pill'] as const;
 export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
 /** ticket 1164 (K6, K7): contract props (`KIT.Tabs.props`). `testId` is a tab item field; `onClose` makes every tab closable. */
 export const TABS_PROPS = ['testId', 'onClose'] as const satisfies readonly (keyof TabItem<string> | keyof TabsProps<string>)[];
@@ -93,7 +93,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size="sm"
-      className={cn('flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
+      className={cn('flex min-w-0 gap-1 overflow-x-auto', variant === 'pill' ? 'items-center' : 'items-stretch self-stretch', className)}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
@@ -115,10 +115,11 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               className={cn(
                 // ticket 1181 (1b-15): hover and pressed are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring.
                 'inline-flex min-w-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
-                'relative min-h-control-sm rounded-none px-2 text-sm',
+                'relative min-h-control-sm px-2',
+                variant === 'pill' ? 'justify-center rounded-md type-meta' : 'rounded-none text-sm',
                 // ticket 1247 r2 (DESIGN-V3): an underline tab is ink only. In front: primary ink over a square-ended 2 px accent bar on the row's bottom
                 // edge, no box. Others: secondary ink, primary on hover. The label never changes weight, so nothing moves.
-                selected ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-focus' : 'text-muted-foreground hover:text-foreground',
+                selected ? cn('text-foreground', variant === 'pill' ? 'bg-overlay-selected' : 'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-focus') : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {Icon ? <Icon aria-hidden /> : null}

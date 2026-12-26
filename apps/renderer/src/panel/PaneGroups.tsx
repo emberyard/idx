@@ -1,4 +1,4 @@
-import { ACTION_COPY, keysFor, PANEL_MENU, PANES } from '#config';
+import { ACTION_COPY, keysFor, PANEL_MENU, PANES, WORDS } from '#config';
 import { Bot, ClipboardList, FileDiff, FileText, FolderTree, Globe, ListChecks, type LucideIcon, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -96,12 +96,15 @@ const VIEW_KEYS = { files: 'panel.files', changes: 'panel.diff', reports: undefi
 function FilesViews({ view, onView }: { view: FilesViewName; onView(v: FilesViewName): void }) {
   const items = FILES_VIEWS.map((v) => {
     const id = VIEW_KEYS[v];
-    return { value: v, label: PANEL_MENU.tabLabel[TAB_OF_VIEW[v]], ...(id ? { keys: keysFor(id) } : {}), attrs: { 'data-files-view': v } };
+    return { value: v, label: v === 'files' ? WORDS.mac.allFiles : PANEL_MENU.tabLabel[TAB_OF_VIEW[v]], ...(id ? { keys: keysFor(id) } : {}), attrs: { 'data-files-view': v } };
   });
-  return <Tabs label={PANEL_MENU.filesViews} variant="underline" items={items} value={view} onValueChange={onView} className="shrink" />;
+  return <Tabs label={PANEL_MENU.filesViews} variant="pill" items={items} value={view} onValueChange={onView} className="shrink" />;
 }
 
-/** The group's header: its kind (icon and name, quiet) or its views, then the view's own tabs, then expand and close. 40 px. */
+/**
+ * The group's header: its kind (icon and name, quiet) or its views, then the view's own tabs, then close. 40 px. Expand is in the header's right-click
+ * menu, on its key and in the Changes toolbar; while the panel is expanded the way back stands here.
+ */
 function GroupHeader({ kind, popKind = kind, views, expand, onClose, onSlot }: {
   kind: PanelTab; popKind?: PanelTab; views?: ReactNode; expand: PanelExpand; onClose(): void; onSlot(el: HTMLElement | null): void;
 }) {
@@ -114,12 +117,12 @@ function GroupHeader({ kind, popKind = kind, views, expand, onClose, onSlot }: {
   const keys = expand.blocked ? undefined : keysFor('panel.maximize');
   const entries: MenuEntry[] = menu ? menuModel([
     ...(popOut ? [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[popKind], onSelect: () => popOut() } satisfies MenuEntry] : []),
-    { kind: 'item', id: 'expand', label: expanded ? PANES.copy.restore : PANES.copy.expand, icon: expanded ? Minimize2 : Maximize2, disabled: !!expand.blocked, ...(expand.blocked ? { tooltip: expand.blocked } : {}), ...(keys ? { keys } : {}), onSelect: expand.toggle },
+    { kind: 'item', id: 'expand', label: expanded ? PANES.copy.restore : PANES.copy.expand, icon: expanded ? Minimize2 : Maximize2, disabled: !!expand.blocked, stays: true, ...(expand.blocked ? { tooltip: expand.blocked } : {}), ...(keys ? { keys } : {}), onSelect: expand.toggle },
     { kind: 'item', id: 'close', label: PANES.copy.close(name), icon: X, onSelect: onClose },
   ]) : [];
   return (
     <div ref={anchor} data-group-header={kind} onContextMenu={(e) => { if ((e.target as HTMLElement).closest('button, input, [role="tab"]')) return; e.preventDefault(); setMenu(true); }}
-      className="@container/group relative flex h-group-header shrink-0 items-center gap-1 pl-3 pr-1.5 [&_button]:app-no-drag">
+      className={cn('@container/group relative flex h-group-header shrink-0 items-center gap-1 border-b border-separator pr-1.5 [&_button]:app-no-drag', views ? 'pl-2' : 'pl-3')}>
       {/* ticket 1345: in a narrow pane (under 24rem) the name's word gives its room to the tabs; the icon stays (the section is named for readers). */}
       {views ?? (
         <span data-group-name className="flex shrink-0 items-center gap-1.5 pr-1 type-meta text-muted-foreground [&_svg]:size-icon-sm">
@@ -128,9 +131,11 @@ function GroupHeader({ kind, popKind = kind, views, expand, onClose, onSlot }: {
       )}
       <div ref={onSlot} data-group-tabs className="flex h-full min-w-0 flex-1 items-center gap-1" />
       <div className="flex shrink-0 items-center gap-0.5">
-        <Tooltip label={expand.blocked ?? (expanded ? PANES.copy.restoreHint : PANES.copy.expandHint)} {...(keys ? { keys } : {})}>
-          <IconButton label={expanded ? PANES.copy.restore : PANES.copy.expand} size="sm" variant="quiet" data-panel-expand={kind} aria-pressed={expanded} disabled={!!expand.blocked} onClick={expand.toggle}>{expanded ? <Minimize2 /> : <Maximize2 />}</IconButton>
-        </Tooltip>
+        {expanded ? (
+          <Tooltip label={PANES.copy.restoreHint} {...(keys ? { keys } : {})}>
+            <IconButton label={PANES.copy.restore} size="sm" variant="quiet" data-panel-expand={kind} aria-pressed onClick={expand.toggle}><Minimize2 /></IconButton>
+          </Tooltip>
+        ) : null}
         <Tooltip label={PANES.copy.close(name)}>
           <IconButton label={PANES.copy.close(name)} size="sm" variant="quiet" data-group-close={kind} data-pane-close={kind} onClick={onClose}><X /></IconButton>
         </Tooltip>
@@ -171,8 +176,8 @@ function FilesGroup({ views, chatKey, expand, onClose, style, idBase }: {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
   const opened = view === 'opened';
-  const value = useMemo(() => ({ kind: 'files' as const, slot: opened ? row : slot, closeGroup: onClose }), [opened, row, slot, onClose]);
-  const behind = useMemo(() => ({ kind: 'files' as const, slot: null, closeGroup: onClose, hidden: true }), [onClose]);
+  const value = useMemo(() => ({ kind: 'files' as const, slot: opened ? row : slot, closeGroup: onClose, expand }), [opened, row, slot, onClose, expand]);
+  const behind = useMemo(() => ({ kind: 'files' as const, slot: null, closeGroup: onClose, hidden: true, expand }), [onClose, expand]);
   // What this chat has had open so far; another chat starts again with the view it is on.
   const seen = useRef({ chat: chatKey, views: new Set<FilesViewName>() });
   if (seen.current.chat !== chatKey) seen.current = { chat: chatKey, views: new Set() };
