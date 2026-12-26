@@ -239,7 +239,7 @@ export interface IdxState {
   /** ticket 371: `live` has been loaded from the host. Until then nobody is called "stopped" (a card keeps its normal buttons). */
   liveKnown: boolean;
   /** Text to append to the composer (e.g. Files ▸ Mention in chat); `nonce` makes a repeat count. */
-  composerInsert: { text: string; nonce: number } | null;
+  composerInsert: { text: string; command?: boolean; nonce: number } | null;
   /** Files to attach in the composer (e.g. Browser ▸ Attach page screenshot); consumed once. */
   /** `skipped`: dropped items with no file on disk (reported in the same toast as other refusals). */
   composerAttach: { paths: string[]; skipped?: number; nonce: number } | null;

@@ -26,7 +26,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   for (const t of ['browser', 'terminal', 'info'] as const) act(() => store.setState({ rightPanel: { open: true, tab: t } }));
   expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
   // The only tabs in a header here are the Files views (ticket 1930): tabs of different kinds are never mixed in one strip.
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Files', 'Changes', 'Reports', 'Opened']);
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['All files', 'Changes', 'Reports', 'Opened']);
   expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
@@ -110,15 +110,17 @@ function GroupHarness({ closeGroup, children }: { closeGroup: () => void; childr
   return <GroupContext.Provider value={{ kind: 'terminal', slot: null, closeGroup }}>{children}</GroupContext.Provider>;
 }
 
-it('a view draws its tabs in its group header, and the header has expand and close at the right', () => {
+/** Expand is in the header's right-click menu (ticket 2034). */
+const headerMenu = (kind: string) => fireEvent.contextMenu(document.querySelector<HTMLElement>(`[data-group-header="${kind}"]`)!);
+
+it('a view draws its tabs in its group header, and the header has close at the right', () => {
   function Mine() { return <GroupTabs><span role="tab" aria-selected>dev server</span></GroupTabs>; }
   renderWithIdx(<RightPanel views={{ terminal: <Mine /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
   const header = document.querySelector<HTMLElement>('[data-group-header="terminal"]')!;
   expect(within(header).getByRole('tab', { name: 'dev server' })).toBeInTheDocument();
-  expect(within(header).getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   expect(within(header).getByRole('button', { name: 'Close Shell' })).toBeInTheDocument();
   expect(header.className).toContain('h-group-header');
-  expect(header.className).not.toContain('border-b');
+  expect(header.className).toContain('border-b');
 });
 
 it('Expand makes the panel cover the chat (one state per window), keeps every group tiled, and the same button restores', async () => {
@@ -126,7 +128,8 @@ it('Expand makes the panel cover the chat (one state per window), keeps every gr
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   // Only one expand concept: no group-only Enlarge / Back to tiles.
   expect(screen.queryByRole('button', { name: /^(Enlarge|Back to tiles)$/ })).toBeNull();
-  await user.click(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' }));
+  headerMenu('terminal');
+  await user.click(await screen.findByRole('menuitem', { name: /^Expand/ }));
   expect(store.getState().panelMaximized).toBe(true);
   expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
   // Every header now says Restore; one click on any of them brings the split back.
@@ -134,21 +137,18 @@ it('Expand makes the panel cover the chat (one state per window), keeps every gr
   expect(restore).toHaveAttribute('aria-pressed', 'true');
   await user.click(restore);
   expect(store.getState().panelMaximized).toBe(false);
-  expect(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-pressed', 'false');
+  expect(within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).queryByRole('button', { name: 'Restore' })).toBeNull();
 });
 
 it('with one panel open Expand still works (it covers the chat); beside other chats it is dimmed and says why', async () => {
   const { user, store, unmount } = renderWithIdx(<RightPanel views={{ terminal: <span /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
-  const btn = within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' });
-  expect(btn).not.toBeDisabled();
-  await user.click(btn);
+  headerMenu('terminal');
+  await user.click(await screen.findByRole('menuitem', { name: /^Expand/ }));
   expect(store.getState().panelMaximized).toBe(true);
   unmount();
   renderWithIdx(<RightPanel views={{ terminal: <span /> }} group={{ focused: true, maxCols: 2, idBase: 'g1' }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'terminal' } } });
-  const dim = within(document.querySelector<HTMLElement>('[data-group-header="terminal"]')!).getByRole('button', { name: 'Expand' });
-  expect(dim).toBeDisabled();
-  await user.hover(dim.parentElement ?? dim);
-  expect(await screen.findAllByText(PANES.copy.expandColumns)).not.toHaveLength(0);
+  headerMenu('terminal');
+  expect(await screen.findByRole('menuitem', { name: /^Expand/ })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('a divider between two groups drags live, saves its weights once, never goes under the minimum, and double-click forgets them', () => {
@@ -279,7 +279,7 @@ it('Pop out is a row of a group header\'s right-click menu, and only when its vi
 it('the Files header switches its views; the choice is kept per chat and the panel stays on Files', async () => {
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.getByText('files view')).toBeInTheDocument();
-  for (const [name, body] of [['Changes', 'diff view'], ['Reports', 'reports view'], ['Opened', 'opened view'], ['Files', 'files view']] as const) {
+  for (const [name, body] of [['Changes', 'diff view'], ['Reports', 'reports view'], ['Opened', 'opened view'], ['All files', 'files view']] as const) {
     await user.click(screen.getByRole('tab', { name }));
     expect(screen.getByText(body)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
@@ -295,7 +295,7 @@ it('ticket 1930: Files and Changes keep what was typed or picked while another v
   await user.type(screen.getByRole('textbox', { name: 'filter' }), 'abc');
   await user.click(screen.getByRole('tab', { name: 'Changes' }));
   await user.type(screen.getByRole('textbox', { name: 'comment' }), 'half a thought');
-  for (const name of ['Reports', 'Files', 'Changes']) await user.click(screen.getByRole('tab', { name }));
+  for (const name of ['Reports', 'All files', 'Changes']) await user.click(screen.getByRole('tab', { name }));
   expect(screen.getByLabelText('comment')).toHaveValue('half a thought');
   expect(screen.getByLabelText('filter')).toHaveValue('abc');
   expect(screen.getByLabelText('filter').closest('[data-files-body]')).toHaveClass('invisible');
@@ -322,10 +322,10 @@ it('in a window so narrow the panel already covers the chat, Expand is dimmed an
     { state: { boot: { status: 'ready', error: null }, ...inProject } },
   );
   act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
-  const btn = within(document.querySelector<HTMLElement>('[data-group-header="files"]')!).getByRole('button', { name: 'Expand' });
-  expect(btn).toBeDisabled();
-  await user.hover(btn.parentElement ?? btn);
-  expect(await screen.findAllByText(PANES.copy.expandNarrow)).not.toHaveLength(0);
+  headerMenu('files');
+  const item = await screen.findByRole('menuitem', { name: /^Expand/ });
+  expect(item).toHaveAttribute('aria-disabled', 'true');
+  await user.keyboard('{Escape}');
 });
 
 it('ticket 1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {

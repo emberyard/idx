@@ -52,15 +52,13 @@ describe('one Background work block under a reply', () => {
     expect(document.querySelector('[data-run-line]')).toHaveTextContent('Six app bugs from the suites: fixed');
   });
 
-  it('a row\'s Open in Details and View log take the place of its time (the kit slot): the row never grows on hover, and they stay focusable', () => {
+  it('a background task in Overview shows View log beside its time without a hover, and it is focusable', () => {
     const out = makeMessage({ id: 'r', role: 'user' as const, ts: 9, parts: [{ type: 'tool_result', id: 'toolu_L', output: 'Output is being written to: /tmp/l.output', isError: false }] as never });
     const job = taskMsg(task({ taskId: 'l', toolUseId: 'toolu_L', purpose: 'Live check: Limits' }), 8);
-    renderWithIdx(<BackgroundBoth />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
+    renderWithIdx(<BackgroundBoth overview />, { state: { ...state, messages: { s1: [user, job, out] } } as never });
     const row = screen.getByTestId('bgboth').querySelector('[data-bg-job="l"]') as HTMLElement;
-    expect(row).toHaveAttribute('data-reveal-group');
-    const slot = row.querySelector('[data-reveal-slot]') as HTMLElement;
-    expect(slot.querySelector('[data-reveal-rest] [data-bg-meta]')).not.toBeNull();
-    const log = within(slot.querySelector('[data-reveal]') as HTMLElement).getByRole('button', { name: BACKGROUND_WORK.viewLog });
+    expect(row.querySelector('[data-bg-meta]')).not.toBeNull();
+    const log = within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog });
     log.focus();
     expect(log).toHaveFocus();
     expect(row.innerHTML).not.toMatch(/group-hover|hidden /);

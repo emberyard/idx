@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION_STATE, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, JOB_FAILURE, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { AGENT_ACTIVITY, ATTENTION_STATE, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, JOB_FAILURE, RENDERER, STUCK_JOBS, UNITS, WORDS, resolveStuckMinutes } from '#config';
 import { Bot, ChevronRight, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { Button, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Truncate, useStopConfirm } from '../ui';
+import { Button, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Tooltip, Truncate, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -16,6 +16,7 @@ import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
 import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, stuckVerdict } from './jobs';
 import { setFootInView } from './footInView';
+import { CommandWell } from './LiveStatusLine';
 import type { TaskPart } from './timeline';
 import { useChatAgents } from './chatAgents';
 import { type NoteItem, plainJobName, useBackgroundCount } from './backgroundCount';
@@ -63,7 +64,7 @@ export function useJobTail(sessionId: string, task: TaskPart): { lines: string[]
   return { lines, changedAt, cpu };
 }
 
-export function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
+export function Job({ task, sessionId, messages, now, block = false }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; /** ticket 2034: Overview's Background task block (the exact command, then one line with name, time, View log and Stop). */ block?: boolean }) {
   const actions = useActions();
   const details = useDetails(sessionId);
   const agent = task.taskType === 'local_agent';
@@ -98,18 +99,59 @@ export function Job({ task, sessionId, messages, now }: { task: TaskPart; sessio
   const hover = `${sentence ? `${sentence}\n` : ''}${BACKGROUND_WORK.commandHover(task.description)}${task.detached ? `\n${BACKGROUND_WORK.detachedNote}` : ''}${tokens ? `\n${tokens}` : ''}`;
   const lastLine = shownLines.length > 0 ? shownLines[shownLines.length - 1] : undefined;
   const meta = (
-    <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
+    <span data-bg-meta className={cn('shrink-0 tabular-nums', !block && 'text-muted-foreground')}>
       {formatDuration(elapsed)}
       {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
       {progress.eta ? ` · ${BACKGROUND_WORK.eta(progress.eta)}` : ''}
     </span>
   );
+  const command = task.taskType === 'local_bash' || task.detached ? task.description : '';
   const opens = (agent && task.toolUseId) || file ? (
     <span className="flex items-center gap-1">
       {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
       {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
     </span>
   ) : null;
+  // What a job says only when something is off or it reports how far it is, and its Stop question: the same in both shapes.
+  const notes = (
+    <>
+      {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
+      {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-muted-foreground">{stuck.reason}</span> : null}
+      {silent && silentMs !== null ? (
+        <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
+          <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
+          <Button size="sm" variant="quiet" data-bg-keep-waiting onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
+        </span>
+      ) : null}
+      {percent !== null ? (
+        <Meter label={title} value={percent} valueText={`${Math.round(percent)}%`} />
+      ) : null}
+      {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+    </>
+  );
+  const stuckLabel = stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null;
+  const last = lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="text-muted-foreground" /> : null;
+  if (block) {
+    return (
+      <li data-overview-task={task.taskId} data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 flex-col pt-px type-meta">
+        {command ? <CommandWell command={command} /> : null}
+        <div className="flex min-h-7 min-w-0 items-center gap-2">
+          <span className="flex min-w-0 flex-1 items-center text-subtle-foreground">
+            <Truncate text={title} full={hover !== title ? hover : undefined} data-bg-name className="min-w-0" />
+            <span aria-hidden className="whitespace-pre">{' \u00b7 '}</span>
+            {meta}
+            {task.taskType.includes('monitor') ? <span data-bg-state className="ml-1 shrink-0">{stateWord}</span> : null}
+            {stuckLabel ? <span className="ml-1 shrink-0">{stuckLabel}</span> : null}
+          </span>
+          {opens}
+          {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" data-bg-stop data-overview-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button></Tooltip> : null}
+        </div>
+        {/* The job's latest line, only when it reported one; View log has all of it. */}
+        {last}
+        {notes}
+      </li>
+    );
+  }
   return (
     <li {...revealGroup()} data-bg-job={task.taskId} data-bg-detached={task.detached ? '' : undefined} data-bg-long={longJob ? '' : undefined} data-bg-cpu={cpu ? String(cpu.pct) : undefined} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
@@ -117,25 +159,14 @@ export function Job({ task, sessionId, messages, now }: { task: TaskPart; sessio
         <span className="flex min-w-0 items-center gap-2">
           <Truncate text={title} full={hover !== title ? hover : undefined} data-bg-name className="text-foreground" />
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
-          {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
+          {stuckLabel}
           {stoppable ? <Button ref={stop.trigger} size="sm" variant="quiet" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
           {/* Open in Details and View log take the place of the time on hover or keyboard focus (the kit slot): the row never grows under the pointer. */}
           {opens ? <RevealSlot className="shrink-0" rest={meta}>{opens}</RevealSlot> : meta}
         </span>
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
-        {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="text-muted-foreground" /> : null}
-        {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
-        {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-muted-foreground">{stuck.reason}</span> : null}
-        {silent && silentMs !== null ? (
-          <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
-            <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
-            <Button size="sm" variant="quiet" data-bg-keep-waiting onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
-          </span>
-        ) : null}
-        {percent !== null ? (
-          <Meter label={title} value={percent} valueText={`${Math.round(percent)}%`} />
-        ) : null}
-        {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
+        {last}
+        {notes}
       </div>
     </li>
   );

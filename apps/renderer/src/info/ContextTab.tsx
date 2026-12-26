@@ -11,7 +11,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { contextFillTone, contextTextTone, IconButton, Loader, Button, Tooltip, Truncate } from '../ui';
 import { contextBuckets, contextView, estimatedContext, projectRelative } from './infoModel';
 import { homeShort } from './paths';
-import { BUCKET_TONE, Note, useCapped, useChatCli, useContextMap } from './shared';
+import type { InfoTab } from './infoTab';
+import { BUCKET_TONE, Note, Section, useCapped, useChatCli, useContextMap } from './shared';
 
 type Slice = 'mcp' | 'rules' | 'agents' | 'skills';
 const KIND_OF: Readonly<Record<Slice, string>> = { mcp: 'server', rules: 'memory', agents: 'agent', skills: 'skill' };
@@ -28,7 +29,7 @@ function plainItem(name: string, root: string): { name: string; hover: string | 
 }
 
 /** How full the window is, ONE list of what fills it by kind (biggest first, with bars), then the items that fill it as one sorted list. */
-function ContextWindow({ sessionId }: { sessionId: string }) {
+function ContextWindow({ sessionId, goTo }: { sessionId: string; goTo?: ((tab: InfoTab) => void) | undefined }) {
   const { key, name } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
@@ -43,7 +44,6 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
     return estimatedContext(reported, store.getState().messages[sessionId] ?? EMPTY_MESSAGES) ?? reported;
   }, [map, total, level, store, sessionId]);
   const buckets = useMemo(() => contextBuckets(view).filter((b) => b.id !== 'free').sort((a, b) => b.tokens - a.tokens), [view]);
-  const free = useMemo(() => contextBuckets(view).find((b) => b.id === 'free'), [view]);
   const items = useMemo<ItemRowData[]>(() => view.groups.flatMap((g) => g.items.map((it, i): ItemRowData => ({ key: `${g.slice}:${it.name}:${i}`, ...plainItem(it.name, root), kind: CHAT_INFO.contextTab.kinds[KIND_OF[g.slice as Slice]] ?? g.label, tokens: it.tokens }))).sort((a, b) => b.tokens - a.tokens), [view, root]);
   const unlisted = view.groups.reduce((n, g) => n + Math.max(0, g.count - g.items.length), 0);
   const capped = useCapped(items);
@@ -52,34 +52,31 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
   const alarm = step.level === 'near' || step.level === 'full';
   if (!known) return <p data-testid="info-context-empty" className="py-1 type-meta text-subtle-foreground">{level === 'none' ? CHAT_INFO.context.notReported(name) : updating ? CHAT_INFO.context.updating : CHAT_INFO.context.noReadingYet}</p>;
   const C = CHAT_INFO.contextTab;
+  const servers = goTo && view.groups.some((g) => g.slice === 'mcp');
   return (
-    <div data-testid="info-context" data-level={view.level} className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p data-context-window-used className={cn('type-meta min-w-0 flex-1', alarm ? cn('font-medium', contextTextTone(step.level)) : 'text-muted-foreground')}>{C.windowUsed(view.usedShare!)}</p>
-        <span className="flex items-center gap-1">
-          <span data-context-window className="whitespace-nowrap font-mono text-caption tabular-nums text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used!), formatTokens(view.max!))}</span>
-          {level === 'breakdown' ? <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}>{reading ? <Loader /> : <RefreshCw />}</IconButton></Tooltip> : null}
-        </span>
-      </div>
+    <div data-testid="info-context" data-level={view.level} className="flex flex-col">
+      <Section data-context-head="" title={
+        <span data-context-window-used className={cn(alarm && contextTextTone(step.level))}>{C.head(view.usedShare!, formatTokens(Math.max(0, view.max! - view.used!)), formatTokens(view.max!))}</span>
+      } action={level === 'breakdown' ? <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="sm" variant="quiet" disabled={reading} onClick={reload}>{reading ? <Loader /> : <RefreshCw />}</IconButton></Tooltip> : null} />
       {buckets.length === 0 ? (
         // An agent that reports only a total (or no breakdown yet): one bar for the whole window.
-        <span role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}${step.word ? `, ${step.word}` : ''}`} data-context-level={step.level} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
+        <span role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare!}${step.word ? `, ${step.word}` : ''}`} data-context-level={step.level} className="mt-2 flex h-bar-thin w-full overflow-hidden rounded-full bg-overlay-selected">
           <span data-bucket="used" className={cn('h-full rounded-full', alarm ? contextFillTone(step.level) : 'bg-foreground/70')} style={{ width: `${Math.min(100, view.usedPercent ?? 0)}%` }} />
         </span>
       ) : null}
-      {step.word ? <p data-context-step={step.level} className={cn('type-caption font-medium', contextTextTone(step.level))}>{step.word}</p> : null}
-      {view.level === 'estimate' ? <p data-context-estimate className="type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
+      {step.word ? <p data-context-step={step.level} className={cn('pt-1 type-caption font-medium', contextTextTone(step.level))}>{step.word}</p> : null}
+      {view.level === 'estimate' ? <p data-context-estimate className="pt-1 type-meta text-subtle-foreground">{CHAT_INFO.context.estimate}</p> : null}
       {error ? <FailedLine text={error} onRetry={reload} /> : null}
       {buckets.length > 0 ? (
-        <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-2.5">
+        <ul aria-label={CONTEXT_MAP.title} className="flex flex-col gap-1.5 pt-1.5">
           {buckets.map((b) => (
-            <li key={b.id} data-bucket-row={b.id} className="flex min-w-0 flex-col gap-1">
+            <li key={b.id} data-bucket-row={b.id} className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-baseline justify-between gap-3 type-meta tabular-nums">
                 <Truncate text={b.label} className="min-w-0 text-foreground" />
-                <span className="shrink-0 text-muted-foreground">{formatTokens(b.tokens)} {'·'} {CHAT_INFO.context.used(b.share)}</span>
+                <Tooltip label={CHAT_INFO.context.used(b.share)}><span className="shrink-0 text-subtle-foreground">{formatTokens(b.tokens)}</span></Tooltip>
               </span>
-              <span role="img" aria-label={`${b.label}: ${CHAT_INFO.context.used(b.share)}`} className="flex h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
-                <span data-bucket={b.id} className={cn('h-full rounded-full', alarm ? contextFillTone(step.level) : BUCKET_TONE[b.id])} style={{ width: `${Math.max(b.percent, 0.5)}%` }} />
+              <span role="img" aria-label={`${b.label}: ${CHAT_INFO.context.used(b.share)}`} className="flex h-bar-thin w-full overflow-hidden rounded-full bg-overlay-selected">
+                <span data-bucket={b.id} className={cn('h-full', alarm ? contextFillTone(step.level) : BUCKET_TONE[b.id])} style={{ width: `${Math.max(b.percent, 0.5)}%` }} />
               </span>
             </li>
           ))}
@@ -87,13 +84,13 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
       ) : null}
       {items.length > 0 ? (
         <section aria-label={C.fills} data-context-items className="flex flex-col">
-          <div role="heading" aria-level={3} className="mb-1 type-caption text-muted-foreground">{C.fills}</div>
+          <Section title={C.fills} />
           <ul className="flex flex-col">
             {capped.shown.map((it) => (
-              <li key={it.key} data-context-item={it.name} className="flex h-7 min-w-0 items-center gap-2 text-sm">
-                <Truncate text={it.name} full={it.hover ? `${it.name} · ${it.hover}` : undefined} className="min-w-0 text-foreground" />
-                <span data-context-item-kind className="shrink-0 type-caption text-subtle-foreground">{it.kind}</span>
-                <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{formatTokens(it.tokens)}</span>
+              <li key={it.key} data-context-item={it.name} className="flex h-7 min-w-0 items-center gap-2 type-ui">
+                <Truncate text={it.name} full={it.hover ? `${it.name} · ${it.hover}` : undefined} className="min-w-0 flex-1 text-foreground" />
+                <span data-context-item-kind className="shrink-0 type-meta text-subtle-foreground">{it.kind}</span>
+                <span className="shrink-0 type-meta tabular-nums text-subtle-foreground">{formatTokens(it.tokens)}</span>
               </li>
             ))}
           </ul>
@@ -101,7 +98,8 @@ function ContextWindow({ sessionId }: { sessionId: string }) {
           {unlisted > 0 ? <p className="py-1 type-meta text-subtle-foreground">{CHAT_INFO.context.more(unlisted)}</p> : null}
         </section>
       ) : null}
-      {free ? <p data-context-free className="type-meta tabular-nums text-muted-foreground">{C.free(formatTokens(free.tokens))}</p> : view.level === 'total' ? <Note>{CHAT_INFO.context.totalOnly(name)}</Note> : view.level === 'waiting' ? <Note>{CHAT_INFO.context.waiting}</Note> : null}
+      {servers ? <div><Button size="sm" variant="quiet" data-context-tools className="-ml-3 text-muted-foreground" onClick={() => goTo('tools')}>{C.offInTools}</Button></div> : null}
+      {view.level === 'total' && buckets.length === 0 ? <Note>{CHAT_INFO.context.totalOnly(name)}</Note> : view.level === 'waiting' ? <Note>{CHAT_INFO.context.waiting}</Note> : null}
     </div>
   );
 }
@@ -112,6 +110,6 @@ export function useContextEmpty(sessionId: string): boolean {
 }
 
 /** What fills the window. */
-export function ContextTab({ sessionId }: { sessionId: string }) {
-  return <ContextWindow sessionId={sessionId} />;
+export function ContextTab({ sessionId, goTo }: { sessionId: string; goTo?: (tab: InfoTab) => void }) {
+  return <ContextWindow sessionId={sessionId} goTo={goTo} />;
 }

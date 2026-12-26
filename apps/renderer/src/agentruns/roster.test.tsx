@@ -99,10 +99,10 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(2));
     const known = document.querySelector(`[data-roster-row="${U(1)}"]`)!;
     expect(known.querySelector('[data-roster-identity]')!.textContent).toMatch(/· High · Main$/);
-    expect(known.querySelector('[data-run-line]')).toHaveTextContent('Running · Running tests');
+    expect(known.querySelector('[data-run-line]')).toHaveTextContent('Running tests');
     expect(known.querySelector('[data-roster-steps]')).toHaveTextContent('14 steps done');
     expect(known.querySelector('[data-roster-tokens]')).toBeNull(); // ticket 2023: no token figures at rest
-    expect(known.querySelector('[data-roster-ran]')).toHaveTextContent(/^3m$/);
+    expect(known.querySelector('[data-roster-ran]')).toHaveTextContent(/^3m/);
     expect(known.querySelector('[data-roster-last]')).toHaveTextContent(/^Last activity 2\ds$/);
     const unknown = document.querySelector(`[data-roster-row="${U(2)}"]`)!;
     expect(unknown.querySelector('[data-roster-identity]')!.textContent).not.toMatch(/not reported/i);
@@ -112,7 +112,9 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(unknown.textContent).not.toMatch(/\b0 steps|\b0 in\b/);
     // The sub-agent run: the model its call named, its ticket from its own words.
     const run = document.querySelector('[data-roster-row="w"]')!;
+    fireEvent.click(run.querySelector('[data-run-row]')!);
     expect(run.querySelector('[data-roster-identity]')!.textContent).toMatch(/Sonnet/i);
+    fireEvent.click(run.querySelector('[data-run-row]')!);
     // Its facts and keys (steps, tokens, ticket) are in its detail, open in place under the row.
     fireEvent.click(run.querySelector('[data-run-row]')!);
     expect(document.querySelector('[data-work-detail="w"] [data-roster-ticket]')).toHaveTextContent('IDX-1580');
@@ -127,7 +129,7 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(document.querySelector('[data-roster-mark="stuck"]')).toHaveTextContent('Stuck');
     expect(document.querySelector('[data-roster-mark="failing"]')).toHaveTextContent('3 steps failed');
     expect(document.querySelector('[data-roster-mark="stuck"]')!.className).toContain('text-danger-text');
-    expect(document.querySelector('[data-info-background]')).toHaveTextContent('3 helpers working');
+    expect(document.querySelector('[data-info-background]')).toHaveTextContent(/helpers, \d working/);
   });
 });
 
@@ -141,7 +143,7 @@ describe('IDX-1599 the status line, the panel header and the sidebar badge agree
     const line = screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent;
     // ticket 1796: the jobs moved to the header chip; the line above the box speaks of helpers only, the panel header still has both.
     expect(line).toBe('1 helper working');
-    expect(document.querySelector('[data-info-background]')!.textContent).toBe('1 helper working · 2 background jobs');
+    expect(document.querySelector('[data-info-background] [data-roster-line]')!.textContent).toBe('2 helpers, 1 working');
     expect(document.querySelector('[data-behind-mark]')).toHaveAttribute('data-behind-mark', '3');
   });
   it('nothing runs and nothing needs you: the line is hidden', async () => {

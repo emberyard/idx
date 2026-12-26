@@ -43,6 +43,9 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/renderer/src/ui/Listbox.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },
   "apps/renderer/src/chat/risk.ts": { "bold or semibold decoration": 1 },
+  // ticket 2034: the drawing's semibold section names in Details, and the bold file name in Changes.
+  "apps/renderer/src/info/shared.tsx": { "bold or semibold decoration": 1 },
+  "apps/renderer/src/review/HunkHeader.tsx": { "bold or semibold decoration": 1 },
   "apps/renderer/src/panel/BrowserView.tsx": { "looping pulse": 1 },
   "apps/renderer/src/settings/Permissions.tsx": { "Tailwind default shadow (use shadow-menu or shadow-dialog)": 1 },
   "apps/renderer/src/settings/PhoneSettings.tsx": { "uppercase or tracked label": 1 },

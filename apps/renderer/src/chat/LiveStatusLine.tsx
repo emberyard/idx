@@ -3,15 +3,16 @@ import { useEngine } from '../app/engine';
 import { useStopChat } from './stopChat';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { GOAL } from '@idx/protocol/config-goal';
-import { ArrowDown, Check, ChevronRight, Copy, LifeBuoy, Square, X } from 'lucide-react';
+import { ArrowDown, ChevronRight, Copy, LifeBuoy, Square } from 'lucide-react';
 import { createContext, memo, type ReactElement, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { openWork, showAgentRun } from '../agentruns/agentsMemory';
+import { RunMark } from '../agentruns/AgentsRoster';
 import { isActive, type RosterEntry } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
 import type { AgentItem } from '../details/agentFacts';
-import { useInfoTab } from '../info/infoTab';
+import { openTasks, useInfoTab, type InfoTab } from '../info/infoTab';
 import { usePaneCommands } from '../panel/RightPanel';
 import { isShown } from '../panes/paneLayout';
 import { lastUserAt, plainJobName, useBackgroundCount } from './backgroundCount';
@@ -138,22 +139,19 @@ export function ReplyAgents({ items, sessionId }: { items: readonly AgentItem[];
   return rest.length > 0 ? <AgentsBlock items={rest} sessionId={sessionId} /> : null;
 }
 
-/** Is the Details column showing the Helpers list now? Then the block folds its helpers to one line. */
-function useHelpersInDetails(): boolean {
+/** The tab the Details column shows for this chat now, or null when it is not on screen. */
+function useDetailsTab(): InfoTab | null {
   const { layout } = usePaneCommands();
   const open = useIdx((s) => s.rightPanel.open);
-  const tab = useInfoTab((s) => s.tab);
-  return open && tab === 'work' && isShown(layout, 'info');
+  const drawn = useInfoTab((s) => s.drawn);
+  return open && isShown(layout, 'info') ? drawn : null;
 }
+/** Is the Details column showing the Helpers list now? Then the block folds its helpers to one line. */
+const useHelpersInDetails = (): boolean => useDetailsTab() === 'work';
+/** Overview lists the background tasks, so only then does the block fold them. */
+const useTasksInDetails = (): boolean => useDetailsTab() === 'overview';
 
-const MARK = 'inline-flex size-icon-status shrink-0 items-center justify-center';
 const NAME = 'w-54 min-w-0 shrink-0 type-ui text-foreground';
-
-function HelperMark({ entry }: { entry: RosterEntry }) {
-  if (isActive(entry.state)) return <StatusGlyph kind={entry.state === 'needs' ? 'input' : entry.state === 'queued' ? 'idle' : 'running'} label={entry.word} title={entry.word} />;
-  const Icon = entry.state === 'failed' ? X : Check;
-  return <span role="img" aria-label={entry.word} className={MARK}><Icon aria-hidden className={cn('size-icon-status!', entry.state === 'failed' ? 'text-danger' : 'text-muted-foreground')} /></span>;
-}
 
 function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string }) {
   const panes = usePaneCommands();
@@ -162,13 +160,18 @@ function HelperRow({ entry, sessionId }: { entry: RosterEntry; sessionId: string
   return (
     <Button look="row" variant="quiet" size="sm" data-run-row={entry.run?.id ?? entry.key} data-run-state={entry.state} aria-label={AGENT_RUNS.openRun(entry.title)}
       {...(detail ? { 'aria-description': WORDS.work.openHelper(detail) } : {})} onClick={open} className="w-full">
-      <HelperMark entry={entry} />
+      <RunMark state={entry.state} label={entry.word} />
       <Truncate data-run-title className={cn(NAME, 'text-left @max-2xl:w-2/5')} text={entry.title} />
       <Truncate data-run-line className="min-w-0 flex-1 text-left type-meta text-subtle-foreground" text={detail} />
       {entry.ranMs !== null ? <span data-run-time className="shrink-0 text-caption/5 font-normal tabular-nums text-subtle-foreground">{formatDuration(entry.ranMs)}</span> : null}
       <ChevronRight aria-hidden className="size-icon-sm! shrink-0 text-muted-foreground" />
     </Button>
   );
+}
+
+/** One quiet line of the block that opens the Helpers list: its head, or what it folded because Details shows it. */
+function QuietLine({ children, ...rest }: { children: ReactNode; onClick(): void; 'aria-label'?: string } & Record<`data-${string}`, string | undefined>) {
+  return <Button look="flush" variant="quiet" size="sm" {...rest} className="my-0.5 max-w-full self-start">{children}</Button>;
 }
 
 /** "3 helpers, 2 working", their rows, and the finished ones folded into one row when there are many. */
@@ -184,9 +187,7 @@ function Helpers({ sessionId }: { sessionId: string }) {
   const folded = done.length > AGENT_RUNS.doneShownUpTo && !allDone;
   return (
     <div data-working-helpers={rows.length + extra} className="flex min-w-0 flex-col">
-      <Button look="flush" variant="quiet" size="sm" data-live-open aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="my-0.5 self-start">
-        {inDetails ? WORDS.work.inDetails(words) : words}
-      </Button>
+      <QuietLine data-live-open="" aria-label={STEP_ROWS.status.openLabel} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)}>{inDetails ? WORDS.work.inDetails(words) : words}</QuietLine>
       {inDetails ? null : (
         <>
           {(folded ? active : rows).map((e) => <HelperRow key={e.key} entry={e} sessionId={sessionId} />)}
@@ -199,8 +200,18 @@ function Helpers({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** The exact command, whole, with its Copy. */
+export function CommandWell({ command }: { command: string }) {
+  return (
+    <Well flush className="flex min-w-0 items-start gap-1 rounded-md border-separator p-0.5 text-foreground">
+      <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 type-code">{command}</code>
+      <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
+    </Well>
+  );
+}
+
 /** "Stop Tests": the task's own name, spelled as it is, when it is short enough, else just "Stop". */
-const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
+export const stopWords = (title: string): string => (title.length <= CALM_SCREEN.stopNameMax ? WORDS.work.stopTask(title) : BACKGROUND_WORK.stopAsk);
 
 /** One background task: what it is, how long, its exact command on request, and its own Stop (which asks first). */
 function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: string; name: string; now: number }) {
@@ -215,7 +226,7 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
   return (
     <li data-bg-job={task.taskId} className="flex min-w-0 flex-col">
       <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-2">
-        <Button look="row" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="flex-1 basis-54">
+        <Button look="row" variant="quiet" size="sm" data-bg-open aria-label={AGENT_RUNS.openRun(name)} onClick={() => openTasks(panes)} className="flex-1 basis-54">
           <StatusGlyph kind="running" label={BACKGROUND_WORK.running} title={BACKGROUND_WORK.running} />
           <Truncate data-bg-name className={cn(NAME, 'text-left')} text={name} full={command && command !== name ? BACKGROUND_WORK.commandHover(command) : undefined} />
           <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground @max-2xl:invisible">{WORDS.work.inBackground}</span>
@@ -224,14 +235,7 @@ function TaskRow({ task, sessionId, name, now }: { task: TaskPart; sessionId: st
         {command ? <Button size="sm" variant="quiet" look="action" data-bg-command aria-expanded={shown} onClick={() => setShown((v) => !v)}>{shown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button> : null}
         {stoppable ? <Tooltip label={WORDS.work.stopTaskHelp}><Button ref={stop.trigger} size="sm" variant="secondary" look="action" data-bg-stop aria-expanded={stop.asking} onClick={stop.ask}>{stopWords(name)}</Button></Tooltip> : null}
       </div>
-      {shown ? (
-        <div className="py-1 pl-5">
-          <Well flush className="flex min-w-0 items-start gap-1 rounded-md border-separator p-0.5 text-foreground">
-            <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 type-code">{command}</code>
-            <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
-          </Well>
-        </div>
-      ) : null}
+      {shown ? <div className="py-1 pl-5"><CommandWell command={command} /></div> : null}
       {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(name, elapsed)} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
     </li>
   );
@@ -243,14 +247,27 @@ function Tasks({ sessionId }: { sessionId: string }) {
   const messages = useMessageFacts(sessionId);
   const panes = usePaneCommands();
   const tasks = bg.jobs.filter((t) => t.taskType !== 'local_agent');
+  const inDetails = useTasksInDetails();
   const now = useNow(tasks.length + bg.ownRunning.length > 0 ? RENDERER.clockTickMs : 0);
-  if (tasks.length + bg.ownRunning.length === 0) return null;
+  const count = tasks.length + bg.ownRunning.length;
+  if (count === 0) return null;
+  // ticket 2034: what Details shows, the thread folds to one line.
+  if (inDetails) {
+    const what = count > 1 ? CALM_SCREEN.copy.alive(0, count) : tasks[0] ? plainJobName(jobTitle(tasks[0], messages)) : bg.ownRunning[0]!.name;
+    return (
+      <div data-working-tasks data-tasks-folded className="flex min-w-0">
+        <QuietLine onClick={() => openTasks(panes)}>
+          <span className="min-w-0 truncate">{WORDS.work.inDetails(count > 1 ? what : WORDS.work.taskInBackground(what))}</span>
+        </QuietLine>
+      </div>
+    );
+  }
   return (
     <ul data-working-tasks className="flex min-w-0 flex-col">
       {tasks.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} name={plainJobName(jobTitle(t, messages))} now={now} />)}
       {bg.ownRunning.map((p) => (
         <li key={`${p.pid}:${p.startedAt}`} data-chat-agent={p.pid} className="flex min-w-0">
-          <Button look="row" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openWork({ openPanel: (t) => panes.open(t) }, sessionId)} className="w-full">
+          <Button look="row" variant="quiet" size="sm" aria-label={AGENT_RUNS.openRun(p.name)} onClick={() => openTasks(panes)} className="w-full">
             <StatusGlyph kind="running" label={stateWords(p, now)} title={stateWords(p, now)} />
             <Truncate className={cn(NAME, 'text-left')} text={p.name} />
             <span className="min-w-0 flex-1 truncate text-left type-meta text-subtle-foreground">{stateWords(p, now)}</span>

@@ -235,7 +235,8 @@ export interface Actions {
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
   setColumnFit(fit: number): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
-  mentionInComposer(text: string): void;
+  /** `command`: the text is a slash command, so it goes in front of what is already typed. */
+  mentionInComposer(text: string, opts?: { command?: boolean }): void;
   /** Adds files to the composer's attachments (Browser ▸ Attach page screenshot) and focuses it. */
   attachToComposer(paths: string[], skipped?: number): void;
   /** ticket 1879: `text` goes into chat `sessionId`'s message box as a Markdown quote above the caret. */
@@ -2630,7 +2631,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // The box of that chat is on screen first: a quote is taken by the box that holds its chat.
       setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
     },
-    mentionInComposer: (text) => {
+    mentionInComposer: (text, opts) => {
       const owner = viewOwner(get()); // ticket 1962: a popped-out file or changes window fills the box of the chat it came from
       if (owner) {
         void askOwner({ ...owner, text }).then((why) => {
@@ -2642,7 +2643,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
-      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, ...(opts?.command ? { command: true } : {}), nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
     },
     openProjects,
     openHome,

@@ -79,33 +79,25 @@ const more = (): Message[] => [...reply(),
 const part = (id: string) => document.querySelector(`[data-overview-part="${id}"]`);
 
 describe('ticket 1725: Overview', () => {
-  it('opens first, lists what the chat made, its helpers with counts; no zero is printed', async () => {
+  it('opens first, lists what the chat made and its background task; no helper is listed twice', async () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(more()) });
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     const made = part('made')!;
     expect(made.querySelectorAll('[data-overview-output]').length).toBe(3);
     expect(made.querySelector('[data-overview-more="outputs"]')).not.toBeNull();
-    const helpers = part('helpers')!;
-    const counts = helpers.querySelector('[data-overview-counts]')!.textContent!;
-    expect(counts).toMatch(/1 running/);
-    expect(counts).toMatch(/2 done/);
-    expect(counts).toMatch(/1 background task\b/);
-    expect(counts).not.toMatch(/failed|\b0\b/);
+    // ticket 2034: helpers are the Helpers tab's; Overview has the background task with its command and Stop.
+    expect(part('helpers')).toBeNull();
+    expect(part('tasks')!.querySelector('[data-bg-command-text]')).toHaveTextContent('pnpm test');
     expect(part('chats')).toBeNull();
   });
 
-  it('a made file opens in Details; a helper row opens its row in Work; Show all lists every file in place', async () => {
+  it('a made file opens in Details; Show all lists every file in place', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(more()) });
     await user.click(document.querySelector('[data-overview-more="outputs"]')!);
     expect(document.querySelectorAll('[data-overview-output]').length).toBe(5);
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     await user.click(document.querySelector('[data-overview-output]')!);
     expect(detailsMemory.get('s1').active?.kind).toBe('file');
-    const helper = document.querySelector('[data-overview-helper]') as HTMLElement;
-    const key = helper.getAttribute('data-overview-helper')!;
-    await user.click(helper);
-    expect(useInfoTab.getState().tab).toBe('work');
-    expect(useWorkOpen.getState().byChat['s1']).toBe(key);
   });
 
   it('Chats it started lists the workers of a chat that leads them, each opening its chat', async () => {
@@ -126,18 +118,8 @@ describe('ticket 1725: Overview', () => {
     expect(screen.getByTestId('info-overview-empty')).toBeInTheDocument();
     expect(part('made')).toBeNull();
     expect(part('chats')).toBeNull();
-    expect(part('helpers')).toBeNull();
+    expect(part('tasks')).toBeNull();
     expect(calls.every((c) => c === 'board')).toBe(true);
-  });
-
-  it('a failed helper is counted as failed', async () => {
-    const msgs: Message[] = [
-      makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('go')] }),
-      makeMessage({ id: 'a1', role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 'f', name: 'Agent', input: { description: 'Broken audit', subagent_type: 'Explore', prompt: 'p' } }] as never }),
-      makeMessage({ id: 'task:f', role: 'system', ts: 3, parts: [{ type: 'task', taskId: 'k-f', toolUseId: 'f', taskType: 'local_agent', description: 'Broken audit', status: 'failed', background: true, startedAt: NOW - 9 * MIN, endedAt: NOW - 8 * MIN }] as never }),
-    ];
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(msgs) });
-    expect(part('helpers')!.querySelector('[data-overview-counts]')!.textContent).toMatch(/1 failed/);
   });
 
   it('ticket 1871: a working chat with nothing made yet shows its step, never "nothing running"', () => {

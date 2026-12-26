@@ -72,8 +72,7 @@ describe('agents view workers', () => {
     expect(client.calls.find((c) => c.method === 'orchestration.note')?.params).toEqual({ childId: U(1), text: 'check the edge' });
     await user.click(document.querySelector('[data-worker-stop]')!);
     expect(client.calls.find((c) => c.method === 'orchestration.stop')?.params).toEqual({ childId: U(1) });
-    await openMenu(user);
-    await user.click(await screen.findByRole('menuitem', { name: 'Stop all helpers' }));
+    await user.click(screen.getByRole('button', { name: 'Stop helpers' }));
     await user.click(within(screen.getByRole('group', { name: /Stop the 1/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'orchestration.stopAll')?.params).toEqual({ mainId: U(0) });
     await user.click(document.querySelector('[data-worker-rerun]')!);
@@ -101,7 +100,7 @@ describe('agents view workers', () => {
     await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(4));
     expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '2');
     expect(document.querySelector('[data-bg-finished]')).toHaveAttribute('data-bg-finished', '2');
-    expect(document.querySelector('[data-info-background]')).toHaveTextContent('2 helpers working');
+    expect(document.querySelector('[data-info-background]')).toHaveTextContent('4 helpers, 2 working');
     expect(screen.queryByText(CHAT_INFO.work.none)).toBeNull();
   });
   it('IDX-1329: with no agents and no workers the Helpers tab says so once', async () => {

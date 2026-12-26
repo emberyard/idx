@@ -422,6 +422,8 @@ export const WORDS = {
     /** The side panel with a plain terminal; "Terminal" is only the agent's own (the Chat | Terminal switch). */
     shell: 'Shell',
     agentTerminal: 'The agent’s own terminal',
+    /** Files' first view, the whole tree. */
+    allFiles: 'All files',
     chatMenu: 'Chat menu',
     closePanel: 'Close panel',
     openBeside: 'Open beside',
@@ -454,6 +456,7 @@ export const WORDS = {
     showHelp: 'Scroll to the working block',
     /** What the open column shows, the thread folds to one line. */
     inDetails: (what: string): string => `${what} · shown in Details`,
+    taskInBackground: (name: string): string => `${name} in the background`,
     queued: 'Queued: read at the next pause',
     sendsNext: 'Sends next',
     sendNow: 'Send now',
@@ -3422,7 +3425,7 @@ export const PANES = {
   groupMinW: 240,
   groupMinH: 160,
   /** Details is a column beside the chat, this wide until the person drags its left edge (IDX-1403: the owner could not widen it). */
-  detailsWidth: 300,
+  detailsWidth: 400,
   /** The dragged Details width stays inside these (CSS px), on this Mac, for every chat. Double-click the edge for the default. */
   detailsMin: 260,
   detailsMax: 520,
@@ -3625,9 +3628,8 @@ export const CHAT_INFO = {
     stop: 'Stop',
     stopLabel: (name: string): string => `Stop ${name}`,
     helpers: 'Helpers',
-    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Stop all helpers, Follow, Copy this list) and a row's in-place detail. */
+    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Follow, Copy this list) and a row's in-place detail. */
     menu: 'Helper options',
-    stopAll: 'Stop all helpers',
     copyList: 'Copy this list',
     follow: 'Follow the helper that works now',
     detail: {
@@ -3650,18 +3652,18 @@ export const CHAT_INFO = {
     label: 'Overview of this chat',
     made: 'Made in this chat',
     chats: 'Chats it started',
-    helpers: 'Helpers and jobs',
     /** Rows shown per part before its one "Show all" link. */
     rowsMax: 3,
     showAllOutputs: (n: number): string => `Show all (${n})`,
-    showAllWork: (n: number): string => `Show all helpers (${n})`,
-    /** "3 running \u00b7 13 done": a zero part is left out. */
-    counts: (running: number, done: number, failed: number, jobs: number): string => [
-      running > 0 ? `${running} running` : '',
-      done > 0 ? `${done} done` : '',
-      failed > 0 ? `${failed} failed` : '',
-      jobs > 0 ? `${jobs} background task${jobs === 1 ? '' : 's'}` : '',
-    ].filter(Boolean).join(' \u00b7 '),
+    thisChat: 'This chat',
+    wholeChat: 'Whole chat',
+    cost: 'Cost',
+    tasks: (n: number): string => (n === 1 ? 'Background task' : 'Background tasks'),
+    /** The one line for what has no figure and no goal yet: a zero part is never printed. */
+    costNotReported: 'Cost not reported',
+    setGoal: 'Set a goal',
+    /** What "Set a goal" puts in the message box. Nothing is sent. */
+    goalCommand: '/goal ',
     nothing: 'Nothing made, started or running in this chat yet.',
     openRow: (name: string): string => `Open ${name}`,
   },
@@ -3684,11 +3686,11 @@ export const CHAT_INFO = {
     noLimits: 'This account reports no plan limits.',
   },
   contextTab: {
-    windowUsed: (pct: string): string => `${pct} of the window is used`,
+    head: (pct: string, free: string, max: string): string => `${pct} used · ${free} free of ${max}`,
+    offInTools: 'Turn tool servers off in Tools',
     fills: 'What fills the context, biggest first',
     byKind: 'By kind',
     kinds: { memory: 'Memory file', server: 'Tool server', agent: 'Custom agent', skill: 'Skill' } as Readonly<Record<string, string>>,
-    free: (tokens: string): string => `Free: ${tokens}`,
     quietFolder: (folder: string): string => `In ${folder}`,
   },
   /** ticket 1899: the last part of the Context tab. */
@@ -4160,6 +4162,8 @@ export const LAYOUT = {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.375,
     /** ticket 2029: an undragged panel holding one tool and no open file is this wide (px), by the tab asked for; the chat keeps `PANES.chatMin`. */
     drawn: { files: 400, diff: 480, terminal: 460, browser: 480 },
+    /** ticket 2034: Files (or Changes) standing beside Details, both shown, is this wide (px). */
+    besideDetails: 560,
     /** ticket 2018: under this window width Details and the panes take turns in one right column; the one not shown stays open. */
     oneColumnBelow: 1800,
     /**

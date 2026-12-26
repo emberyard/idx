@@ -86,5 +86,16 @@ export function useHasShipBar(sessionId: string): boolean {
   return useSyncExternalStore(subscribe, () => (mounted.get(sessionId) ?? 0) > 0, () => false);
 }
 
+/** The chat header is saying this chat's branch in words, so the Changes row need not (a popped-out window has no header). */
+const named = new Map<string, number>();
+export function registerHeaderBranch(sessionId: string): () => void {
+  named.set(sessionId, (named.get(sessionId) ?? 0) + 1);
+  subs.forEach((s) => s());
+  return () => { named.set(sessionId, Math.max(0, (named.get(sessionId) ?? 1) - 1)); subs.forEach((s) => s()); };
+}
+export function useHasHeaderBranch(sessionId: string): boolean {
+  return useSyncExternalStore(subscribe, () => (named.get(sessionId) ?? 0) > 0, () => false);
+}
+
 /** Tests only. */
-export function resetShipStore(): void { all = {}; mounted.clear(); subs.forEach((s) => s()); }
+export function resetShipStore(): void { all = {}; mounted.clear(); named.clear(); subs.forEach((s) => s()); }

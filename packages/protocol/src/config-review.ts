@@ -433,6 +433,8 @@ export const REVIEW = {
     },
     // ---- 3. the Changes view ----
     scope: { turn: 'This reply', commit: 'Since last commit', chat: 'Whole chat' },
+    scopeLabel: 'Changes scope',
+    fileList: 'Show file list',
     scopeLatestTurn: 'Latest reply',
     scopeTurnPick: (n: number, files: number): string => `Reply ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
     scopeDisabled: { notGit: 'Not a git repository', couldNotCheck: 'Could not check this folder\'s git settings', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },

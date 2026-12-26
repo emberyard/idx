@@ -111,9 +111,15 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const filesWant = usePaneStore((st) => st.filesWant);
   const viewing = usePaneStore((st) => st.viewers > 0);
   // ticket 2029: one tool alone, no file on screen, stands at the width it was drawn at; else it takes its share of the room.
-  const drawn = !viewing && kinds.length <= 1 ? (LAYOUT.rightPanel.drawn as Readonly<Record<string, number>>)[askedTab] : undefined;
+  // ticket 2034: Files is asked for by one tab and shows one of four views; the tree is drawn narrower than the changes. Several tools keep the widest.
+  const savedView = usePaneStore((s) => (paneLayout ? s.filesViews[paneLayout] : undefined));
+  const treeView = savedView === undefined ? askedTab !== 'diff' : savedView === 'files';
+  const drawnOf = (k: string): number | undefined => (LAYOUT.rightPanel.drawn as Readonly<Record<string, number>>)[k === 'files' && !treeView ? 'diff' : k];
+  const tools = kinds.length > 0 ? kinds : [askedTab];
+  const widest = viewing ? 0 : Math.max(0, ...tools.map((k) => drawnOf(k) ?? 0));
+  const drawn = widest === 0 ? undefined : detailsOn && tools.includes('files') ? Math.max(widest, LAYOUT.rightPanel.besideDetails) : widest;
   // A file tree narrower than that takes only what it needs.
-  const panelDefault = drawn !== undefined ? clamp(Math.min(drawn, (onlyFiles && askedTab === 'files' ? filesWant : null) ?? drawn), pb) : undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
+  const panelDefault = drawn !== undefined ? clamp(Math.min(drawn, (onlyFiles && treeView && !detailsOn ? filesWant : null) ?? drawn), pb) : undraggedPaneWidth(windowWidth - beside, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
   useNarrowKeepsChat({

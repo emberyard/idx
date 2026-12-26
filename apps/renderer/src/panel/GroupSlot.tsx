@@ -16,6 +16,8 @@ export interface GroupContextValue {
   closeGroup(emptied?: boolean): void;
   /** ticket 1930: a view of Files kept mounted behind the chosen one: it keeps its state, but nothing on screen may count on it. */
   hidden?: boolean;
+  /** ticket 2034: the group's own expand, for a view that draws its button in its toolbar (Changes). */
+  expand?: { expanded: boolean; blocked: string | null; toggle(): void };
 }
 export const GroupContext = createContext<GroupContextValue | null>(null);
 export const useGroup = (): GroupContextValue | null => useContext(GroupContext);
