@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, PageHeader, Segmented, toast, type MenuEntry } from '../ui';
 import { cn } from '../lib/cn';
 import { usePageColumn } from '../shell/pageFrame';
+import { FoldChevron } from '../ui/Fold';
 import { useAppEntries, useNoTopBar } from '../shell/TopBar';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
@@ -26,8 +27,9 @@ const M = MAC_ACTIVITY.copy;
 const S = ACTIVITY_TABS.sections;
 
 /**
- * ticket 1950: Usage, one page. Plan limits come first and ignore the range (they are live); then what was used, with its range (remembered per
- * window); then Time, folded, over the same range. Each region loads and fails on its own, so one slow or failing call never blanks another.
+ * ticket 1950, 2048: Usage, one page. What each account has left is the page. Everything else is behind the one History row, closed until the person
+ * opens it: what was used, with its range (remembered per window), then Time, folded, over the same range, then what was left at each reset. Nothing
+ * behind the row is asked for while it is closed. Each region loads and fails on its own, so one slow or failing call never blanks another.
  */
 export function ActivityPage() {
   const { ref: columnRef, max: room } = usePageColumn<HTMLDivElement>();
@@ -45,6 +47,7 @@ export function ActivityPage() {
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [timeOpen, setTimeOpen] = useState(region === 'time');
+  const [historyOpen, setHistoryOpen] = useState(region === 'time');
   const { busy, run } = useRecheck();
   const noBar = useNoTopBar();
   const appEntries = useAppEntries();
@@ -52,9 +55,10 @@ export function ActivityPage() {
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
   const reload = (): void => { setAnchor(Date.now()); setNonce((n) => n + 1); };
 
-  // "Time" from the palette and Settings search: open the Time fold and bring it into view.
+  // "Time" from the palette and Settings search: open History at its Time fold and bring it into view.
   useEffect(() => {
     if (region !== 'time') return;
+    setHistoryOpen(true);
     setTimeOpen(true);
     const frame = requestAnimationFrame(() => timeRef.current?.scrollIntoView?.({ block: 'start' }));
     return () => cancelAnimationFrame(frame);
@@ -67,7 +71,7 @@ export function ActivityPage() {
   const [macTick, setMacTick] = useState(0);
   const sync = useResync('mac-activity');
   useEffect(() => {
-    if (!mac) return;
+    if (!mac || !historyOpen) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let last = -1;
@@ -81,7 +85,7 @@ export function ActivityPage() {
     };
     look();
     return () => { live = false; if (timer) clearTimeout(timer); };
-  }, [client, mac, nonce, sync]);
+  }, [client, mac, historyOpen, nonce, sync]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
   // ticket 1575: the two small reads below answer "nothing" on a failure, so after the connection to the host came back they ask again (the tabs do it themselves).
@@ -125,11 +129,15 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'earlier', icon: ArrowLeft, label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
+    // Scheduled has no sidebar icon: it opens from here, from ⌘K and from Settings.
+    { kind: 'item', id: 'scheduled', icon: CalendarClock, label: SCHEDULES.copy.title, onSelect: () => actions.openScheduled() },
+    { kind: 'separator', id: 's-1' },
+    // The period and the filters belong to History, so its two steps and the export of what it lists are here only while they can be seen.
+    ...(historyOpen ? [{ kind: 'item', id: 'earlier', icon: ArrowLeft, label: effectiveRange(filters) === 'week' ? H.stepBackWeek : H.stepBack, disabled: !steppable, onSelect: stepBack },
     { kind: 'item', id: 'later', icon: ArrowRight, label: effectiveRange(filters) === 'week' ? H.stepForwardWeek : H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
     { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', icon: Download, label: H.menu.csv, onSelect: () => exportActivity('csv') },
-    { kind: 'item', id: 'json', icon: Download, label: H.menu.json, onSelect: () => exportActivity('json') },
+    { kind: 'item', id: 'json', icon: Download, label: H.menu.json, onSelect: () => exportActivity('json') }] satisfies MenuEntry[] : []),
     { kind: 'item', id: 'ledger', icon: Download, label: H.menu.ledger, onSelect: () => void client.call('usage.export', {}).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-csv', icon: Download, label: H.menu.timeCsv, onSelect: () => void client.call('time.export', { format: 'csv' }).then((r) => saved(r.path), failed) },
     { kind: 'item', id: 'time-json', icon: Download, label: H.menu.timeJson, onSelect: () => void client.call('time.export', { format: 'json' }).then((r) => saved(r.path), failed) },
@@ -143,11 +151,7 @@ export function ActivityPage() {
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
       <div data-page-column style={{ maxWidth: max }} className={cn('mx-auto min-w-0 px-page-gutter', noBar ? 'pt-4' : 'pt-8', fit)}>
        <PageHeader testId="activity-header" title={H.title} actions={<>
-        {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
         <LimitsHead busy={busy !== null} onRecheck={refreshNow} />
-        <Button variant="secondary" size="sm" data-testid="activity-open-scheduled" onClick={() => actions.openScheduled()}>
-          <CalendarClock aria-hidden />{SCHEDULES.copy.title}
-        </Button>
         <DropdownMenu label={H.title} entries={entries} align="end" width="wide" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
        </>} />
       </div>
@@ -155,27 +159,40 @@ export function ActivityPage() {
         <section aria-label={S.limits} data-testid="activity-section-limits" className="min-w-0">
           <LimitsTab nonce={nonce} />
         </section>
-        <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
-            <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
-          </div>
-          {/* ticket 2023: only what is happening now (switched off, still reading, could not read) stands above the numbers; how they are counted is behind "How this is counted". */}
-          {mac ? <MacScope status={macStatus} /> : null}
-          {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
-          <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null}
-            how={mac ? macHow(macStatus) : null}
-            foot={(
-              <Button size="sm" variant="quiet" aria-expanded={timeOpen} onClick={() => setTimeOpen(!timeOpen)}>
-                <ChevronRight aria-hidden className={cn('transition-quick', timeOpen && 'rotate-90')} />{S.time}
-              </Button>
-            )} />
+        {/* Records being lost is said here, never behind the fold: recording is off, or copying has stopped. */}
+        {status.data === false ? <RecordingOff onTurnedOn={reload} />
+          : <LedgerHealth health={health.data ?? null} now={anchor} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />}
+        <section aria-label={S.history} data-testid="activity-history" className="flex min-w-0 flex-col gap-3">
+          <button type="button" data-testid="activity-history-toggle" aria-label={S.history} aria-description={ACTIVITY_TABS.historyHolds} aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}
+            className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-4 text-left focus-ring-inset state-fill">
+            <FoldChevron open={historyOpen} /><span className="type-verb">{S.history}</span><span className="min-w-0 type-meta text-subtle-foreground">{ACTIVITY_TABS.historyHolds}</span>
+          </button>
+          {historyOpen ? (
+            <div data-testid="activity-history-body" className="flex min-w-0 flex-col gap-3">
+            <section aria-label={S.use} data-testid="activity-section-use" className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
+                <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
+              </div>
+              {/* ticket 2023: only what is happening now (switched off, still reading, could not read) stands above the numbers; how they are counted is behind "How this is counted". */}
+              {mac ? <MacScope status={macStatus} /> : null}
+              {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
+              <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor}
+                how={mac ? macHow(macStatus) : null}
+                foot={(
+                  <Button size="sm" variant="quiet" aria-expanded={timeOpen} onClick={() => setTimeOpen(!timeOpen)}>
+                    <ChevronRight aria-hidden className={cn('transition-quick', timeOpen && 'rotate-90')} />{S.time}
+                  </Button>
+                )} />
+            </section>
+            <section ref={timeRef} aria-label={S.time} data-testid="activity-section-time" className="min-w-0 scroll-mt-4 empty:hidden">
+              {/* Drawn only while open: it asks the host again on every heartbeat. */}
+              {timeOpen ? <TimeRegion from={time.from} to={time.to} nonce={nonce} /> : null}
+            </section>
+            <ResetsLeft nonce={nonce} />
+            </div>
+          ) : null}
         </section>
-        <section ref={timeRef} aria-label={S.time} data-testid="activity-section-time" className="min-w-0 scroll-mt-4 empty:hidden">
-          {/* Drawn only while open: it asks the host again on every heartbeat. */}
-          {timeOpen ? <TimeRegion from={time.from} to={time.to} nonce={nonce} /> : null}
-        </section>
-        <ResetsLeft nonce={nonce} />
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
@@ -183,6 +200,18 @@ export function ActivityPage() {
       </Dialog>
     </div>
   );
+}
+
+/** Nothing new is recorded: said with its one next step. */
+function RecordingOff({ onTurnedOn }: { onTurnedOn: () => void }) {
+  const client = useClient();
+  const [turning, setTurning] = useState(false);
+  const C = H.cost;
+  const turnOn = (): void => {
+    setTurning(true);
+    void client.call('settings.set', { usageTracking: true }).then(() => { setTurning(false); toast({ title: C.turnedOn }); onTurnedOn(); }, () => { setTurning(false); toast({ title: C.turnOnFailed, tone: 'error' }); });
+  };
+  return <p className="flex flex-wrap items-center gap-3 px-4 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>;
 }
 
 /** Rows under a line of their own; nothing when there are none. */

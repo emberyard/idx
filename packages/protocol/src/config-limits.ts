@@ -6,6 +6,8 @@
  * "This week" and "<model>" ("Up to 50% of your weekly limit"). "session" is a banned word in IDX copy, so the five-hour window keeps
  * the name "5-hour window", which is also how Anthropic's help pages describe it ("five-hour limit").
  */
+const REACHED = 'Limit reached';
+
 export const LIMIT_VIEW = {
   /** A reset closer than this reads as a duration ("in 2 h 5 min"); further out it is a clock time with the day ("Fri 03:30"). */
   durationUnderMs: 3 * 60 * 60 * 1000,
@@ -60,7 +62,9 @@ export const LIMIT_VIEW = {
     },
     /** ticket 2019: every limit says what is LEFT, in one way, on every surface: "19% left". The word is always beside the number. */
     figure: (usedPct: number): string => `${Math.max(0, 100 - usedPct)}% left`,
-    reached: 'Limit reached',
+    reached: REACHED,
+    /** ticket 2048: THE one way a limit is said outside a table, on every surface of both apps: the window, then what is left ("5-hour 14% left"; "5-hour: limit reached"). Only the agent's refusal has the colon form: a full reading with no refusal is a figure like any other ("5-hour 0% left"). */
+    named: (window: string, figure: string): string => (figure === REACHED ? `${window}: ${figure.toLowerCase()}` : `${window} ${figure}`),
     /** The one state word of a Low row (amber). A Reached row's figure is `reached`; an OK row has no word. */
     low: 'Running low',
     notReported: 'Not reported',
@@ -143,7 +147,7 @@ export const LIMITS_TABLE = {
     useBefore: 'Use before it resets',
     /** The list at the top of the block. */
     useFirstTitle: 'Use first',
-    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} \u00b7 ${leftPercent}% left \u00b7 resets in ${when}`,
+    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} ${leftPercent}% left \u00b7 resets in ${when}`,
     notReported: 'Not reported',
     payPerUse: 'Pay per use',
     /** ticket 1754: ONE figure convention on every surface: the window, what is LEFT, then the reset as a clock day ("Week 1% left \u00b7 resets Thu 03:10"). */

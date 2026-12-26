@@ -1,12 +1,12 @@
 import { USAGE_ACTIVITY } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { ActivityQuery, ActivityRow } from '@idx/protocol/observability';
-import type { UsageLedgerActivity, UsageLedgerHealth } from '@idx/protocol/schemas';
+import type { UsageLedgerActivity } from '@idx/protocol/schemas';
 import { type ReactNode, useMemo, useState } from 'react';
 import { formatTokens, formatUsd } from '../lib/format';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
-import { Button, Card as KitCard, Segmented, toast, Truncate } from '../ui';
+import { Button, Card as KitCard, Segmented, Truncate } from '../ui';
 import { cliLabel, parseDay, rowName, type ActivityFilters } from '../usage/activityModel';
 import { dayBars } from './costModel';
 import { DataTable, type Column } from './parts';
@@ -16,7 +16,6 @@ import { barShare, cacheShare, coverageOf, ledgerParams, noThreads, numbersOf, t
 import { rangeWords } from './rangeModel';
 import { Cell, Daily, nameCell } from './usageParts';
 import { ProviderMark } from '../ui/ProviderMark';
-import { LedgerHealth } from './LedgerHealth';
 
 const T = ACTIVITY_TABS;
 const A = USAGE_ACTIVITY;
@@ -76,7 +75,7 @@ function Coverage({ data }: { data: UsageLedgerActivity }) {
  * for what it adds up by, and the replies-per-day chart under it. It always shows the last figures: a later answer replaces them, a failed one
  * leaves them with one line.
  */
-export function UsageTab({ filters, set, query, nonce, now, enabled, health, how, foot }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null; health: UsageLedgerHealth | null; /** How Whole Mac figures are counted, when that scope is on. */ how: string | null; /** The Time toggle, on the foot row. */ foot: ReactNode }) {
+export function UsageTab({ filters, set, query, nonce, now, how, foot }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; /** How Whole Mac figures are counted, when that scope is on. */ how: string | null; /** The Time toggle, on the foot row. */ foot: ReactNode }) {
   const client = useClient();
   const actions = useActions();
   const group = filters.group;
@@ -84,7 +83,6 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
   // ticket 1595: ONE question over the per-reply record (each reply counted once): rows, totals, the per-day bars and what the record covers.
   const res = useLive<UsageLedgerActivity>(() => client.call('usage.messages.activity', ledgerParams(query, group, now, A.rowsMax)), [client, key, group, nonce]);
   const [all, setAll] = useState(false);
-  const [turning, setTurning] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const data = res.data;
   const nums = data ? numbersOf(data) : null;
@@ -93,10 +91,6 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
   const filterBy = (r: ActivityRow): void => {
     const v = r.key === '' ? '__none' : r.key;
     set(group === 'cli' ? { cli: [r.key], group: 'chat' } : group === 'account' ? { account: v, group: 'chat' } : group === 'project' ? { project: v, group: 'chat' } : group === 'model' ? { model: v, group: 'chat' } : {});
-  };
-  const turnOn = (): void => {
-    setTurning(true);
-    void client.call('settings.set', { usageTracking: true }).then(() => { setTurning(false); toast({ title: C.turnedOn }); res.retry(); }, () => { setTurning(false); toast({ title: C.turnOnFailed, tone: 'error' }); });
   };
 
   const cols: Column<ActivityRow>[] = [
@@ -129,9 +123,6 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
   return (
     <div data-testid="activity-usage" className="flex min-w-0 flex-col gap-4.5">
       <RefreshLine testId="activity-usage-status" updating={res.updating} failed={res.failed} onRetry={res.retry} />
-      {enabled === false ? (
-        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
-      ) : null}
       {/* ticket 1899: nothing in the period = the one sentence below, not four zeros above it. */}
       {empty ? null : <section aria-label={T.numbers.out} data-testid="activity-numbers" className={cn('grid grid-cols-2 gap-3', priced ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
         <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
@@ -170,8 +161,6 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health, how
       </section>
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
       {data ? <Gaps data={data} /> : null}
-      {/* Says something only when recording is off or copying has stopped: records are being lost, so it is never folded away. */}
-      <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <p className="mr-auto type-meta text-subtle-foreground">
           <span data-testid="activity-cost-line">{data && !empty && !priced ? (data.ledger.planReplies > 0 ? L.costNotOnPlan : C.noneReported) : null}</span>

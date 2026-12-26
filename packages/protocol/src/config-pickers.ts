@@ -25,9 +25,9 @@ export const COMPOSER_PICKERS = {
     continueNothing: 'Send a message first: there is nothing to hand off yet.',
     effortFor: (model: string): string => `Effort for ${model}`,
     effortDefault: 'Default',
-    /** ticket 1804: the model chip while the agent's model list is not read yet: a neutral word, never the agent's own name again. */
-    modelUnreadWord: 'Model',
-    modelUnreadName: 'list not read yet',
+    /** ticket 1804, 2048: a new chat's model chip while the agent's model list is not read yet: what a press does, true whatever the model is. A started chat shows its agent alone. */
+    modelUnreadWord: 'Choose model',
+    modelUnreadName: 'model list not read yet',
     noEffort: 'This model has no effort setting.',
     filterLabel: 'Show models',
     filterAll: 'All',

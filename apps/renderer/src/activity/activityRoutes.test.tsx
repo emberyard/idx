@@ -74,8 +74,8 @@ describe('old Settings links land on the right part of Activity (IDX-1183)', () 
         expect(store.getState(), id).toMatchObject({ view: 'activity', activityRegion: region });
         window.localStorage.clear();
         const { unmount } = renderWithIdx(<ActivityPage />, { client: quiet(), state: { view: 'activity', activityRegion: region } });
-        // ticket 1950: one page, no tabs: "usage" leaves Time folded, "time" opens it.
-        await waitFor(() => expect(screen.getByRole('button', { name: ACTIVITY_TABS.sections.time })).toHaveAttribute('aria-expanded', String(region === 'time')));
+        // ticket 1950: one page, no tabs: "usage" leaves History closed, "time" opens it at Time.
+        await waitFor(() => expect(screen.getByRole('button', { name: ACTIVITY_TABS.sections.history })).toHaveAttribute('aria-expanded', String(region === 'time')));
         if (region === 'time') expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
         unmount();
       }

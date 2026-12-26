@@ -308,7 +308,7 @@ function ActivityIcon({ current }: { current: boolean }) {
   const actions = useActions();
   const low = useLowestAccount();
   const name = shortcutInfo('activity.go').label;
-  const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.window, low.left)}` : name;
+  const label = low ? `${name}, ${SIDEBAR_FOOTER.lowest(low.label, low.words)}` : name;
   return (
     <Tooltip label={label} keys={keysFor('activity.go')}>
       <IconButton label={label} size="xs" variant="quiet" className={footIcon} data-testid="nav-activity" aria-pressed={current} onClick={() => actions.openActivity()}>

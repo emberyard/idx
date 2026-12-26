@@ -47,13 +47,13 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
-    expect(w!.limit.text).toBe(C.limit.left(61, 'This week', when(now + 50 * HOUR)));
+    expect(w!.limit.text).toBe(C.limit.left(61, 'Week', when(now + 50 * HOUR)));
   });
 
   it('a limited row names the window and its reset when known', () => {
     const at = Date.now() + 3 * HOUR;
     const s = limitState(personal, usage('personal', [{ id: 'seven_day', percent: 100, status: 'rejected', resetsAt: at }]), Date.now(), when);
-    expect(s).toMatchObject({ tone: 'limited', text: `Weekly limit reached · resets ${when(at)}` });
+    expect(s).toMatchObject({ tone: 'limited', text: `Week: limit reached · resets ${when(at)}` });
     // Without a reach passed, the usage alone decides (old behaviour kept for callers that have no chat).
     expect(limitState(personal, roomReport, Date.now(), when).tone).toBe('ok');
     // A reach passed explicitly wins over a report that still shows room.
@@ -87,12 +87,12 @@ describe('C: a row never shows room the limit bar denies', () => {
 });
 
 describe('D: Switch agent offers another account of the same agent first', () => {
-  it('roomy account: same agent, not this one, not limited, not pay per use; labelled "Claude · Work · 61% left"', () => {
+  it('roomy account: same agent, not this one, not limited, not pay per use; labelled "Claude · Work · 5-hour 61% left"', () => {
     const now = Date.now();
     const a = [switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined }), switchAccount(work, usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()), now, when)];
     const pick = roomyAccount(a, a[0]);
     expect(pick?.id).toBe('work');
-    expect(suggestedLabel(pick!)).toBe('Claude · Work · 61% left');
+    expect(suggestedLabel(pick!)).toBe('Claude · Work · 5-hour 61% left');
     expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }], Date.now()), now, when)], a[0])).toBeNull();
     const aws = makeProfile({ id: 'aws', label: 'AWS', kind: 'claude-bedrock', metered: true });
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
@@ -140,7 +140,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(screen.getByTestId('limit-line').textContent).toMatch(/^Claude · Personal.*\. Reset time not reported\.$/);
     const btn = screen.getByTestId('limit-continue-account');
     expect(btn.getAttribute('data-suggest')).toBe('work');
-    expect(btn).toHaveTextContent('Continue with Work · 61% left · 5-hour window');
+    expect(btn).toHaveTextContent('Continue with Work · 5-hour 61% left');
     await user.click(screen.getByTestId('limit-more'));
     await user.click(screen.getByRole('menuitem', { name: /^Switch agent/ }));
     const tray = await screen.findByRole('dialog', { name: C.label });

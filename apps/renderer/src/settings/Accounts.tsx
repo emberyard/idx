@@ -16,10 +16,10 @@ import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconBut
 import { InlineEdit } from '../ui/InlineEdit';
 import { openLink } from '../links/openLink';
 import { LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, clockText, stateLabel } from '../accounts/parts';
-import { isPlainWindow, limitColumns } from '../usage/barModel';
+import { limitColumns } from '../usage/barModel';
 import { CREDIT_ROLES, stripAccounts, type StripWindow } from '../usage/stripModel';
 import { useRecheck } from '../usage/UsageBar';
-import { limitAgeText } from '@idx/protocol/limit-view';
+import { limitAgeText, limitWindowShort } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { windowBar } from '../activity/limitsModel';
 import { useNow } from '../lib/useNow';
@@ -435,7 +435,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
 /** The one grid of the table: account, what is left on its plan, the row's action. */
 export const ACCOUNT_GRID = 'grid grid-cols-[minmax(0,1fr)_calc(var(--spacing)*75)_calc(var(--spacing)*20)] items-center gap-x-4';
 
-/** ticket 2036: one line of what the plan has left ("5-hour 54% left · week 60% left"). Bars and reset times are on Usage. Nothing read = said so, never 0. */
+/** ticket 2036: one line of what the plan has left ("5-hour 54% left · Week 60% left"). Bars and reset times are on Usage. Nothing read = said so, never 0. */
 function HealthLine({ account }: { account: Profile }) {
   const usage = useAccountMeta((s) => s.usage[account.id]);
   const details = useAccountMeta((s) => s.details[account.id]);
@@ -459,7 +459,7 @@ function HealthLine({ account }: { account: Profile }) {
     <>
       <Tooltip label={ACCOUNTS.copy.healthTip}>
         <p data-testid="account-health" data-state={worst?.bar.state ?? 'ok'} className={cn('type-meta', worst ? cn('font-medium', limitTextTone(worst.bar.state)) : 'text-muted-foreground')}>
-          {[...bars.map(({ w, bar }) => `${isPlainWindow(w) ? ACCOUNTS.copy.healthNames[w.id] : w.label} ${bar.figure}`), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
+          {[...bars.map(({ w, bar }) => LIMIT_VIEW.copy.named(limitWindowShort(w.id, w.resetsAt), bar.figure)), ...(worst?.bar.word ? [worst.bar.word] : []), ...(age ? [age] : [])].join(' · ')}
         </p>
       </Tooltip>
       {failed ? <p data-testid="usage-failure" className="type-meta text-muted-foreground">{failed}</p> : null}

@@ -127,6 +127,9 @@ const asideWidth = (el: Element): number => width(el) - Array.from(el.querySelec
 
 /** ticket 2035: what gives way when the row cannot hold every word, in this order. The account goes before the model is cut; its mark and the hover still say it. */
 const FOLD_ORDER = ['hint', 'effort', 'account', 'mode'] as const;
+/** Near a plan limit the account's name outlasts the limit's words: a limit with no account beside it says nothing. Its window goes first, then the figure
+ * (the amber and the hover stay). */
+const FOLD_ORDER_NEAR = ['hint', 'effort', 'mode', 'window', 'left', 'account'] as const;
 
 /** Lists on the row (`data-tight`) the words that must go so the model's name is whole. The right cluster is measured at the width it would like to have.
  * False: this row has no right cluster, or no width yet. */
@@ -140,7 +143,8 @@ function foldWords(el: HTMLElement, room: number, gap: number): boolean {
     const kids = Array.from(el.children).filter((c) => getComputedStyle(c).position !== 'absolute').map(width).filter((w) => w > 0);
     return kids.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, kids.length - 1) > room + 0.5;
   };
-  for (let n = 1; n <= FOLD_ORDER.length && over(); n++) el.dataset.tight = FOLD_ORDER.slice(0, n).join(' ');
+  const order: readonly string[] = el.querySelector('[data-picker-left]') ? FOLD_ORDER_NEAR : FOLD_ORDER;
+  for (let n = 1; n <= order.length && over(); n++) el.dataset.tight = order.slice(0, n).join(' ');
   trail.style.removeProperty('flex');
   trail.style.removeProperty('width');
   return true;

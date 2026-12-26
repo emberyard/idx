@@ -80,7 +80,7 @@ export function headroom(account: Pick<Profile, 'kind' | 'provider'>, usage: Acc
   // The window that binds first, named: a nearly full 5-hour window is not hidden behind a roomy week.
   const w = limitView(usage, now).tightest;
   if (!w || w.left === undefined) return ACCOUNTS.info.glance.notReported;
-  return ACCOUNTS.info.glance.left(w.left, w.name);
+  return ACCOUNTS.info.glance.left(w.left, w.short);
 }
 
 /**

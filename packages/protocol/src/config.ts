@@ -496,18 +496,13 @@ export const WORDS = {
     continueAtReset: 'Continue at reset',
     /** The card's one line: "Claude · Personal, 5-hour window. Resets in 2 h 29 min." The window is left out when no agent named it. */
     line: (who: string, window: string | undefined, when: string): string => `${who}${window ? `, ${window.replace(/^This/, 'this')}` : ''}. ${when}.`,
-    /** What is left on an account, with its window: "14% left this week". */
-    leftIn: (left: string, window: string): string => (/^This/.test(window) ? `${left} ${window.replace(/^This/, 'this')}` : `${left} · ${window}`),
     /** The card's menu: the other ways to wait and to go on. */
     more: 'More',
-    /** "Continue with Work · 14% left this week": the caller adds what is left only when that account reported it. */
+    /** "Continue with Work · Week 14% left": the caller adds what is left only when that account reported it. */
     continueWith: (account: string, left: string | undefined): string => `Continue with ${account}${left ? ` · ${left}` : ''}`,
-    roomNow: 'Room now',
-    /** A room line: "Claude · Work 14% left · this week". The caller draws the figure. */
-    roomLeft: (window: string): string => `left · ${window}`,
+    /** New chat, only while the account in the chip runs low: the other account with the most left ("More room on Claude · Work: Week 60% left"). */
+    moreRoom: (account: string, left: string): string => `More room on ${account}: ${left}`,
     notSignedIn: (account: string): string => `${account} not signed in`,
-    /** Under an account in the model list: "5-hour 54% left · week 60% left". */
-    windowLeft: (window: string, left: number): string => `${window} ${left}% left`,
     allInUsage: 'All limits in Usage',
     afterSignIn: 'Limits appear after you sign in',
     reported: (age: string): string => `Reported ${age} ago`,
@@ -14532,8 +14527,6 @@ export const ACCOUNTS = {
     tableLimits: 'Limits',
     allLimits: 'All limits in Usage',
     healthTip: 'Open Usage for resets',
-    /** By window id: only these two go by their column's word; every other window keeps its own name. */
-    healthNames: { five_hour: '5-hour', seven_day: 'week', weekly: 'week' } as Readonly<Record<string, string>>,
     healthAfterSignIn: 'Limits appear after you sign in',
     howToSignIn: 'How to sign in',
     /** Antigravity does not say whether it is signed in until it is started. */
@@ -14739,8 +14732,8 @@ export const ACCOUNTS = {
       heading: 'Connected accounts at a glance',
       payPerToken: 'Pay per token',
       notReported: 'Not reported',
-      /** The window that binds first, named ("This week: 19% left", "5-hour window: 4% left"). */
-      left: (percent: number, window: string) => `${window}: ${percent}% left`,
+      /** The window that binds first, named ("Week 19% left", "5-hour 4% left"). */
+      left: (percent: number, window: string) => `${window} ${percent}% left`,
       sharesWith: (other: string) => `shares usage with ${other}`,
       defaultFor: (agent: string) => `default for ${agent} chats`,
     },
@@ -17739,10 +17732,10 @@ export const MODEL_SWITCHER = {
      * A pay-per-use account: "Pay per use". Nothing known: no line. A mark only for a state that matters (near the limit, at the limit).
      */
     limit: {
-      /** `window` is the window's one name from the limit view ("This week", "5-hour window", "Fable this week"). */
-      left: (pct: number, window: string, when: string | null) => `${window}: ${pct}% left${when ? ` \u00B7 resets ${when}` : ''}`,
-      /** IDX-1340: the window by name ("Weekly limit reached"), and the reset or that none was reported. */
-      limited: (when: string | null, window?: string) => `${window ? `${window} limit reached` : 'Limit reached'} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
+      /** `window` is the window's short name from the limit view ("Week", "5-hour", "Week · Fable"). */
+      left: (pct: number, window: string, when: string | null) => `${window} ${pct}% left${when ? ` \u00B7 resets ${when}` : ''}`,
+      /** The refusal as `LIMIT_VIEW.copy.named` says it ("5-hour: limit reached"; no window known: "Limit reached"), and the reset or that none was reported. */
+      limited: (when: string | null, said = 'Limit reached') => `${said} \u00B7 ${when ? `resets ${when}` : 'reset time not reported'}`,
       limitedNoTime: 'Limit reached \u00B7 reset time not reported',
       payPerUse: 'Pay per use',
     },
@@ -17971,8 +17964,8 @@ export const SIDEBAR_FOOTER = {
   settings: 'Settings', insights: 'Usage and activity',
   /** The settings tooltip names the build: "Settings · Nightly · 11:52". */
   settingsWithBuild: (build: string): string => `Settings \u00b7 ${build}`,
-  /** The usage tooltip while an account is nearly out, naming its window: "Personal · weekly · 0% left" (a weekly and a 5-hour limit both read "0% left" otherwise). */
-  lowest: (account: string, window: string, left: number): string => `${account} \u00b7 ${window ? `${window.charAt(0).toLowerCase()}${window.slice(1)} \u00b7 ` : ''}${left}% left`,
+  /** The usage tooltip while an account is nearly out: the account, then its limit as `LIMIT_VIEW.copy.named` says it ("Personal · Week 9% left"). */
+  lowest: (account: string, limit: string): string => `${account} \u00b7 ${limit}`,
 } as const;
 
 export const USAGE_STRIP = {

@@ -188,20 +188,19 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
   expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
   // the count says what it counts, and the list has a height cap that does not need the whole screen.
-  expect(screen.getByTestId('palette-count')).toHaveTextContent(/^6 chats · 4 projects · 6 commands$/);
+  expect(screen.getByTestId('palette-count')).toHaveTextContent(/^4 chats · 3 projects · 4 commands$/);
   expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(56vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
-  // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
+  // one Recent chats group, capped, ending in one line: All chats (ticket 2048; the Chats filter is a Tab away).
   const chats = screen.getByRole('group', { name: 'Recent chats' });
   const chatRows = within(chats).getAllByRole('option');
-  expect(chatRows).toHaveLength(8);
-  expect(chatRows[6]).toHaveTextContent('Show 294 more');
-  expect(chatRows[7]).toHaveTextContent('All chats');
+  expect(chatRows).toHaveLength(5);
+  expect(chatRows[4]).toHaveTextContent('All chats');
   // same-titled chats carry a time: each row's age, in the sidebar's form (no second, absolute time beside it)
-  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(6);
+  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(4);
   expect(chats).not.toHaveTextContent('Today');
-  await user.click(chatRows[6]!);
+  await user.keyboard('{Tab}');
   expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveFocus();
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();

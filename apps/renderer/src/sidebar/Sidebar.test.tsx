@@ -315,13 +315,13 @@ describe('IDX-1259: no status strip; the Activity icon carries the limit warning
     const dot = screen.getByTestId('nav-activity').querySelector<HTMLElement>('[data-limit-dot]');
     expect(dot).not.toBeNull();
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Usage, Claude · weekly · 20% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · Week 20% left')).toBeInTheDocument();
   });
   it('ticket 1352: the tooltip names the window, so a weekly and a 5-hour limit never read alike', async () => {
     useAccountMeta.setState({ usage: { a: { accountId: 'a', current: 'five_hour', updatedAt: Date.now(), windows: [{ id: 'five_hour', percent: 100, resetsAt: Date.now() + 3_600_000 }] } } as never });
     const { user } = renderWithIdx(<Sidebar />, { state: { ...base, profiles, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     await user.hover(screen.getByTestId('nav-activity'));
-    expect(await screen.findByText('Usage, Claude · 5-hour · 0% left')).toBeInTheDocument();
+    expect(await screen.findByText('Usage, Claude · 5-hour 0% left')).toBeInTheDocument();
   });
   it('no dot at 30% left or more', () => {
     useAccountMeta.setState({ usage: use(70) });
