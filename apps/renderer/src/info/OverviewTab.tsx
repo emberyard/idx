@@ -144,7 +144,7 @@ function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: read
             <li key={r.path}>
               <Row title={path} titleFull={`${path}${shown.hover ? ` \u00b7 ${shown.hover}` : ''}`} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
                 meta={<span className="type-meta tabular-nums text-subtle-foreground">{[O.kinds[r.kind], who, full && r.at !== null ? compactTime(r.at, now).replace(/^Today /, '') : null].filter(Boolean).join(' \u00b7 ')}</span>}
-                onClick={() => onOpen(r.path)} className="-mx-2" controlProps={{ className: 'font-mono', 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
+                onClick={() => onOpen(r.path)} className="-mx-2" controlProps={{ className: 'font-mono [&_[data-row-title]]:text-meta', 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
             </li>
           );
         })}
