@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { ChatView } from '../app/ChatView';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { KeyHint } from '../approval/parts';
-import { useBranchBadge } from '../chat/branchBadge';
+import { useShownBranch } from '../composer/ContextStrip';
 import { cn } from '../lib/cn';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
@@ -56,7 +56,7 @@ export function SheetHeader({ children }: { children: ReactNode }) {
 function ReaderHead({ sessionId, projectId, title, review, onOpen, onReviewed }: { sessionId: string; projectId: string; title: string; review: boolean; onOpen(): void; onReviewed(): void }) {
   const state = stateOf(useChatAttention(sessionId));
   const place = usePlace(projectId);
-  const branch = useBranchBadge(sessionId)?.branch;
+  const branch = useShownBranch(sessionId)?.chip;
   // A finished result says so by its button; the pill is for a chat that waits, works or failed.
   const pill = review || state === 'reply' ? 'quiet' : state;
   return (

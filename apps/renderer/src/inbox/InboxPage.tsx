@@ -23,8 +23,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { usePrefs } from '../theme/prefs';
-import { Button, IconButton, Row, Tooltip } from '../ui';
-import { BARE_BUTTON } from '../ui/cardButton';
+import { IconButton, Row, Tooltip } from '../ui';
 import { landOn } from '../work/review';
 import { useReviewRows } from '../work/useReviewRows';
 import { byVerdict, useReviewResults } from '../work/verdicts';
@@ -199,7 +198,7 @@ function DoneGroup({ rows, now, picked, onPick, onClose, head = true }: { rows: 
   if (rows.length === 0) return null;
   return (
     <section aria-label={W.reviewedToday} data-testid="inbox-col-done" className="flex min-w-0 flex-col">
-      {head ? <GroupHead id="done" label={W.reviewedToday} count={rows.length}><Button size="sm" variant="quiet" className={BARE_BUTTON} data-testid="inbox-done-less" onClick={onClose}>{C.less}</Button></GroupHead> : null}
+      {head ? <GroupHead id="done" label={W.reviewedToday} count={rows.length} onFold={onClose} /> : null}
       <ul className="flex flex-col">{rows.map((r) => <DoneRow key={r.session.id} row={r} now={now} selected={picked === r.session.id} onPick={onPick} />)}</ul>
     </section>
   );
@@ -214,7 +213,7 @@ function ListHead({ page, listPx }: { page: RefObject<HTMLElement | null>; listP
   // The header leaves room for the window's buttons when the sidebar is away: the list's edge is measured from where the words start.
   useLayoutEffect(() => { if (slot && page.current) setInset(Math.round(slot.getBoundingClientRect().left - page.current.getBoundingClientRect().left)); });
   return (
-    <div data-testid="inbox-header" style={listPx === null ? undefined : { width: Math.max(0, listPx - inset) }} className={cn('flex min-w-0 items-center self-stretch', listPx === null ? 'flex-1' : 'shrink-0 pr-4')}>
+    <div data-testid="inbox-header" style={listPx === null ? undefined : { width: Math.max(0, listPx - inset) }} className={cn('flex min-w-0 items-center self-stretch', listPx === null ? 'flex-1 pr-2' : 'shrink-0 pr-4')}>
       <h1 className="min-w-0 flex-1 truncate chat-title text-foreground">{C.title}</h1>
       <Tooltip label={W.keysHelp} side="bottom"><IconButton size="sm" variant="quiet" className="app-no-drag" label={W.keysHelp} data-testid="inbox-keys" onClick={() => openShortcutsGuide()}><CircleHelp aria-hidden /></IconButton></Tooltip>
     </div>

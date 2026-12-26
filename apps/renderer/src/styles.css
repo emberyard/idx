@@ -355,14 +355,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 .idx-tab {
   position: relative;
 }
-/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the words of the mode (its icon stays, with its tooltip).
-   The model's name shrinks with an ellipsis and is never hidden. */
+/* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the account, the words of the mode (its icon
+   stays, with its tooltip). `data-tight` lists what gave way (toolbarFit.ts measures it). The model's name goes last: it is cut in the middle, never hidden. */
 [data-composer-row] { container-type: inline-size; }
 @container (max-width: 38.75rem) { [data-composer-hint] { display: none; } }
 @container (max-width: 33.75rem) { [data-picker-effort] { display: none; } }
 [data-picker="mode"] [data-mode-glyph] { display: none; }
 [data-picker="mode"][data-icon-only] [data-mode-glyph] { display: block; }
-@container (max-width: 29.375rem) { [data-picker="mode"] [data-picker-label] { display: none; } [data-picker="mode"] [data-mode-glyph] { display: block; } }
+[data-tight~="hint"] [data-composer-hint], [data-tight~="effort"] [data-picker-effort], [data-tight~="account"] [data-picker-account-words] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-picker-label] { display: none; }
+[data-tight~="mode"] [data-picker="mode"] [data-mode-glyph] { display: block; }
 /* Empty states inside a group: 16 px of padding, wrapped inside the group; under 280 px wide only the icon and the action show. */
 [data-pane-body] { container-type: inline-size; }
 [data-pane-body] { overflow-y: auto; }

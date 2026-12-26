@@ -9,6 +9,7 @@ import { openOnReview, useAnswerFlow } from '../approval/useAnswerFlow';
 import { guardKeyboard, useArmed, type useSwapGuard } from '../chat/cardFocus';
 import { str } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
+import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { Button, Tooltip } from '../ui';
 import { decisionOfTarget, useAnswered } from './answered';
@@ -77,7 +78,7 @@ export function RowAnswer({ permission, can, alone, on, disarmed, swap, look, on
     <>
       {alone ? deny : null}
       {can === 'allow' ? <Button size="sm" variant="secondary" className={look} data-testid="approval-allow" onClick={press('allow')}>{flow.tier === 'medium' ? W.allowStep : W.allow}</Button>
-        : can === 'review' ? <Tooltip label={W.reviewHelp}><Button size="sm" variant="danger" className={look} data-testid="home-answer" onClick={whole}>{W.review}</Button></Tooltip>
+        : can === 'review' ? <Tooltip label={W.reviewHelp}><Button size="sm" variant="danger" className={cn(look, 'border-danger')} data-testid="home-answer" onClick={whole}>{W.review}</Button></Tooltip>
         : <Button size="sm" variant="secondary" className={look} data-testid="home-answer" onClick={whole}>{WORDS.inbox.answer}</Button>}
     </>
   );

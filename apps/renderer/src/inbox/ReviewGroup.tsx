@@ -14,7 +14,7 @@ import { BARE_BUTTON } from '../ui/cardButton';
 import { type ReviewRow, useReview } from '../work/review';
 import { checkedOf, type Checked, verdictOf } from '../work/verdicts';
 import { ReadyRow } from './DoneRow';
-import { GroupHead, InboxRow, Joined, RowLine, rowTitle, usePlace } from './InboxRow';
+import { GroupHead, InboxRow, rowTitle, usePlace } from './InboxRow';
 
 const C = WORK_COLUMN.copy;
 const CHECK_ICON = { pass: CircleCheck, fail: CircleAlert, open: CircleDashed, none: null } as const;
@@ -39,14 +39,12 @@ function ReviewLine({ row, result, now, selected, onPick }: { row: ReviewRow; re
   const draft = useReview((s) => s.unsent.includes(id));
   const verdict = verdictOf(result);
   const checked = checkedOf(result);
-  // ticket 1960: a second line only where there is something to say: words left in its box, what it asks or left undone, what still runs behind it.
-  const said = [draft ? WORDS.inbox.draft : null, verdict && !verdict.failed ? verdict.line : null, running > 0 ? C.row.running(running) : null].filter(Boolean);
+  // ticket 1960, 2035: words left in its box, what it asks or left undone, what still runs behind it: the row is one line, so its hover says them.
+  const said = [draft ? WORDS.inbox.draft : null, verdict && !verdict.failed ? verdict.line : null, running > 0 ? C.row.running(running) : null];
   return (
     <li data-testid="inbox-review-row" data-session={id} data-active={selected || undefined}>
       <InboxRow testId="inbox-review-line" sessionId={id} mark={<RowMark kind="unread" label={C.review} />} title={name} after={place} selected={selected} roomy
-        hover={[name, place, plainWhen(row.at, now), result?.spokenSummary].filter(Boolean).join(' · ')} end={checked ? <CheckWord c={checked} /> : null} onPick={(key) => onPick(id, key)}>
-        {said.length > 0 ? <RowLine testId="row-outcome"><Joined parts={said} /></RowLine> : undefined}
-      </InboxRow>
+        hover={[name, place, plainWhen(row.at, now), ...said, result?.spokenSummary].filter(Boolean).join(' · ')} end={checked ? <CheckWord c={checked} /> : null} onPick={(key) => onPick(id, key)} />
     </li>
   );
 }

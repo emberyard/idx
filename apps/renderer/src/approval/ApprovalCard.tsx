@@ -108,7 +108,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const keysLive = useKeysLive(active);
   const words = useBoxHasWords(permission.sessionId, onBox);
   // ticket 2035: beside the Inbox list the page's own keys answer the picked request, so the card shows those.
-  const shown = useChatScope()?.reader === true ? HOME_PAGE.cardKeys : KEYS;
+  const reader = useChatScope()?.reader === true;
+  const shown = reader ? HOME_PAGE.cardKeys : KEYS;
 
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
@@ -208,7 +209,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const answers = state === 'confirm' ? (
     <Tooltip label={confirmWord(permission, steps)} keys={shown.allow}><Button size={size} variant="primary" data-testid="approval-allow" data-arming={flow.arming || undefined} disabled={resuming} onClick={send('allow')}>{confirmWord(permission, steps)} <KeyHint keys={shown.allow} tone="on-primary" /></Button></Tooltip>
   ) : state === 'review' ? (
-    <HoldAllow armed={armed} disabled={resuming} size={size} onDone={flow.holdDone} />
+    <HoldAllow armed={armed} disabled={resuming} size={size} onDone={flow.holdDone} {...(reader ? { keys: null } : {})} />
   ) : state === 'always' ? (
     <Button size={size} variant="primary" data-testid="approval-always-grant" data-arming={flow.arming || undefined} onClick={guardKeyboard(armed, flow.grantAlways)}>{WORDS.always.grant}</Button>
   ) : state === 'undo' ? (

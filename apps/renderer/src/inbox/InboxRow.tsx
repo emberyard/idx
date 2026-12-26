@@ -106,12 +106,12 @@ export function Joined({ parts }: { parts: readonly (ReactNode | null | undefine
   return <>{kept.map((p, i) => <span key={i}>{i > 0 ? ' · ' : null}{p}</span>)}</>;
 }
 
-/** A group's head: its name, how many, and what can be done with all of them. */
-export function GroupHead({ id, label, count, children }: { id: string; label: string; count: number; children?: ReactNode }) {
+/** A group's head: its name, how many, and what can be done with all of them. With `onFold` a press on the name folds the group away again. */
+export function GroupHead({ id, label, count, onFold, children }: { id: string; label: string; count: number; onFold?: () => void; children?: ReactNode }) {
   return (
     <div className="flex min-h-7.5 items-center gap-2 pl-2">
       <h2 data-testid={`home-head-${id}`} className="flex items-baseline gap-2 group-label text-subtle-foreground">
-        <span className="group-title text-foreground">{label}</span><span data-testid={`home-count-${id}`} className="font-normal tabular-nums">{count}</span>
+        {onFold ? <Tooltip label={C.less}><TextLink tone="inherit" data-testid={`home-fold-${id}`} aria-expanded onClick={onFold} className="my-0 group-title text-foreground no-underline">{label}</TextLink></Tooltip> : <span className="group-title text-foreground">{label}</span>}<span data-testid={`home-count-${id}`} className="font-normal tabular-nums">{count}</span>
       </h2>
       <span className="ml-auto flex items-center gap-2">{children}</span>
     </div>
