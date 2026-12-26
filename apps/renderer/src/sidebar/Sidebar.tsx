@@ -228,7 +228,7 @@ function RowsBelow({ scrollers }: { scrollers: React.RefObject<HTMLDivElement | 
       <Row variant="list" size="sm" title={needs ? `${rows} ·` : rows!} leading={<ArrowDown aria-hidden className="size-icon-status" />}
         {...(needs ? { titleEnd: <span className="sidebar-state ml-1 text-attn-text">{needs}</span> } : {})}
         onClick={onward}
-        controlProps={{ className: 'pl-6 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
+        controlProps={{ className: '[&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
     </div>
   );
 }
