@@ -1,7 +1,7 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { LayoutAnimation, RefreshControl, SectionList, StyleSheet, useWindowDimensions, View, type CellRendererProps, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { allowStep, allowWordFor, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, rpcReason, stackAnswers, swipeApprovable, unbrokenWords, chatLimitView, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, WORDS } from '@idx/protocol/config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
@@ -128,12 +128,48 @@ function useOffersAllow(requestId: string | undefined, onScreen: boolean): void 
     if (requestId && onScreen) useCards.setState((x) => ({ seen: { ...x.seen, [requestId]: true } }));
   }, [requestId, onScreen]);
 }
-/** A card counts as on the screen only when the whole of it has been there for a moment: one flung past is not read. */
-const ON_SCREEN = { itemVisiblePercentThreshold: 100, minimumViewTime: PHONE_INBOX.seenAfterMs };
-const takeInView = ({ viewableItems }: { viewableItems: ReadonlyArray<{ item: unknown }> }): void => {
-  const cards = viewableItems.map((v) => v.item as Partial<Item> | undefined).filter((x) => x?.t === 'needs');
-  useCards.setState({ inView: new Set(cards.map((x) => x!.id!)) });
-};
+/**
+ * Which cards are on the screen: the whole of the card, between the top of the list and the top of the dock (the list runs under the dock, so the list's own
+ * count of what is visible would take a card behind it), and for a moment: one flung past is not read. A card whose place is not known does not count.
+ */
+export function cardsInView() {
+  const places = new Map<string, { y: number; height: number }>();
+  const since = new Map<string, number>();
+  let top = 0;
+  let room = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const look = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    const now = Date.now();
+    for (const [id, p] of places) {
+      if (p.height > 0 && p.y >= top && p.y + p.height <= top + room) { if (!since.has(id)) since.set(id, now); } else since.delete(id);
+    }
+    for (const id of since.keys()) if (!places.has(id)) since.delete(id);
+    const inView = [...since].filter(([, at]) => now - at >= PHONE_INBOX.seenAfterMs).map(([id]) => id);
+    const was = useCards.getState().inView;
+    if (inView.length !== was.size || inView.some((id) => !was.has(id))) useCards.setState({ inView: new Set(inView) });
+    const next = [...since.values()].filter((at) => now - at < PHONE_INBOX.seenAfterMs);
+    if (next.length > 0) timer = setTimeout(look, Math.min(...next) + PHONE_INBOX.seenAfterMs - now);
+  };
+  return {
+    /** `y` = how far the list is scrolled. */
+    scrolled: (y: number): void => { top = y; look(); },
+    /** The height a card can be read in: the list's, less what the dock covers. */
+    sized: (height: number): void => { room = height; look(); },
+    placed: (id: string, place: { y: number; height: number } | null): void => { if (place) places.set(id, place); else places.delete(id); look(); },
+    stop: (): void => { if (timer) clearTimeout(timer); timer = null; since.clear(); useCards.setState({ inView: new Set() }); },
+  };
+}
+const InView = createContext<ReturnType<typeof cardsInView> | null>(null);
+/** One cell of the list. A request's cell says where it stands in the list, and that it is gone. */
+function Cell({ item, onLayout, children, style, onFocusCapture }: CellRendererProps<unknown>) {
+  const view = useContext(InView);
+  const card = item as Partial<Item> | undefined;
+  const id = card?.t === 'needs' ? card.id : undefined;
+  useEffect(() => () => { if (id) view?.placed(id, null); }, [view, id]);
+  return <View style={style} onFocusCapture={onFocusCapture} onLayout={(e) => { onLayout?.(e); if (id) view?.placed(id, e.nativeEvent.layout); }}>{children}</View>;
+}
 
 /** What the rows can do. One object per connection, so a row is only drawn again when its own chat changed. */
 interface Acts {
@@ -353,7 +389,7 @@ function ConfirmSheet({ id, p, online, onClose, onAllow, onDeny }: { id: string;
         <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]}>{what}</T>
         {reason ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{reason}</T> : null}
       </View>
-      <View style={[st.command, { backgroundColor: c.well }]}><Command text={command} drawn={drawnCommand(command)} testID="inbox-confirm-command" /></View>
+      <View style={[st.command, { backgroundColor: c.background }]}><Command text={command} drawn={drawnCommand(command)} testID="inbox-confirm-command" /></View>
     </Sheet>
   );
 }
@@ -469,8 +505,9 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   useEffect(() => { if (conn) bindAllowSender((item) => sendArmedAllow(conn, item)); }, [conn]);
   useNoteFades(front);
+  const [view] = useState(cardsInView);
   // A list drawn again says afresh what is on its screen.
-  useEffect(() => () => useCards.setState({ inView: new Set() }), []);
+  useEffect(() => view.stop, [view]);
 
   const act = useMemo((): Acts => {
     const answer = (id: string, permissionId: string): void => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny' }); };
@@ -541,10 +578,11 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const rest = useRef<number | null>(null);
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
+    view.scrolled(y);
     rest.current ??= y;
     const next = y - Math.min(rest.current, 0) > DOWN_PT;
     setDown((cur) => (cur === next ? cur : next));
-  }, []);
+  }, [view]);
 
   const renderItem = useCallback(({ item }: { item: Item }) => {
     switch (item.t) {
@@ -598,19 +636,23 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
 
   // The dock is the way to Chats, so it is always there.
   const dock = useDockRoom(true, inset);
+  const [listHeight, setListHeight] = useState(0);
+  useEffect(() => { view.sized(listHeight - dock.height); }, [view, listHeight, dock.height]);
   return (
     <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
       <View style={s.grow}>
       {firstRun ? title : null}
+      <InView.Provider value={view}>
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="never"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top}
-        viewabilityConfig={ON_SCREEN} onViewableItemsChanged={takeInView}
+        CellRendererComponent={Cell} onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}
         contentContainerStyle={[st.list, { paddingBottom: dock.listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
+      </InView.Provider>
       {/* The toasts float over the list, just above the New chat field, so a row never jumps while one is up. */}
       <View style={[st.toasts, { bottom: dock.height + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />

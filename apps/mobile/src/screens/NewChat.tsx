@@ -333,7 +333,7 @@ const ROW_CHEVRON = SPACE.md + SPACE.xs / 2;
 
 /**
  * The box of New chat. It holds the words, the pictures and the voice note itself, so a letter typed here draws nothing else on the page. What was typed is
- * kept: Cancel, a swipe down or a restart loses nothing.
+ * kept: Back, a swipe back or a restart loses nothing.
  */
 function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onStart }: {
   conn: Connection; agent: PhoneKind | null; ready: boolean; starting: boolean; /** Why the last start did not work. */ error: string | null; /** Opens already recording. */ record: boolean; autoFocus: boolean;

@@ -354,6 +354,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   );
 
   const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
+  // Nothing to search yet (as drawn); a search opened from the Inbox still has its field.
+  const searchable = !firstRun || searching;
   // The dock is the way to the Inbox, so it stays when the Mac is away. A search has Cancel in its place.
   const showBar = !query;
   const dock = useDockRoom(showBar, inset);
@@ -362,10 +364,10 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
       <View style={st.grow}>
         <ScrollView ref={viewport} style={st.grow} testID="chats-list" contentContainerStyle={[st.list, { paddingBottom: dock.listEnd }]} contentInsetAdjustmentBehavior="never"
           // The field stays in view while the list scrolls.
-          stickyHeaderIndices={[searching ? 0 : 1]} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          stickyHeaderIndices={searchable ? [searching ? 0 : 1] : []} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="chats-refresh" /> : undefined}>
           {searching ? null : <RootTitle title={GLOSSARY.chats} right={<HeadButton icon="gear" label={PHONE_REMOTE.v2.settings.title} testID="tab-settings" onPress={() => go({ name: 'settings' })} />} />}
-          <SearchRow searching={searching} />
+          {searchable ? <SearchRow searching={searching} /> : null}
           <MacLine />
           {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void pairAgain(origin); }} onOpen={() => go({ name: 'settings' })} />}
           {!loaded ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="chats-loading" rows={4} />)

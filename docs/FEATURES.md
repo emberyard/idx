@@ -956,9 +956,9 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Inbox tab | Needs you, To review and Working, nothing else; empty says Nothing needs you; New chat field at the foot | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
+| Inbox tab | Needs you, To review and Working, nothing else; every waiting request is a card with its whole command; empty says Nothing needs you | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
 | Chats tab | Search (names and message text), recent chats with one mark each, projects and chats with no project | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1942 |
-| Bottom tab bar | Chats, Inbox (needs-you count), Settings; opens on the tab used last | ✅ done | apps/mobile/src/TabBar.tsx | IDX-1942 |
+| Dock | At the foot of Chats and Inbox: the other page (the Inbox with its needs-you count), New chat and speak; opens on the page used last. Search and Settings are header buttons | ✅ done | apps/mobile/src/NewChatDock.tsx | IDX-2037 |
 | Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
 | Swipe on Inbox row | Skip moves a waiting request to the end; Done marks a result; Later hides a working chat until it replies; a swipe never approves | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
 | Later fold | Chats put off for later, folded at the foot of Chats and of a project, each with Show now | ✅ done | apps/mobile/src/screens/PutAway.tsx | IDX-1943 |
