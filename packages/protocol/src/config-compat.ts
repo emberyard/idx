@@ -76,17 +76,17 @@ export const PHONE_COMPAT = {
     // IDX-1530: the chat sheet asks for a fresh reading of its Claude account. An older Mac does not list it; the sheet shows the figures it has, with their age.
     { id: 'usage.fresh', since: '0.1.101', methods: ['usage.recheck'] },
     // IDX-1689: change the model of a started chat from the phone. An older Mac refuses the call; the phone shows the model as text.
-    { id: 'chat.model', since: '0.1.102', methods: ['session.setModel'] },
+    { id: 'chat.model', since: '0.1.101', methods: ['session.setModel'] },
     // Ticket 1874: `session.send` takes the sender's `clientId`, so a send repeated after a dropped socket is one message. An older Mac drops the field.
     { id: 'send.clientId', since: '0.1.102', methods: [] },
     // Ticket 1920: Resume of a paused message takes its words and pictures from the Mac's own copy. An older Mac would send the words alone.
     { id: 'paused.pictures', since: '0.1.102', methods: [] },
     // IDX-1899: a phone that lists this gets the end of long tool outputs and asks for the rest on tap. An older Mac sends whole outputs, an older phone gets them.
-    { id: 'output.tail', since: '0.1.102', methods: ['session.toolOutput'] },
+    { id: 'output.tail', since: '0.1.101', methods: ['session.toolOutput'] },
     // Ticket 1904: which chat works for which lead. An older Mac does not list it; every chat is then a chat of its own.
-    { id: 'orchestration.links', since: '0.1.102', methods: ['orchestration.links'] },
+    { id: 'orchestration.links', since: '0.1.101', methods: ['orchestration.links'] },
     // ticket 1918: looking at a finished reply only clears its unread mark. An older Mac does not list it; the phone then leaves the mark.
-    { id: 'attention.seen', since: '0.1.103', methods: ['attention.seen'] },
+    { id: 'attention.seen', since: '0.1.101', methods: ['attention.seen'] },
     // IDX-2057: favourite models and uncensored marks. An older Mac does not list it; the phone shows the lists without stars and says why.
     { id: 'model.picks', since: '0.1.102', methods: ['modelPicks.get', 'modelPicks.setStar', 'modelPicks.setMark'] },
   ],
