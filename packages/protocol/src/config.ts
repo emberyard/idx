@@ -17721,7 +17721,6 @@ export const MODEL_SWITCHER = {
     effortDefaultHelp: 'The agent decides',
     noOptions: 'Nothing to set for this model.',
     optionsLater: 'Options show once this agent lists the model.',
-    otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
     /** ticket 1697: the Agent switch (one button per agent on this Mac), the chip's agent name, and Continue in another agent. */
     agentSwitch: { label: 'Agent', hint: 'Choose the agent first, then its model.' },
     chipAgentSeparator: ' \u00b7 ',
@@ -17748,20 +17747,6 @@ export const MODEL_SWITCHER = {
       notReady: (cli: string) => `${cli} is not set up on this Mac`,
       nothingYet: 'Nothing said in this chat yet',
       running: 'Wait for the current reply',
-    },
-    confirm: {
-      title: (cli: string, model: string) => `Continue in ${cli} · ${model}?`,
-      what: (cli: string) => `This chat goes on in ${cli}, in the same place. The conversation so far travels with your next message, out of sight; the chat shows one line where it switched.`,
-      carried: (exchanges: number, tokens: string) => `Carried: the last ${exchanges === 1 ? 'exchange' : `${exchanges} exchanges`} word for word, about ${tokens} tokens.`,
-      leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
-      typed: 'What you typed stays in the box. Nothing is sent until you send it.',
-      mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
-      kept: 'The earlier part stays readable here, and the chat it ran in is archived, not deleted.',
-      account: (account: string) => `Account: ${account}.`,
-      go: 'Continue there',
-      cancel: 'Cancel',
-      building: 'Packing the conversation…',
-      failed: 'Could not carry this chat over.',
     },
     /** Details ▸ Environment: the agents a chat ran on, oldest first (each earlier leg is its own chat, kept in the Archive). */
     agentsUsed: 'Agents used in this chat',

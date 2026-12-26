@@ -4,7 +4,7 @@ import { veniceIdOf } from '@idx/protocol/config-venice';
 import { limitBar, limitLeft, limitUsed, limitWindowShort } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, LIMIT_REACHED, CHAT_OPTIONS, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
@@ -27,7 +27,7 @@ import { accountShortNames } from '@idx/protocol/account-label';
  * ticket 1266: the pure half of the one model picker. Everything the tray draws is computed here from plain data (accounts, their usage
  * readings, each account's model list, the chat in front), so the rules are unit-tested without a DOM: limit state per account, the
  * rows per account and across every agent for a search, favourites, the ⌘1–⌘9 rows, the options of the highlighted model, what a pick
- * does (in place, another account, carry the chat to another agent, or refused with the reason) and the mode a carried chat starts in.
+ * does (in place, another account, another agent, or refused with the reason).
  */
 
 const C = MODEL_SWITCHER.copy;
@@ -457,18 +457,6 @@ export function modesOf(agent: AgentChoice): readonly string[] {
   }
 }
 
-/**
- * The mode a carried chat starts in: the target agent's own remembered (or default) mode for this project, never the old chat's.
- * A mode the agent does not offer falls back to the default; a dangerous mode the project never confirmed is never started silently.
- */
-export function carryMode(a: { resolved: PermissionMode; offered: readonly string[]; confirmed: boolean }): PermissionMode {
-  const fallback = a.offered.includes(DEFAULT_PERMISSION_MODE) ? DEFAULT_PERMISSION_MODE : (a.offered[0] as PermissionMode | undefined) ?? DEFAULT_PERMISSION_MODE;
-  const m = a.offered.includes(a.resolved) ? a.resolved : fallback;
-  return permissionModeInfo(m).dangerous && !a.confirmed ? fallback : m;
-}
-
-/** "9k" from the pack's characters (the same estimate the budget uses). */
-export const tokensText = (chars: number): string => formatTokens(Math.round(chars / CHAT_FORK.charsPerToken));
 
 /**
  * The explicit row an agent's default really runs (what answered last, else what its default resolves to), or null when the list does not

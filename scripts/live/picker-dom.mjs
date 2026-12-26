@@ -116,7 +116,8 @@ export function pickInTray(re, account) {
   const hit = all.find((e) => pid && (e.id || '').includes(`-opt-${pid}:`)) ?? all[0];
   if (hit) { hit.click(); closeTray(); return true; }
   if (!tray) return false;
-  const group = [...tray.querySelectorAll('[role=listbox] [role=group]')].find((g) => rx.test(g.getAttribute('aria-label') ?? ''));
+  // Ticket 2057: in a started chat another agent's group reads "Continue in a new chat \u00b7 <agent>".
+  const group = [...tray.querySelectorAll('[role=listbox] [role=group]')].find((g) => { const label = g.getAttribute('aria-label') ?? ''; return rx.test(label) || rx.test(label.split(' \u00b7 ').pop()); });
   const first = group ? [...group.querySelectorAll('[role=option]')].find(enabled) : undefined;
   if (first) { first.click(); closeTray(); return true; }
   // Ticket 1573: a started chat lists only its own agent; another agent's models come with a search (which reaches every agent), picked on the next poll.

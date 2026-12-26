@@ -34,8 +34,7 @@ import { chipModel, isAutoChoice, modelInUseSwap, modelChipLabel, savedCustomMod
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, isCurrentRow, isUncensoredRow, describedRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
-import { continueInAgent } from './carry';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, limitShort, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, isCurrentRow, isUncensoredRow, describedRow, menuFor, modelInfoOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { startFork } from '../../chat/ForkToCli';
 import { markKey, migratedStars, saveMigratedStars, setModelMark, starsOf, toggleStar as toggleStarOf, useLegacyStars, useModelMarks, useStars } from './stars';
 import { costOf, placeOf, providerParts, sortPlaces, uncensoredSource } from './places';
@@ -419,8 +418,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   /** The viewed agent's accounts whose models are listed: the one in view, and on a new chat its local ones (under "On this Mac"). */
   const listed: SwitchAccount[] = !viewAcc || !viewGroup ? [] : [viewAcc, ...(chatId === null ? shownAccounts(viewGroup).filter((a) => isLocalAccount(a.profile) && a.id !== viewAcc.id) : [])];
   const keyOfRow = (r: PickRow): string | null => { const g = groupOfAccount(r.accountId); return g ? groupKey(g) : null; };
-  /** A pick that hands the chat off to a new one: its agent cannot simply change. A search pick keeps its own question. */
-  const handsOff = (r: PickRow): boolean => chatId !== null && keyOfRow(r) !== ownGroupKey && (openedHandoff || !searching);
+  /** A started chat's agent cannot change: a pick of another agent's model, from anywhere in the list, hands off to a new chat. */
+  const handsOff = (r: PickRow): boolean => chatId !== null && (openedHandoff || keyOfRow(r) !== ownGroupKey);
   const foreignView = chatId !== null && !searching && view !== 'fav' && view !== ownGroupKey;
 
   // OpenCode: its models by where they run, with the person's own configured providers named by their own name.
@@ -497,12 +496,17 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   /** Ticket 1752: a local model's `hf.co/org/name` is a path, not a provider heading. */
   const notProvider = (r: PickRow): boolean => isLocalRow(r, accountOf(r.accountId));
 
+  /** In a started chat's search, another agent's results stand after its own, under "Continue in a new chat". */
+  const newChatLast = (list: RowSection[]): RowSection[] => {
+    const away = (x: RowSection) => x.rows.some(handsOff);
+    return [...list.filter((x) => !away(x)), ...list.filter(away).map((x) => ({ ...x, label: `${K.rail.newChat} \u00b7 ${x.label}` }))];
+  };
   const sections: RowSection[] = useMemo(() => {
     if (searching) {
-      if (!byPlace) return splitByProvider(groupResults(searchResult.shown, multi), notProvider);
+      if (!byPlace) return newChatLast(splitByProvider(groupResults(searchResult.shown, multi), notProvider));
       // In OpenCode the place and the switch narrow OpenCode; with neither set, every other agent's matches follow.
       const others = place === 'all' && !uncensoredOnly ? searchResult.shown.filter((r) => keyOfRow(r) !== view) : [];
-      return [...placeSections(), ...splitByProvider(groupResults(others, multi), notProvider)];
+      return newChatLast([...placeSections(), ...splitByProvider(groupResults(others, multi), notProvider)]);
     }
     // Favourites: every agent's stars; an agent's view lists its own first, then the others.
     const inFavourites = view === 'fav';
@@ -542,11 +546,12 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // ---------- picking ----------
   const [askBilled, setAskBilled] = useState<{ row: PickRow; effort: string | null } | null>(null);
   const [askMetered, setAskMetered] = useState<{ profile: Profile; row: PickRow | null; effort: string | null } | null>(null);
-  const [carry, setCarry] = useState<{ row: PickRow; account: SwitchAccount; effort: string | null } | null>(null);
   const surface = useIdx((s) => s.draft.surface);
   /** ticket 476: a new chat that opens in a terminal dims the agents that cannot start there. */
   const chatOnly = (a: SwitchAccount): boolean => chatId === null && surface === 'terminal' && a.agent !== currentAgent && !TERMINAL_START_CLIS[a.agent];
   const plan = (a: SwitchAccount): SwitchPlan => chatOnly(a) ? { kind: 'blocked', reason: PICK.noTerminal(a.cliName) } : planSwitch({ hasChat: chatId !== null, currentAccountId: currentId, currentAgent, ...(currentAgent === 'acp' ? { currentAcpId: currentProfile?.config?.acpAgentId ?? null } : {}), target: a, ready: !notReady.includes(a.agent as never), hasMessages });
+  const handOffPlan = (a: SwitchAccount): SwitchPlan => (canHandOff ? planSwitch({ hasChat: true, currentAccountId: currentId, currentAgent, ...(currentAgent === 'acp' ? { currentAcpId: currentProfile?.config?.acpAgentId ?? null } : {}), target: a, ready: !notReady.includes(a.agent as never), hasMessages: true }) : { kind: 'blocked', reason: COMPOSER_PICKERS.copy.continueNothing });
+  const planFor = (r: PickRow, a: SwitchAccount): SwitchPlan => (handsOff(r) ? handOffPlan(a) : plan(a));
   const done = () => { close(); focusComposer(); };
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
@@ -604,8 +609,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const pickHandoff = async (row: PickRow) => {
     const a = accounts.find((x) => x.id === row.accountId);
     if (!a || !chatId) return;
-    const p = plan(a);
+    const p = handOffPlan(a);
     if (p.kind === 'blocked') { toast({ title: p.reason }); return; }
+    // A billed model is asked about here: the new chat would otherwise drop it for Auto without a word.
+    if (!row.auto && needsBilledConfirm(menus.get(row.accountId)!, row.value, projectId)) { setAskBilled({ row, effort: null }); return; }
     try {
       const ok = await startFork(client, actions, store, chatId, a.id, row.auto ? null : row.value);
       if (ok) { close(); takeText(); }
@@ -650,8 +657,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       applyHere(row, effort, shut);
       return;
     }
-    if (p.kind === 'account') { close(); askAccount(a.profile); return; }
-    setCarry({ row, account: a, effort });
+    if (p.kind === 'account') { close(); askAccount(a.profile); }
   };
   /** The left column: an agent's models (on a new chat the draft moves to it, on the model last used there), or Favourites. */
   const pickView = (key: string) => {
@@ -716,7 +722,6 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const effortOptions = effortRow && effortAccount ? optionsFor(effortAccount.cli, effortInfo, loadedOf(effortRow.accountId)) : { kind: 'none' as const };
   const savedEffort = useIdx((s) => (chatId ? s.sessions[chatId]?.chatOptions?.effort : s.draft.chatOptions?.effort));
   const shownEffort = effortRow && isCur(effortRow) ? effortShown(effortOptions, savedEffort) : undefined;
-  const activePlan = activeAccount ? plan(activeAccount) : null;
   const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
 
   // The chat's model when it is an older one of its family is tagged Older (it stays ticked, never hidden).
@@ -771,8 +776,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     // Ticket 1370: across agents, a signed-out or full account still shows its models, marked (never hidden).
     const acct = accountOf(r.accountId);
     // A dimmed row always says why, also in its agent's own group (a terminal draft and an agent that is chat view only).
-    const flag = !acct ? '' : chatOnly(acct) ? PICK.chatOnly : !across ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
-    const elsewhere = handsOff(r) ? K.rail.newChatTag : '';
+    const flag = !acct ? '' : chatOnly(acct) ? PICK.chatOnly : !across ? '' : planFor(r, acct).kind === 'blocked' ? (handsOff(r) && !canHandOff ? '' : C.notReady) : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
+    const elsewhere = handsOff(r) && !searching ? K.rail.newChatTag : ''; // search says it on the heading
     const tags = [...tagsOf(r), ...(elsewhere ? [elsewhere] : []), ...(flag ? [flag] : [])];
     const starred = !r.auto && isStarred(r);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
@@ -817,11 +822,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           ) : null}
         </span>
       ),
-      ...(acct && plan(acct).kind === 'blocked' ? { disabled: true } : {}),
+      ...(acct && planFor(r, acct).kind === 'blocked' ? { disabled: true } : {}),
       ...(keys ? { keys } : {}),
     };
   });
-  const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
+  const dialogOpen = askBilled !== null || askMetered !== null || customOpen;
   const S = MODEL_SWITCHER;
   const levels = effortOptions.kind === 'effort' ? effortOptions.levels : [];
   const mark = (agent: AgentChoice, markText?: string): ReactNode => (agent === 'acp' ? <AgentMark agent={agent} mark={markText} /> : <CliMark agent={agent} always surface="panel" bare />);
@@ -1001,6 +1006,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
               </div>
             ) : null}
+            {searching && !canHandOff && chatId !== null && visible.some(handsOff) ? <p data-continue-reason className="px-2.5 pt-1.5 type-meta text-muted-foreground">{`${K.rail.newChat}: ${COMPOSER_PICKERS.copy.continueNothing}`}</p> : null}
             {notices.map((n) => <p key={n.key} data-model-moved className="px-2.5 pt-1.5 type-meta text-muted-foreground">{n.text}</p>)}
             <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setTouched(true); setActive(id); }}
               query={searching ? scopeQ.text : undefined} groupCounts={searching} tipActive={keyNav} groupIcon={groupIconOf} groupAction={groupActionOf}
@@ -1014,11 +1020,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               <p data-not-ready className="flex flex-wrap gap-x-3 px-2.5 py-1.5 type-meta text-muted-foreground"><span data-not-ready-agent={view}>{C.chipTip(viewGroup.name, C.notReady)}</span></p>
             ) : null}
             {railStatus ? <p role="status" data-models-status className="flex items-center gap-2 px-2.5 py-1.5 type-meta text-muted-foreground">{railStatus.busy ? <span data-busy className="inline-flex size-icon-sm shrink-0 items-center justify-center"><Loader /></span> : null}<span>{railStatus.text}</span></p> : null}
-            {customAccount && !searching && expandedGroups.has(view) ? <div className="px-1 pb-1"><Button size="sm" variant="quiet" onClick={() => setCustomOpen(true)}>{MODELS.custom.menuItem}</Button></div> : null}
-            {activeRow?.custom && customAccount && activeRow.accountId === customAccount.id ? (
+            {customAccount && !searching && !foreignView && !openedHandoff && expandedGroups.has(view) ? <div className="px-1 pb-1"><Button size="sm" variant="quiet" onClick={() => setCustomOpen(true)}>{MODELS.custom.menuItem}</Button></div> : null}
+            {activeRow?.custom && !handsOff(activeRow) && customAccount && activeRow.accountId === customAccount.id ? (
               <div className="px-1 pb-1"><Button size="sm" variant="quiet" onClick={() => { void actions.saveCustomModels(customAccount.id, nextCustomList(savedCustomModels(customAccount), { remove: activeRow.value })); }}>{`${MODELS.custom.remove} ${activeRow.value}`}</Button></div>
             ) : null}
-            {searching && !openedHandoff && activePlan?.kind === 'carry' ? <p className="px-2.5 pb-1.5 type-meta text-muted-foreground">{C.otherAgent(activeAccount!.cliName)}</p> : null}
             {rail === currentId && !searching && expandedGroups.has(view) && usedLines.length > 0 ? (
               <div data-used-models className="mt-1 flex flex-col gap-0.5 border-t border-border px-2.5 py-2 type-meta text-muted-foreground">
                 {usedLines.map((l, i) => <span key={l} className={i === 0 ? 'font-medium' : undefined}>{l}</span>)}
@@ -1054,20 +1059,20 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           }} />
       ) : null}
       <BilledModelConfirm model={askBilled ? askBilled.row.label : null} onCancel={() => setAskBilled(null)}
-        onConfirm={() => { const b = askBilled; setAskBilled(null); if (b) { confirmBilledModel(projectId, b.row.value); remember(b.row.value); setAndSend(b.row.value, () => undefined); done(); } }} />
+        onConfirm={() => {
+          const b = askBilled;
+          setAskBilled(null);
+          if (!b) return;
+          confirmBilledModel(projectId, b.row.value);
+          if (handsOff(b.row)) { void pickHandoff(b.row); return; }
+          remember(b.row.value); setAndSend(b.row.value, () => undefined); done();
+        }} />
       <MeteredConfirm account={askMetered?.profile ?? null} open={askMetered !== null} onCancel={() => setAskMetered(null)}
         onConfirm={() => {
           const m = askMetered;
           setAskMetered(null);
           if (m) void actions.confirmMetered(m.profile.id).then((ok) => { if (!ok) return; actions.setDraftProfile(m.profile.id); if (m.row) applyHere(m.row, m.effort); });
         }} />
-      {carry && chatId ? (
-        <CarryConfirm parentId={chatId} target={carry.account} row={carry.row} effort={carry.effort} typed={typed}
-          fromLabel={concreteModelLabel(current, menus.get(currentId ?? '') ?? menuFor({ provider: 'claude' }, []), modelsOf(currentId ?? ''), latestUsage(store.getState().messages[chatId] ?? [])?.model ?? null)}
-          toLabel={carry.row.auto ? concreteModelLabel(menus.get(carry.account.id)!.auto.value, menus.get(carry.account.id)!, modelsOf(carry.account.id)) : carry.row.label}
-          onCancel={() => setCarry(null)}
-          onDone={() => { setCarry(null); close(); takeText(); }} />
-      ) : null}
     </>
   );
 }
@@ -1076,61 +1081,3 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
 function useCanHandOff(chatId: string | null): boolean {
   return useIdx((s) => chatId !== null && ((s.messages[chatId] ?? []).some((m) => m.role === 'user') || s.sessions[chatId]?.providerSessionId !== undefined));
 }
-
-/**
- * The one confirm before a chat continues on another agent: what happens, what is carried (from the real pack), the mode it starts in
- * (that agent's own, never this chat's), and that this chat is kept.
- */
-function CarryConfirm({ parentId, target, row, effort, typed, fromLabel, toLabel, onCancel, onDone }: { parentId: string; target: SwitchAccount; row: PickRow; effort: string | null; typed: string; fromLabel: string; toLabel: string; onCancel: () => void; onDone: () => void }) {
-  const client = useClient();
-  const actions = useActions();
-  const store = useIdxStore();
-  const projectId = useIdx((s) => s.sessions[parentId]?.projectId ?? null);
-  const [pack, setPack] = useState<{ text: string; chars: number; turns: number; omittedTurns: number } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const go = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    let alive = true;
-    client.call('context.pack', { chatId: parentId, toProfileId: target.id }).then((p) => { if (alive) setPack(p); }, (e: unknown) => { if (alive) setFailed(errorMessage(e)); });
-    return () => { alive = false; };
-  }, [client, parentId]);
-  const agent = agentOf(target.profile.provider);
-  const mode: PermissionMode = carryMode({ resolved: resolveMode(projectId, agent).mode, offered: modesOf(target.agent), confirmed: bypassConfirmed(projectId) });
-  const D = C.confirm;
-  const modelName = toLabel;
-  const continueNow = async () => {
-    if (!pack) return;
-    setBusy(true);
-    try {
-      if (target.metered && !consentedIn(target.profile, projectId) && !(await actions.confirmMetered(target.id))) { setBusy(false); return; }
-      const ok = await continueInAgent({ client, actions, store }, {
-        parentId, target: target.profile, model: row.auto ? null : row.value, effort: effort && effort !== 'default' ? effort : null, mode, typed,
-        fromLabel, to: { cli: target.cliName, model: toLabel },
-      });
-      if (ok) onDone(); else setBusy(false);
-    } catch (e) {
-      setBusy(false);
-      toast({ title: D.failed, description: errorMessage(e), tone: 'error' });
-    }
-  };
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) onCancel(); }} title={D.title(target.cliName, modelName)} description={D.what(target.cliName)} initialFocusRef={go}>
-      <div data-carry-confirm className="flex flex-col gap-3 p-4 text-sm">
-        <ul className="flex list-disc flex-col gap-1 pl-4 text-foreground">
-          {pack ? <li data-carry-size>{D.carried(pack.turns, tokensText(pack.chars))}</li> : failed ? <li className="text-danger-text">{D.failed} {failed}</li> : <li className="text-muted-foreground">{D.building}</li>}
-          {pack && pack.omittedTurns > 0 ? <li>{D.leftOut(pack.omittedTurns)}</li> : null}
-          <li data-carry-mode>{D.mode(permissionModeInfo(mode).label, target.cliName)}</li>
-          {target.label !== target.cliName ? <li>{D.account(target.label)}</li> : null}
-          {typed.trim() ? <li>{D.typed}</li> : null}
-          <li>{D.kept}</li>
-        </ul>
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onCancel}>{D.cancel}</Button>
-          <Button ref={go} data-carry-go disabled={!pack || busy} loading={busy} onClick={() => void continueNow()}>{D.go}</Button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-

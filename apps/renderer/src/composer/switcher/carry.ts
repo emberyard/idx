@@ -1,21 +1,5 @@
 import { CHAT_FORK } from '#config';
 import { HANDOVER } from '@idx/protocol/config-handover';
-import type { PermissionMode, Profile } from '../../host/rpc';
-import type { Actions } from '../../store/actions';
-import type { IdxStore } from '../../store/store';
-
-/*
- * Continue a chat on another agent, in place: same project, title and place in the list, in that agent's own mode (never the
- * old chat's), with what was typed still in the box. The carried conversation travels hidden with the next message; nothing is sent here.
- */
-
-export async function continueInAgent(
-  d: { actions: Actions; store: IdxStore; client?: unknown },
-  p: { parentId: string; target: Profile; model: string | null; effort: string | null; mode: PermissionMode; typed: string; fromLabel: string | null; to: { cli: string; model: string } | null },
-): Promise<boolean> {
-  const s = await d.actions.continueChatIn(p.parentId, { profileId: p.target.id, model: p.model, effort: p.effort, mode: p.mode, typed: p.typed, fromLabel: p.fromLabel, to: p.to });
-  return s !== null;
-}
 
 // ---------- reading a carried conversation back out of a sent message ----------
 
