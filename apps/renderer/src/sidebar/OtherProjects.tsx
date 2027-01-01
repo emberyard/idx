@@ -5,6 +5,7 @@ import { Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clo
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
+import { FolderFlask } from '../shell/SandboxIcons';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
@@ -117,8 +118,9 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
-        // ticket 2030: the heading's three buttons: add a project folder, the Projects page, and the list menu (New scratch folder, collapse all, sort).
+        // ticket 2025 (owner, 1 Jan): Collapse / Expand all and New scratch folder are buttons on the heading again, one click each; the list menu keeps both too.
         fold={<ProjectHeadButtons />}
+        add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
         <div data-fold-region="sidebar" className="relative flex flex-col gap-0 [&>ul:first-child>li:first-child]:mt-0">{body}</div>
       </SectionFold>
@@ -195,10 +197,27 @@ function ProjectHeadButtons() {
       <Tooltip label={SIDEBAR_NAV.copy.openProjectFolder} keys={keysFor('project.open')}>
         <IconButton label={SIDEBAR_NAV.copy.openProjectFolder} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
       </Tooltip>
+      <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
+        <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="projects-new-sandbox" onClick={() => void actions.newSandbox()}><FolderFlask /></IconButton>
+      </Tooltip>
       <Tooltip label={page} keys={keysFor('projects.go')}>
         <IconButton label={page} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
       </Tooltip>
     </>
+  );
+}
+
+/** One button for both ways: Collapse all while any project is open, Expand all when every one is closed (same as the list menu and the two keys). */
+function FoldAllButton({ ids, expandedCount }: { ids: string[]; expandedCount: number }) {
+  const actions = useActions();
+  const collapse = expandedCount > 0;
+  const label = collapse ? SIDEBAR_NAV.copy.collapseAll : SIDEBAR_NAV.copy.expandAll;
+  const Icon = collapse ? ChevronsDownUp : ChevronsUpDown;
+  return (
+    <Tooltip label={label} keys={keysFor(collapse ? 'folds.collapseAll' : 'folds.expandAll')}>
+      <IconButton label={label} size="xs" variant="quiet" data-testid="projects-fold-all" data-state={collapse ? 'collapse' : 'expand'} disabled={ids.length === 0}
+        onClick={() => actions.setNav({ expanded: collapse ? [] : ids })}><Icon /></IconButton>
+    </Tooltip>
   );
 }
 
