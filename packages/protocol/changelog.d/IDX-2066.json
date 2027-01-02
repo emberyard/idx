@@ -1,0 +1,6 @@
+{
+  "headline": "Command-click opens a chat beside the one you have open",
+  "added": [
+    "Hold Command and click a chat in the sidebar to open it next to the current one. It works for chats in the same project, when the window has room."
+  ]
+}

@@ -437,6 +437,11 @@ export interface SessionDriver {
    * own (each is cancelled the moment the CLI starts it, without a user message). The caller sends them again, together. Optional.
    */
   takeQueued?(): string[];
+  /**
+   * IDX-2065: takes one message handed to the running turn back from a CLI that cannot return it (Codex, OpenCode), so the app can send it again
+   * in place of that turn. The CLI may keep its own copy. False = the agent already read it, or it is gone.
+   */
+  reclaimQueued?(messageId: string): boolean;
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
   /**

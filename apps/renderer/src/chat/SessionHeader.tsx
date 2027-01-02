@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { runShortcut, useShortcuts } from '../keys/shortcuts';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
+import { CopyChatRef } from './CopyChatRef';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
 import type { Message, Session } from '../host/rpc';
@@ -522,6 +523,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
           action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
+      {/* One click copies the chat's reference, to paste into another chat (also in the menus). Always here, at every width. */}
+      <CopyChatRef sessionId={sessionId} title={title} className={noDrag} />
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
           <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" iconOnly={narrow}

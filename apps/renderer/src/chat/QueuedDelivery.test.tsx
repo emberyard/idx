@@ -66,12 +66,12 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     expect(nowButton()).toBeNull();
   });
 
-  it('Gemini (IDX holds it): no step line and no button; ticket 839: it says how long the turn it waits on has run', () => {
+  it('Gemini (IDX holds it): no step line; Send now says it stops the reply (IDX-2065); ticket 839: it says how long the turn it waits on has run', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0 + 10_000);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('status?')], ts: T0, queued: true, heldBy: 'host' })], 'gemini') });
     expect(stateLine()).toBe(sendingCopyFor('gemini').state.heldFor('10m 10s'));
-    expect(nowButton()).toBeNull();
+    expect(nowButton()?.getAttribute('aria-description')).toBe(SENDING.queuedNow.titleStops(sendingCopyFor('gemini').name)); // IDX-2065
     expect(document.querySelector('[data-status-answer]')).toBeNull();
   });
 });

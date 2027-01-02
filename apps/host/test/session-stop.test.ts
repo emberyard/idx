@@ -1,4 +1,4 @@
-import { WORKING_WATCHDOG } from '@idx/protocol/config';
+import { SENDING, WORKING_WATCHDOG } from '@idx/protocol/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeSessionEnv, type SessionEnv, pausedMessages } from './session-env.js';
 
@@ -159,6 +159,20 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
     const last = env.lastDriver().calls.filter((c) => c.method === 'send').at(-1)!.args[0] as { bundle?: Array<{ text: string; imagePaths?: string[] }> };
     expect(last.bundle?.map((m) => [m.text, m.imagePaths])).toEqual([['text A', ['/p/a1.png']], ['text B', ['/p/b1.png', '/p/b2.png']]]);
   });
+  for (const kind of ['gemini', 'grok'] as const) {
+    it(`${kind}: Send now on the second of three queued messages sends that one in place of the reply; the others still wait (IDX-2065)`, async () => {
+      env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
+      const s = await env.sessions.create({ projectId: env.projectId, kind });
+      await env.sessions.send(s.id, { text: '!hold one' });
+      for (const t of ['a', '!hold b', 'c']) await env.sessions.send(s.id, { text: t });
+      const b = queued(s.id).find((m) => text(m) === '!hold b')!;
+      expect((await env.sessions.promoteQueued(s.id, b.id)).state).toBe('now');
+      expect(users(s.id).filter((m) => m.queued !== true).map(text)).toEqual(['!hold one', '!hold b']);
+      expect(queued(s.id).map(text)).toEqual(['a', 'c']);
+      expect(stoppedRows(s.id)).toHaveLength(0);
+      await expect(env.sessions.promoteQueued(s.id, b.id)).rejects.toThrow(SENDING.queue.gone);
+    });
+  }
   for (const kind of ['claude', 'gemini', 'grok'] as const) {
     it(`${kind}: takeQueued(stop) stops for real and pauses the queued messages; nothing runs after the Stop`, async () => {
       env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
@@ -199,13 +213,15 @@ describe('IDX-689: a message waiting behind a long step can go now without stopp
     const r = await env.sessions.promoteQueued(s.id, 'not-queued-anymore');
     expect(r.state).toBe('read');
   });
-  it('gemini (IDX holds the message): Send now on it is refused, as Send now is', async () => {
+  it('gemini (IDX holds the message): Send now on it stops the reply and sends it, not as a Stop (IDX-2065)', async () => {
     env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
     await env.sessions.send(s.id, { text: '!hold one' });
     const q = await env.sessions.send(s.id, { text: 'status?' });
-    await expect(env.sessions.promoteQueued(s.id, q.messageId)).rejects.toThrow();
-    expect(queuedNow(s.id)).toHaveLength(1);
+    expect((await env.sessions.promoteQueued(s.id, q.messageId)).state).toBe('now');
+    expect(queuedNow(s.id)).toHaveLength(0);
+    expect(env.lastDriver().calls.filter((c) => c.method === 'send').at(-1)!.args[0]).toMatchObject({ text: 'status?', redirect: true });
+    expect(stoppedRows(s.id)).toHaveLength(0);
   });
   it('IDX-1183: each queued message is delivered once after takeQueued(redirect)', async () => {
     env = makeSessionEnv({ holdPrefix: '!hold' });

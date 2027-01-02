@@ -1559,6 +1559,8 @@ export const SENDING = {
   queuedNow: {
     label: 'Send now',
     title: 'Send this now: the running step moves to the background and keeps running. Nothing is stopped.',
+    /** IDX-2065: an agent that cannot be cut in (every one but Claude): the button stops the running step, and says so. */
+    titleStops: (name: string): string => `Stops what ${name} is doing now, including a running command, and sends this next.`,
     read: 'The agent already read it.',
     failed: "Couldn't send it now",
   },

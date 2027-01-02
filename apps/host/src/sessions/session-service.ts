@@ -2551,9 +2551,16 @@ export class SessionService {
    */
   async promoteQueued(id: string, messageId: string): Promise<{ state: 'now' | 'read'; messageId: string }> {
     const session = this.get(id);
+    const driver = this.usableDriver(id);
+    // IDX-2065: every other agent cannot be cut in, so Send now stops the running reply and sends this one in its place (the button says so).
+    if (isSendingKind(session.kind) && sendingCopy(session.kind).noNow !== undefined) {
+      const held = this.store.outboxGet(messageId);
+      if (held?.sessionId !== id || held.state !== 'queued') throw conflict(SENDING.queue.gone);
+      const taken = await this.resendQueued(id, messageId);
+      return { state: taken.includes(messageId) ? 'now' : 'read', messageId };
+    }
     const held = this.store.outboxGet(messageId);
     if (held?.heldBy === 'host' && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
-    const driver = this.usableDriver(id);
     if (!driver || !canPromote(driver)) throw conflict(isSendingKind(session.kind) ? sendingCopy(session.kind).nowRefused : SENDING.queue.unsupported);
     this.withdrawn.add(messageId);
     try {
@@ -2581,11 +2588,23 @@ export class SessionService {
       await this.interrupt(id, false, true);
       return { count };
     }
+    return { count: (await this.resendQueued(id)).length };
+  }
+
+  /**
+   * The `redirect` half of `takeQueued`; answers the rows it sent again. `first` (IDX-2065, Send now on one queued message): that one replaces
+   * the running turn. What IDX itself holds stays held behind it; what the agent's queue held follows it in order, because the cut turn drops it.
+   */
+  private async resendQueued(id: string, first?: string): Promise<string[]> {
     const driver = this.usableDriver(id);
     const own = driver?.takeQueued ? new Set(driver.takeQueued()) : undefined;
     const taken: OutboxEntry[] = [];
-    for (const e of this.store.outboxQueued(id)) {
-      if (e.heldBy === 'host' || own?.has(e.id)) {
+    const queued = this.store.outboxQueued(id);
+    const order = first === undefined ? queued : [...queued.filter((e) => e.id === first), ...queued.filter((e) => e.id !== first && e.heldBy !== 'host')];
+    for (const e of order) {
+      const back = e.heldBy !== 'host' && !own?.has(e.id) && driver?.reclaimQueued?.(e.id) === true;
+      if (e.id === first && e.heldBy !== 'host' && !own && !back) return []; // the agent read it meanwhile: nothing is stopped
+      if (e.heldBy === 'host' || own?.has(e.id) || back) {
         if (!this.records.hand(e.id)) continue;
         this.emit(id, { type: 'message_removed', messageId: e.id });
         taken.push(e);
@@ -2596,8 +2615,8 @@ export class SessionService {
     }
     const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
     const sentAt = taken.map((e) => e.createdAt);
-    if (taken.length === 0) return { count: 0 };
-    const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
+    if (taken.length === 0) return [];
+    const busy = (this.get(id).status === 'working' || this.get(id).status === 'needs_you') && (first === undefined || taken[0]!.id === first);
     const live = this.usableDriver(id);
     const asInput = (r: { text: string; images: string[] }, delivery: 'now' | 'redirect' | undefined): UserInput => ({ text: r.text, ...(r.images.length > 0 ? { images: r.images } : {}), ...(delivery !== undefined ? { delivery } : {}) });
     // IDX-1626: the person's messages are never joined. What each agent gets:
@@ -2609,7 +2628,10 @@ export class SessionService {
     // ticket 1874: each re-send takes over the rows it carries, so at no moment is a message in neither place.
     const rows = taken.map((e) => e.id);
     try {
-      if (live?.midTurnInput === true) {
+      if (live?.midTurnInput === true && live.reclaimQueued !== undefined) {
+        // IDX-2065: reads at its next step but cannot be cut in (Codex, OpenCode): the first replaces the running turn, the rest follow into it.
+        for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined), { replaces: [rows[i]!] });
+      } else if (live?.midTurnInput === true) {
         for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy ? 'now' : undefined), { replaces: [rows[i]!] });
       } else if (live?.queuesMidTurn === true) {
         for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined), { replaces: [rows[i]!] });
@@ -2623,7 +2645,7 @@ export class SessionService {
       for (const row of rows) if (this.store.outboxReturn(row, SENDING.returned.exited)) this.giveBack(id, row);
       throw err;
     }
-    return { count: taken.length };
+    return rows;
   }
 
   /**

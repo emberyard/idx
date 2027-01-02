@@ -75,6 +75,9 @@ export class SteeredMessages {
     }
   }
 
+  /** IDX-2065: taken back by the app to be sent again at once (Send now). No event: the caller owns it from here. False = already read or gone. */
+  reclaim(id: string): boolean { return this.#all.delete(id); }
+
   /** Back to the person (a Stop that fell before this one was handed over). */
   giveBack(id: string): void {
     const e = this.#all.get(id);

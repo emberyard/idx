@@ -222,12 +222,13 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 2053: under its project (not in a group that names the project beside it) the row stands one step in.
   const inTree = nested && !leaf && place === undefined;
   const titleLines = useTitleLines();
+  // IDX-2066: ⌘-click keeps the chat in front and opens this one beside it (same project; without room it opens as usual).
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="sm" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
+        variant="list" size="sm" selected={active || onScreen} onClick={(e) => { if (e.metaKey && openColumn) { openColumn(); return; } onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         editor={renaming ? (
           <InlineEdit value={sessionLabel(session)} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
