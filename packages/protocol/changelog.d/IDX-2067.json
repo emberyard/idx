@@ -1,0 +1,12 @@
+{
+  "headline": "Helpers and background tasks take one line at the foot of a chat",
+  "improved": [
+    "However much runs behind a chat, its foot shows one line: the count and the time. Click it to open the full list in Details, with each one's step, time, command and Stop.",
+    "Background tasks and workflow runs are in that list too. A task sits under a helper only when that helper is known to have started it.",
+    "While a reply runs, a command that takes long is named on the working line, with the whole command on hover.",
+    "A chat popped out into its own window opens that list beside the chat."
+  ],
+  "removed": [
+    "The rows for helpers, background tasks and the running command under a reply, and the workflow card."
+  ]
+}

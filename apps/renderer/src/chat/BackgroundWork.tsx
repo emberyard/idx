@@ -1,14 +1,15 @@
 import { AGENT_ACTIVITY, ATTENTION_STATE, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, JOB_FAILURE, RENDERER, STUCK_JOBS, UNITS, WORDS, resolveStuckMinutes } from '#config';
-import { Bot, ChevronRight, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, ChevronRight, Copy, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { formatAge, formatDuration } from '../lib/format';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
+import { copyText } from '../lib/clipboard';
 import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { Button, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Tooltip, Truncate, useStopConfirm } from '../ui';
+import { Button, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Tooltip, Truncate, useStopConfirm, Well } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -16,7 +17,6 @@ import { formatTokens } from '../lib/format';
 import { outputFileOf } from './ChatStatus';
 import { failedJobs, jobBarPercent, jobSentence, jobTitle, parseProgress, stuckVerdict } from './jobs';
 import { setFootInView } from './footInView';
-import { CommandWell } from './LiveStatusLine';
 import type { TaskPart } from './timeline';
 import { useChatAgents } from './chatAgents';
 import { type NoteItem, plainJobName, useBackgroundCount } from './backgroundCount';
@@ -25,6 +25,16 @@ import { useMessageFacts } from './useMessageFacts';
 const NO_NOTES: readonly NoteItem[] = [];
 
 const jobIcon = (t: TaskPart): LucideIcon => (t.taskType === 'local_agent' ? Bot : t.taskType === 'local_bash' || t.detached ? SquareTerminal : t.taskType.includes('monitor') ? Eye : Layers);
+
+/** The exact command, whole, with its Copy. */
+function CommandWell({ command }: { command: string }) {
+  return (
+    <Well flush className="flex min-w-0 items-start gap-1 rounded-md border-separator p-0.5 text-foreground">
+      <code data-bg-command-text className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1 pl-3 type-code">{command}</code>
+      <IconButton label={WORDS.request.copy} size="xs" variant="quiet" onClick={() => void copyText(command, WORDS.request.lineWord)}><Copy /></IconButton>
+    </Well>
+  );
+}
 
 /**
  * ticket 399: the last lines of a running shell job's output, asked of the host every `tailPollMs` while its row is on screen (the host finds
@@ -106,6 +116,7 @@ export function Job({ task, sessionId, messages, now, block = false }: { task: T
     </span>
   );
   const command = task.taskType === 'local_bash' || task.detached ? task.description : '';
+  const [commandShown, setCommandShown] = useState(false);
   const opens = (agent && task.toolUseId) || file ? (
     <span className="flex items-center gap-1">
       {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
@@ -113,6 +124,10 @@ export function Job({ task, sessionId, messages, now, block = false }: { task: T
     </span>
   ) : null;
   // What a job says only when something is off or it reports how far it is, and its Stop question: the same in both shapes.
+  // ticket 2067: the running row shows its exact command on request (Overview's block always does).
+  const showCommand = !block && command ? (
+    <Button size="sm" variant="quiet" data-bg-command aria-expanded={commandShown} onClick={() => setCommandShown((v) => !v)}>{commandShown ? WORDS.work.hideCommand : WORDS.work.showCommand}</Button>
+  ) : null;
   const notes = (
     <>
       {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
@@ -166,6 +181,8 @@ export function Job({ task, sessionId, messages, now, block = false }: { task: T
         </span>
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
         {last}
+        {showCommand ? <span className="flex">{showCommand}</span> : null}
+        {showCommand && commandShown ? <CommandWell command={command} /> : null}
         {notes}
       </div>
     </li>
@@ -212,7 +229,7 @@ export function useJobFailureActions(sessionId: string, taskId: string, name: st
  * line, View log and Dismiss): the agent has the result or is still working, nothing needs the person. Only a job the host marked `needsYou`
  * (idle chat, result not taken) is the amber Needs you row, with one calm line and three choices.
  */
-export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
+export function FailedJob({ task, sessionId, messages, now, below }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number; /** ticket 2067: a failed workflow's figures, under the same row. */ below?: ReactNode }) {
   const details = useDetails(sessionId);
   const dismissLocal = useDismissedJobs((s) => s.dismiss);
   const title = plainJobName(jobTitle(task, messages));
@@ -258,6 +275,7 @@ export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; 
           {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
         </div>
       </div>
+      {below}
       <div className="flex items-center justify-end gap-1">
         <Button size="sm" variant="secondary" data-bg-tell onClick={() => void acts.tellAgent()}>{JOB_FAILURE.copy.tellAgent}</Button>
         <Button size="sm" variant="quiet" data-bg-view-log onClick={() => void acts.viewLog()}>{JOB_FAILURE.copy.viewLog}</Button>

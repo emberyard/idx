@@ -32,13 +32,10 @@ describe('workModel: workers first, their jobs under them, everything ended in o
     proc({ pid: 4, program: 'node a.mjs', name: 'node a.mjs', alive: false, startedAt: NOW - 500_000, endedAt: NOW - 400_000 }),
   ];
   const m = workModel(tasks, procs, (t) => t.description, 0);
-  it('lists the running workers newest first and puts a job under the newest worker that had started', () => {
+  it('lists the running workers newest first; a job with no named parent is never filed under one by its start time (ticket 2067)', () => {
     expect(m.groups.map((g) => g.worker.name)).toEqual(['REDFIX30 known red suites', 'RELRUN30 full live run']);
-    expect(m.groups[0]!.jobs.map((j) => j.name)).toEqual(['a.mjs']);
-    expect(m.groups[0]!.running).toBe(1);
-  });
-  it('a job that began before any worker is "other"; it is never dropped', () => {
-    expect(m.other.map((j) => j.name)).toEqual(['c.mjs']);
+    expect(m.groups.map((g) => g.jobs.length)).toEqual([0, 0]);
+    expect(m.other.map((j) => j.name)).toEqual(['a.mjs', 'c.mjs']);
   });
   it('everything that ended is one list (once per name, newest first)', () => {
     expect(m.finished.map((j) => j.name)).toEqual(['a.mjs', 'b.mjs']);

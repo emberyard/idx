@@ -141,6 +141,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.
   const canColumn = useIdx((s) => s.columnFit >= 2 && s.activeProjectId === session.projectId && s.view === 'chat');
+  // While chats can stand together here a row can be dropped there; the chat area says so when it is another project's.
+  const canPlace = useIdx((s) => s.chatArea !== null && s.view === 'chat');
   const openColumn = canColumn ? () => actions.openInColumn(session.id) : null;
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -222,7 +224,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 2053: under its project (not in a group that names the project beside it) the row stands one step in.
   const inTree = nested && !leaf && place === undefined;
   const titleLines = useTitleLines();
-  // IDX-2066: ⌘-click keeps the chat in front and opens this one beside it (same project; without room it opens as usual).
+  // ticket 2066: ⌘-click keeps the chat in front and opens this one beside it (same project; without room it opens as usual).
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
@@ -277,7 +279,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           // ticket 180: double-click the title to rename it (Enter saves, Esc cancels).
           onDoubleClick: () => setRenaming(true),
           // ticket 66: drag the chat out of the window to open it in its own window.
-          ...dragOutProps(title, popOut, canColumn ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined),
+          ...dragOutProps(title, popOut, canPlace ? session.id : undefined, reorder ? { list: reorder.list, id: session.id } : undefined),
           onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); setMenuOpen(true); },
           // A mouse click selects with the quiet background only; the focus ring is for the keyboard (styles.css, ui/focus.ts).
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },

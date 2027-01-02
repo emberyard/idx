@@ -19,6 +19,8 @@ export interface ChatScope {
   columns: number;
   /** The approvals rail is docked beside the columns (else its list is the "Needs you" sheet in the focused column's header). */
   rail: boolean;
+  /** A placed chat too narrow for its panel buttons: they are rows of its ... menu instead. */
+  tuck?: boolean;
   /** ticket 1602: the draft box on Home. Its first send goes to the all-projects coordinator (the CEO chat), never to a chat or project in front. */
   coordinator?: boolean;
   /** ticket 2035: the chat is read beside the Inbox list, which draws its header (Open chat, Mark reviewed). */

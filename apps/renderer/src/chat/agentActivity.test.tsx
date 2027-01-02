@@ -132,9 +132,9 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 describe('ticket 62 rendering', () => {
   it('a live agent is in the thread at once and a row of the Work list: state, task, what it does now; a click opens it in place', async () => {
     const { user } = renderWithIdx(<><Transcript sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { state: chatState(subagentTurn(task()), 'working') });
-    const block = document.querySelector('[data-working-helpers]') as HTMLElement; // ticket 2031: the working block lists it
-    expect(block).toHaveTextContent('List project files');
-    expect(block).toHaveTextContent('Using Bash');
+    // ticket 2067: the thread counts it on its one line; the row is the Work list's alone.
+    expect(document.querySelector('[data-working-helpers]')).toBeNull();
+    expect(screen.getByTestId('live-status').querySelector('[data-live-count]')).toHaveTextContent('1 helper');
     const row = document.querySelector('[data-roster-row="toolu_A"]') as HTMLElement;
     const title = row.querySelector('[data-run-row]') as HTMLElement;
     expect(title).toHaveAttribute('data-run-state', 'working');

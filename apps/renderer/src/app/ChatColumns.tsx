@@ -1,10 +1,10 @@
 import { GROUPS, LAYOUT, PANES } from '#config';
-import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
 import { chatsPerRow, columnPlan } from '../shell/layout';
-import { CHAT_DRAG_MIME, getDraggedChat } from '../store/columns';
+import { CHAT_DRAG_MIME, type ColumnsState, getDraggedChat, isHeaderDrag, NEW_CHAT_DRAG } from '../store/columns';
 import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -13,7 +13,8 @@ import { IconButton, ResizeHandle } from '../ui';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
-import { dragGroupWeights, type GroupNeed, planRow } from '../panes/groupBudget';
+import { dragGroupWeights, type GroupNeed, minOf, planRow, splitGroup } from '../panes/groupBudget';
+import { basePlace, type Box, type Divider, type Place, placeBoxes, placeChatAt, type Spot, withSizes } from '../store/placement';
 import { groupKey, usePaneStore } from '../panes/paneStore';
 import { hasPane, type PaneLayout } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
@@ -44,13 +45,20 @@ export function ChatColumns() {
   // Every chat on the row stays on screen (the row scrolls), so "fit" means: room to open one beside (two chats at their minimum).
   // ticket 2029: a window tall enough for two rows holds twice as many.
   const tall = height >= 2 * LAYOUT.columns.rowMinHeight;
-  const fit = plan.fit < 2 ? 1 : tall ? LAYOUT.columns.max : LAYOUT.columns.perRow;
-  useEffect(() => { actions.setColumnFit(fit); }, [actions, fit]);
   const saved = useIdx((s) => (s.activeProjectId ? s.columns[s.activeProjectId] : undefined));
+  // Chats can also stand above each other, so a narrow but tall area holds more than one too (placed by hand only; a plain row needs the width).
+  const stacks = enabled && projectId !== null && (room ?? 0) >= GROUPS.placedMinWidth && height >= 2 * GROUPS.chatMinHeight;
+  const placeable = plan.fit >= 2 || stacks;
+  const placed = saved?.place !== undefined || saved?.full === true;
+  const fit = placed ? (placeable ? LAYOUT.columns.max : 1) : plan.fit < 2 ? 1 : tall ? LAYOUT.columns.max : LAYOUT.columns.perRow;
+  useEffect(() => { actions.setColumnFit(fit); }, [actions, fit]);
   const active = useIdx(selectActiveSessionId);
   const cols = useMemo(() => saved ?? { slots: [active], focus: 0 }, [saved, active]);
   const multi = projectId !== null && fit > 1 && cols.slots.length > 1;
   const shown = multi ? cols.slots.map((_, i) => i) : [cols.focus];
+  const areaWidth = (multi ? width : room) ?? 0;
+  useEffect(() => { actions.setChatArea(placeable && areaWidth > 0 ? { width: areaWidth, height } : null); }, [actions, placeable, areaWidth, height]);
+  useEffect(() => () => actions.setChatArea(null), [actions]);
   // The window's own panel steps aside while the panes live in the groups.
   useEffect(() => { usePaneStore.getState().setGroupsOn(multi); return () => usePaneStore.getState().setGroupsOn(false); }, [multi]);
   const keys = cols.slots.map((chat) => groupKey(chat, projectId));
@@ -67,9 +75,13 @@ export function ChatColumns() {
   const needs: GroupNeed[] = layouts.map((l) => ({ details: hasPane(l, 'info'), panes: groupKinds(l).length > 0 }));
   // ticket 1403: a row of chats keeps Details at the default width (the dragged width is for the one chat beside it).
   const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsRowWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
+  const placedOpts = { ...opts, chatMin: GROUPS.placedMinWidth };
   // Each row is planned on its own; a row the focus is not in folds from its first chat.
+  const tree = multi && width && placed ? basePlace(cols, { width, height }) : null;
+  const laid = tree && width ? placeBoxes(tree, { width, height }, needs.map((n) => minOf(n, placedOpts))) : null;
+  const full = laid !== null && cols.full === true;
   const perRow = multi && width ? chatsPerRow(cols.slots.length, width, height, GROUPS.chatMin) : cols.slots.length;
-  const rows = multi && width ? Array.from({ length: Math.ceil(cols.slots.length / perRow) }, (_, r) => {
+  const rows = multi && width && !laid ? Array.from({ length: Math.ceil(cols.slots.length / perRow) }, (_, r) => {
     const from = r * perRow;
     const to = from + perRow;
     const focus = cols.focus >= from && cols.focus < to ? cols.focus - from : 0;
@@ -82,17 +94,25 @@ export function ChatColumns() {
   const filesViews = usePaneStore((s) => s.filesViews);
   const owners = liveOwners(layouts, cols.focus, keys.map((k) => !!k && filesViews[k] === 'reports'));
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
+  // A chat keeps its key wherever it stands, and the page keeps the chats in the order they came (`order` and the boxes put them in place):
+  // a chat that moves is never rebuilt nor taken out of the page, so its text, scroll place, stream and terminal go on.
   // ticket 1917: a column keeps its key when its new-chat page becomes the chat its first send made, so the message box is not rebuilt
   // (what is typed meanwhile, and a failed first message, stay in it). Any other change of chat is a new key.
   const store = useIdxStore();
-  const keyed = useRef(new Map<number, { chat: string | null; key: string }>());
-  const columnKey = (slot: number): string => {
-    const chat = cols.slots[slot] ?? null;
-    const was = keyed.current.get(slot);
-    const key = was && (was.chat === chat || (was.chat === null && chat === store.getState().draftBecame?.to)) ? was.key : chat ?? `draft-${slot}`;
-    keyed.current.set(slot, { chat, key });
-    return key;
-  };
+  const keyed = useRef<{ keys: Map<string | null, string>; order: string[]; drafts: number }>({ keys: new Map(), order: [], drafts: 0 });
+  const kept = keyed.current;
+  const became = store.getState().draftBecame?.to;
+  const slotKeys = cols.slots.map((chat) => {
+    const was = kept.keys.get(chat);
+    if (was !== undefined) return was;
+    const draft = chat !== null && chat === became && !cols.slots.includes(null) ? kept.keys.get(null) : undefined;
+    return draft ?? chat ?? `draft-${++kept.drafts}`;
+  });
+  kept.keys = new Map(cols.slots.map((chat, i) => [chat, slotKeys[i]!]));
+  const order = kept.order.filter((k) => slotKeys.includes(k));
+  slotKeys.forEach((k, i) => { if (!order.includes(k)) order.splice(i === 0 ? 0 : order.indexOf(slotKeys[i - 1]!) + 1, 0, k); });
+  kept.order = order;
+  const drawn = shown.length === cols.slots.length ? order.map((k) => slotKeys.indexOf(k)) : shown;
 
   // A divider drag works from the widths at its start (no compounding).
   const frozen = useRef<number[]>([]);
@@ -107,18 +127,25 @@ export function ChatColumns() {
   }, [actions, row, perRow, cols.weights]);
 
   return (
-    <ColumnsDropZone enabled={fit > 1} onRow={cols.slots} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
+    <ColumnsDropZone enabled={placeable} cols={cols} area={{ width: areaWidth, height }} projectId={projectId} boxRef={box} overflow={full ? false : laid?.overflow ?? row?.overflow ?? false} multi={multi} placed={laid !== null}>
       <div data-chat-rows={twoRows || undefined} className={twoRows ? 'flex min-h-0 shrink-0 flex-wrap content-start' : 'contents'} style={rowsWidth !== null ? { width: rowsWidth } : undefined}>
-      {shown.map((slot, k) => {
+      {drawn.map((slot) => {
         const g = row?.groups[slot];
         const rowEnd = (slot + 1) % perRow === 0;
+        const last = slot === shown[shown.length - 1];
+        const own = laid?.boxes[slot];
+        const fills = full && slot === cols.focus;
+        const at = own && width ? (fills ? { left: 0, top: 0, width, height } : own) : null;
+        const parts = at ? splitGroup(at.width, needs[slot]!, placedOpts) : null;
+        // Behind a filled view the others keep their place and stay as they are; their panes (a page, a shell) are not drawn twice.
+        const away = full && !fills;
         // Flat siblings, broken into rows by a zero-height full-width mark: a chat that moves between rows is never rebuilt.
         return (
-          <Fragment key={columnKey(slot)}>
-          <ErrorBoundary label="This chat">
+          <Fragment key={slotKeys[slot]}>
             <ChatGroup slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus}
-              width={g?.width ?? null} chatWidth={g?.chat ?? null} panesWidth={g?.panes ?? 0} paneCols={g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
-              twoRows={twoRows} topRow={!twoRows || slot < perRow} divider={multi && g && !rowEnd && k < shown.length - 1 ? (
+              width={g?.width ?? null} chatWidth={parts ? null : g?.chat ?? null} panesWidth={away ? 0 : parts?.panes ?? g?.panes ?? 0} paneCols={parts?.cols ?? g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
+              twoRows={twoRows} last={last} at={at} away={away} edgeRight={at !== null && at.left + at.width < (width ?? 0)} edgeBottom={at !== null && at.top + at.height < height}
+              tuck={parts !== null && parts.chat < GROUPS.tuckPanelsBelow} divider={row && multi && g && !rowEnd && !last ? (
                 <ResizeHandle orientation="vertical" label={GROUPS.copy.resize(slot + 1, slot + 2)} direction={1}
                   value={g.width} min={GROUPS.chatMin} max={g.width + (row?.groups[slot + 1]?.width ?? 0) - GROUPS.chatMin}
                   defaultValue={g.width}
@@ -128,13 +155,32 @@ export function ChatColumns() {
                   // ticket 1487: inside the column's right edge. The column sheet is overflow-hidden (rounded corner, styles.css), so a handle centred on the edge (translate-x-1/2) lost its outer half and could be grabbed on 3 of 6 px.
                   className="app-no-drag absolute inset-y-0 right-0 layer-float" />
               ) : null} />
-          </ErrorBoundary>
-          {twoRows && rowEnd && k < shown.length - 1 ? <div aria-hidden data-row-break className="h-0 basis-full" /> : null}
+          {twoRows && rowEnd && !last ? <div aria-hidden data-row-break style={{ order: slot }} className="h-0 basis-full" /> : null}
           </Fragment>
         );
       })}
       </div>
+      {tree && laid && !full ? laid.dividers.map((d) => <PlaceDivider key={`${d.dir}${d.path.join('.')}:${d.at}`} d={d} place={tree} />) : null}
     </ColumnsDropZone>
+  );
+}
+
+/** The bar between two neighbours of a placed layout: it changes the room those two have, nothing else. */
+function PlaceDivider({ d, place }: { d: Divider; place: Place }) {
+  const actions = useActions();
+  const start = useRef<{ sizes: number[]; place: Place } | null>(null);
+  const size = d.sizes[d.at]!; const pair = size + d.sizes[d.at + 1]!;
+  const row = d.dir === 'row';
+  const first = d.at + 1;
+  const put = (v: number) => { const from = start.current ?? { sizes: d.sizes, place }; actions.setChatPlace(withSizes(from.place, d.path, dragGroupWeights(from.sizes, d.mins, d.at, v))); };
+  return (
+    <div data-place-divider={d.dir} className="absolute layer-float" style={row ? { left: d.box.left, top: d.box.top, height: d.box.height } : { left: d.box.left, top: d.box.top, width: d.box.width }}>
+      <ResizeHandle orientation={row ? 'vertical' : 'horizontal'} label={row ? GROUPS.copy.resize(first, first + 1) : GROUPS.copy.resizeStacked(first, first + 1)} direction={1}
+        value={size} min={d.mins[d.at]!} max={pair - d.mins[d.at + 1]!} defaultValue={size} onChange={put}
+        onReset={() => actions.setChatPlace(withSizes(place, d.path, d.sizes.map(() => 1)))}
+        onDragChange={(on) => { start.current = on ? { sizes: d.sizes, place } : null; }}
+        className={cn('app-no-drag', row ? '-translate-x-1/2' : '-translate-y-1/2')} />
+    </div>
   );
 }
 
@@ -173,8 +219,9 @@ function useHeight(box: React.RefObject<HTMLDivElement | null>): number {
   return height;
 }
 
-function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider, twoRows, topRow }: {
-  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number; twoRows: boolean; topRow: boolean;
+function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider, twoRows, last, at, away, edgeRight, edgeBottom, tuck }: {
+  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number; twoRows: boolean; last: boolean;
+  /** Its box in a placed layout; null = it stands in the row. */ at: Box | null; /** Another chat fills the view. */ away: boolean; edgeRight: boolean; edgeBottom: boolean; /** Too narrow for its panel buttons. */ tuck: boolean;
   owners: ReturnType<typeof liveOwners>; chatTitles: readonly string[]; divider: ReactNode;
 }) {
   const actions = useActions();
@@ -183,32 +230,71 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
   const el = useRef<HTMLElement>(null);
   // A group that takes focus (a click, ⌥⌘← / ⌥⌘→, Open beside) is brought into view when the row scrolls sideways.
   useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: scrollGlide() }); }, [focused, multi]);
-  const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
+  const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false, tuck }), [chat, focused, slot, count, tuck]);
   return (
-    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count} data-top-row={(multi && topRow) || undefined}
+    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count} data-placed={at !== null || undefined} data-short={(at !== null && at.height < GROUPS.shortBelow) || undefined} inert={away || undefined}
       onPointerDownCapture={take} onFocusCapture={take}
-      style={multi && width !== null ? { width } : undefined}
-      className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start border-r border-separator last:border-r-0' : 'flex-1', twoRows && 'h-1/2 border-b')}>
+      style={at ? { left: at.left, top: at.top, width: at.width, height: at.height, '--placed-h': `${at.height}px` } as CSSProperties : multi ? { order: slot, ...(width !== null ? { width } : {}) } : undefined}
+      className={cn('flex min-h-0 min-w-0 border-separator', at ? cn('absolute', edgeRight && 'border-r', edgeBottom && 'border-b', away && 'invisible') : cn('relative', multi ? cn('shrink-0 snap-start', !last && 'border-r') : 'flex-1', twoRows && 'h-1/2 border-b'))}>
+      <ErrorBoundary label="This chat">
       <ChatScopeProvider value={scope}>
         <div data-group-chat className="flex min-h-0 min-w-0 shrink-0 flex-col" style={multi && chatWidth !== null ? { width: chatWidth } : { flex: '1 1 0%' }}>
           <ChatView />
         </div>
         {multi && panesWidth > 0 ? <GroupPanes slot={slot} chat={chat} focused={focused} width={panesWidth} maxCols={paneCols} owners={owners} chatTitles={chatTitles} /> : null}
       </ChatScopeProvider>
+      </ErrorBoundary>
       {divider}
     </section>
   );
 }
 
-/** A sidebar chat dragged over the chat area offers "Open beside" on the right edge; dropping opens it there. */
-function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: { enabled: boolean; onRow: readonly (string | null)[]; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
+/** What the chat area says while a chat is dragged over it: where the chat would stand, or why it cannot. */
+interface DropHint { kind: 'open' | 'already' | 'refused'; text: string; box: Box; at: number; spot: Spot }
+
+/** Which part of the chat under the pointer: its nearest edge, or its middle. */
+function spotIn(r: DOMRect, x: number, y: number): Spot {
+  if (r.width === 0 || r.height === 0) return 'right';
+  const d = { left: (x - r.left) / r.width, right: (r.right - x) / r.width, top: (y - r.top) / r.height, bottom: (r.bottom - y) / r.height };
+  const near = (Object.keys(d) as (keyof typeof d)[]).sort((a, b) => d[a] - d[b])[0]!;
+  return d[near] > GROUPS.dropEdgeShare ? 'middle' : near;
+}
+
+/** A chat (a sidebar row, or an open chat by its header) dragged over the chat area goes to an edge of the chat under the pointer, or to its middle; the place is drawn and named before the drop. */
+function ColumnsDropZone({ enabled, cols, area, projectId, boxRef, overflow, multi, placed, children }: { enabled: boolean; cols: ColumnsState; area: { width: number; height: number }; projectId: string | null; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; placed: boolean; children: ReactNode }) {
   const actions = useActions();
+  const store = useIdxStore();
   const over = useRef(0);
-  const [zone, setZone] = useState<'off' | 'open' | 'already'>('off');
+  const outer = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState<DropHint | null>(null);
   const isChat = (e: React.DragEvent) => e.dataTransfer.types.includes(CHAT_DRAG_MIME);
-  // ticket 1773: a chat already on the row cannot open beside itself, so the zone says so and takes no drop (never a silent no-op).
-  const already = () => { const id = getDraggedChat(); return id !== null && onRow.includes(id); };
-  const show = (on: boolean) => setZone(on ? (already() ? 'already' : 'open') : 'off');
+  const read = (e: React.DragEvent): DropHint | null => {
+    const under = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-chat-column]') : null;
+    const el = under ?? boxRef.current?.querySelector<HTMLElement>(`[data-chat-column="${cols.focus}"]`);
+    const frame = outer.current?.getBoundingClientRect();
+    if (!el || !frame) return null;
+    const at = Number(el.dataset.chatColumn);
+    const r = el.getBoundingClientRect();
+    const spot = spotIn(r, e.clientX, e.clientY);
+    // Half of that chat for an edge, all of it for the middle; cut to what is on screen.
+    const left = Math.max(frame.left, spot === 'right' ? r.left + r.width / 2 : r.left); const top = Math.max(frame.top, spot === 'bottom' ? r.top + r.height / 2 : r.top);
+    const right = Math.min(frame.right, spot === 'left' ? r.left + r.width / 2 : r.right); const bottom = Math.min(frame.bottom, spot === 'top' ? r.top + r.height / 2 : r.bottom);
+    const box = { left: left - frame.left, top: top - frame.top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    // The dragged chat's id is unknown when the drag began in another window: the drop itself checks it then.
+    const id = getDraggedChat();
+    const chat = id === NEW_CHAT_DRAG ? null : id;
+    const sess = chat ? store.getState().sessions[chat] : undefined;
+    const no = (text: string): DropHint => ({ kind: 'refused', text, box, at, spot });
+    if (sess && sess.projectId !== projectId) return no(GROUPS.copy.otherProject);
+    const known = id !== null && cols.slots.includes(chat);
+    const result = placeChatAt(cols, area, id === null ? NEW_CHAT_DRAG : chat, at, spot);
+    // ticket 1773: a chat cannot go beside itself: the zone says so and takes no drop (never a silent no-op). Its own header starts there, so it says nothing.
+    if (result === 'same') return isHeaderDrag() ? null : { ...no(GROUPS.copy.alreadyOpen), kind: 'already' };
+    if (result === 'noRoom') return no(GROUPS.copy.noRoom);
+    if (result === 'tooMany') return no(GROUPS.copy.tooMany(LAYOUT.columns.max));
+    return { kind: 'open', text: (known ? GROUPS.copy.dropMove : GROUPS.copy.dropBeside)[spot], box, at, spot };
+  };
+  const show = (next: DropHint | null) => setHint((h) => (JSON.stringify(h) === JSON.stringify(next) ? h : next));
   // ticket 1273: a row wider than the window scrolls sideways; each edge with more chats beyond it says so and steps one chat over.
   const [edges, setEdges] = useState({ left: false, right: false });
   const readEdges = useCallback(() => {
@@ -228,27 +314,35 @@ function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: 
     el.scrollTo({ left: next ?? (dir > 0 ? el.scrollWidth : 0), behavior: scrollGlide() });
   };
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1">
+    <div ref={outer} className="relative flex min-h-0 min-w-0 flex-1">
       {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
       {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
       <div ref={boxRef} data-chat-columns data-chat-groups={multi || undefined} data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
-        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
-        onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
-        onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
-        onDragOver={(e) => { if (enabled && isChat(e) && !already()) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? (placed ? 'scroll-smooth overflow-auto' : 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden') : 'overflow-hidden')}
+        onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(read(e)); } }}
+        onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(null); } }}
+        onDragOver={(e) => {
+          if (!enabled || !isChat(e)) return;
+          const next = read(e);
+          show(next);
+          if (next?.kind === 'open') { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; return; }
+          // A message box would take the dragged title as typed text.
+          if (e.target instanceof Element && e.target.closest('textarea, input, [contenteditable="true"]')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; }
+        }}
         onDrop={(e) => {
           if (!enabled || !isChat(e)) return;
-          over.current = 0; show(false);
-          if (already()) return;
+          const to = read(e);
+          over.current = 0; show(null);
+          if (to?.kind !== 'open') return;
           e.preventDefault();
           const id = e.dataTransfer.getData(CHAT_DRAG_MIME);
-          if (id) actions.openInColumn(id);
+          if (id) actions.placeChat(id === NEW_CHAT_DRAG ? null : id, to.at, to.spot);
         }}>
         {children}
       </div>
-      <div aria-hidden data-on={zone !== 'off'} data-zone={zone} data-testid="column-drop-hint"
-        className="pointer-events-none absolute inset-y-2 right-2 layer-popup hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex data-[zone=already]:border-border data-[zone=already]:text-muted-foreground">
-        {zone === 'already' ? GROUPS.copy.alreadyOpen : GROUPS.copy.dropBeside.right}
+      <div aria-hidden data-on={hint !== null} data-zone={hint?.kind ?? 'off'} data-spot={hint?.spot} data-testid="column-drop-hint" style={hint?.box}
+        className="pointer-events-none absolute layer-popup hidden items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 p-2 text-center text-sm font-medium text-foreground data-[on=true]:flex data-[zone=already]:border-border data-[zone=already]:text-muted-foreground data-[zone=refused]:border-border data-[zone=refused]:text-muted-foreground">
+        {hint?.text}
       </div>
     </div>
   );

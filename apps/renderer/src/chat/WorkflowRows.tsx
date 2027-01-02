@@ -1,16 +1,16 @@
-import { WORKFLOW_ROWS } from '#config';
+import { BACKGROUND_WORK, WORKFLOW_ROWS } from '#config';
 import { ChevronDown, ChevronRight, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { preload } from '../host/preload';
 import { formatDuration, formatTokens } from '../lib/format';
-import { useNow } from '../lib/useNow';
+import { useActions } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Truncate } from '../ui';
+import { Button, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { chatTasks, type TaskPart } from './timeline';
-import { useMessageFacts } from './useMessageFacts';
 
 const C = WORKFLOW_ROWS.copy;
+const NONE: TaskPart[] = [];
 
 /** ticket 237: the chat's Workflow runs, newest first, each at its latest state (one row per task id). Pure. */
 export function workflowTasks(messages: readonly Message[]): TaskPart[] {
@@ -29,19 +29,32 @@ export function workflowSummary(t: TaskPart, now: number): string {
   ].filter((x): x is string => x !== null).join(' · ');
 }
 
-function Row({ task, now }: { task: TaskPart; now: number }) {
+/**
+ * One run, collapsed: name, state, time, tokens and steps; opened, its declared phases, last line and transcripts folder. A running one can be
+ * stopped (it asks first). `bare`: no name, for a row that already says it (a failed run that needs the person).
+ */
+export function WorkflowRow({ task, sessionId, now, bare = false }: { task: TaskPart; sessionId: string; now: number; bare?: boolean }) {
   const [open, setOpen] = useState(false);
+  const actions = useActions();
+  const stop = useStopConfirm();
   const wf = task.workflow;
   const name = wf?.name ?? (task.description !== '' ? task.description : C.unnamed);
   const phases = wf?.phases ?? [];
   const folder = wf?.transcriptDir;
   return (
-    <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0">
-      <Button variant="quiet" size="sm" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 text-left">
-        {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-        <Truncate text={name} data-workflow-name className="text-foreground/90" />
-        <span data-workflow-summary className="ml-auto shrink-0 tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
-      </Button>
+    <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0 type-meta">
+      <div className="flex min-w-0 items-center gap-1">
+        <Button variant="quiet" size="sm" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="min-w-0 flex-1 shrink justify-start gap-2 text-left font-normal">
+          {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
+          {/* The figures stand under the name: the column is narrow. */}
+          <span className="flex min-w-0 flex-col">
+            {bare ? null : <Truncate text={name} data-workflow-name className="text-foreground" />}
+            <span data-workflow-summary className="min-w-0 whitespace-normal tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
+          </span>
+        </Button>
+        {task.status === 'running' ? <Button ref={stop.trigger} size="sm" variant="quiet" data-bg-stop aria-label={`${BACKGROUND_WORK.stop} ${name}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
+      </div>
+      {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(name, formatDuration(Math.max(0, now - task.startedAt)))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
       {open ? (
         <dl data-workflow-details className="flex min-w-0 flex-col gap-1 px-2 pb-2 pl-8 text-muted-foreground">
           <div data-workflow-phases className="min-w-0">
@@ -52,7 +65,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
           </div>
           {task.summary ? <Truncate text={task.summary} data-workflow-line className="block" /> : null}
           {folder ? (
-            <Button size="xs" variant="quiet" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
+            <Button size="sm" variant="quiet" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
               <FolderOpen aria-hidden />{C.transcripts}
             </Button>
           ) : <p data-workflow-folder-unknown>{C.transcriptsUnknown}</p>}
@@ -63,20 +76,10 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
 }
 
 /**
- * ticket 237: a Claude Workflow run as one row, collapsed by default: name, state, time, tokens and steps so far; opened it lists the declared
- * phases and the transcripts folder. Current phase, per-agent progress and cost are in no Claude Code event, so they read "Not reported".
- * Settings ▸ Chats ▸ Beta features ▸ Workflow rows (Off by default). Reads the chat's stored task rows; writes nothing.
+ * ticket 237: the chat's Workflow runs, for the Work list (ticket 2067: no card of their own at the foot of the chat). Current phase, per-agent
+ * progress and cost are in no Claude Code event. None while the feature's lab state is Off. Reads the chat's stored task rows; writes nothing.
  */
-export function WorkflowRows({ sessionId }: { sessionId: string }) {
+export function useWorkflowRuns(messages: readonly Message[]): TaskPart[] {
   const on = useLab(WORKFLOW_ROWS.labId).state !== 'off';
-  const messages = useMessageFacts(sessionId);
-  const rows = useMemo(() => (on ? workflowTasks(messages) : []), [on, messages]);
-  const running = rows.some((t) => t.status === 'running');
-  const now = useNow(running ? WORKFLOW_ROWS.clockTickMs : WORKFLOW_ROWS.idleTickMs);
-  if (rows.length === 0) return null;
-  return (
-    <section data-testid="workflow-rows" aria-label={C.section} className="transcript-card min-w-0 border-border bg-card text-xs">
-      <ul>{rows.map((t) => <Row key={t.taskId} task={t} now={now} />)}</ul>
-    </section>
-  );
+  return useMemo(() => (on ? workflowTasks(messages) : NONE), [on, messages]);
 }

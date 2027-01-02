@@ -106,3 +106,50 @@ describe('ticket 217 chat columns: actions', () => {
     expect(store.getState().columns.p1).toEqual({ slots: ['a', 'b'], focus: 1, weights: [1, 2] });
   });
 });
+
+describe('placing chats: actions', () => {
+  const placed = () => { const t = setup(8); t.actions.setChatArea({ width: 2200, height: 1200 }); return t; };
+  it('a chat placed under the open one stands there, in front, with the caret in its box', () => {
+    const { store, actions } = placed();
+    const nonce = store.getState().composerFocus;
+    expect(actions.placeChat('b', 0, 'bottom')).toBe(true);
+    expect(store.getState().columns.p1).toEqual({ slots: ['a', 'b'], focus: 1, place: { dir: 'col', kids: ['chat', 'chat'], sizes: [1, 1] } });
+    expect(store.getState().activeSessionByProject.p1).toBe('b');
+    expect(store.getState().composerFocus).toBeGreaterThan(nonce);
+    actions.closeColumn();
+    expect(store.getState().columns.p1).toBeUndefined();
+  });
+  it('a chat of another project is refused', () => {
+    const { store, actions } = placed();
+    store.setState((s) => ({ sessions: { ...s.sessions, x: makeSession({ id: 'x', projectId: 'p2' }) } }));
+    expect(actions.placeChat('x', 0, 'right')).toBe(false);
+    expect(actions.placeChat('x', 0, 'middle')).toBe(false);
+    expect(store.getState().columns.p1).toBeUndefined();
+  });
+  it('arrange, move, focus and move keys, a divider, and one more chat all keep one layout of every open chat', () => {
+    const { store, actions } = placed();
+    actions.placeChat('b', 0, 'right'); actions.placeChat('c', 1, 'bottom'); actions.openInColumn('d');
+    expect(new Set(store.getState().columns.p1?.slots)).toEqual(new Set(['a', 'b', 'c', 'd']));
+    actions.arrangeChats('grid');
+    expect(store.getState().columns.p1?.place).toMatchObject({ dir: 'col', kids: [{ dir: 'row' }, { dir: 'row' }] });
+    const before = [...store.getState().columns.p1!.slots];
+    actions.focusColumn(0);
+    for (const chat of [...before.slice(1), before[0]]) { actions.moveColumnFocus(1); expect(store.getState().activeSessionByProject.p1).toBe(chat); }
+    actions.moveTab(1);
+    expect(store.getState().columns.p1?.slots.slice(0, 2)).toEqual([before[1], before[0]]);
+    expect(store.getState().activeSessionByProject.p1).toBe(before[0]);
+    actions.setChatPlace({ dir: 'row', kids: ['chat', 'chat', 'chat', 'chat'], sizes: [4, 1, 1, 1] });
+    expect(store.getState().columns.p1?.place).toMatchObject({ sizes: [4, 1, 1, 1] });
+  });
+  it('fill and back; another chat taking the focus brings all of them back', () => {
+    const { store, actions } = placed();
+    actions.placeChat('b', 0, 'right');
+    const was = store.getState().columns.p1;
+    actions.toggleFillChat(0);
+    expect(store.getState().columns.p1).toMatchObject({ focus: 0, full: true });
+    actions.toggleFillChat(0);
+    expect(store.getState().columns.p1).toEqual({ ...was, focus: 0 });
+    actions.toggleFillChat(0); actions.moveColumnFocus(1);
+    expect(store.getState().columns.p1?.full).toBeUndefined();
+  });
+});

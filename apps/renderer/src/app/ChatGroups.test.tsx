@@ -126,4 +126,29 @@ describe('chat groups', () => {
     expect(heads).toHaveLength(2);
     expect(heads.filter((h) => h.className.includes('bg-hover'))).toHaveLength(1);
   });
+
+  it('a chat that is placed, moved, swapped, filled over or beside one that closed keeps its own DOM node, its place in the page and its typed text', () => {
+    const c = makeSession({ id: 'c', projectId: 'p1', title: 'Chat C' });
+    const base = two();
+    const { store, client } = renderWithIdx(<ChatColumns />, { state: { ...base, sessions: { ...base.sessions, c } } });
+    ro.resizeAll(2000);
+    const actions = createActions(client, store);
+    const nodeOf = (id: string) => document.querySelector(`[data-chat-column="${store.getState().columns.p1!.slots.indexOf(id)}"]`) as HTMLElement;
+    const a = nodeOf('a'); const b = nodeOf('b');
+    const box = a.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'half a thought' } });
+    const moved: Node[] = [];
+    const watch = new MutationObserver((l) => l.forEach((m) => moved.push(...m.removedNodes)));
+    watch.observe(a.parentElement!, { childList: true });
+    const steps = [() => actions.placeChat('a', 1, 'bottom'), () => actions.placeChat('c', 0, 'left'), () => actions.placeChat('a', 0, 'middle'),
+      () => actions.arrangeChats('col'), () => actions.moveChatTo('bottom', 0), () => actions.toggleFillChat(0), () => actions.toggleFillChat(0), () => actions.closeColumn(store.getState().columns.p1!.slots.indexOf('c'))];
+    for (const step of steps) {
+      act(() => { step(); });
+      expect(nodeOf('a')).toBe(a); expect(nodeOf('b')).toBe(b);
+      expect(a.querySelector('textarea')).toBe(box); expect(box.value).toBe('half a thought');
+    }
+    watch.takeRecords().forEach((m) => moved.push(...m.removedNodes));
+    watch.disconnect();
+    expect(moved).not.toContain(a); expect(moved).not.toContain(b);
+  });
 });

@@ -155,7 +155,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   };
   // ticket 1407: a message queued behind a card is never stuck there: Send now skips the card (it is dismissed, nothing approved).
   const behindCard = waitingCard && kind !== undefined && SENDING.blocked.skipClis.includes(kind) && item.heldBy !== 'host';
-  // IDX-2065: an agent that cannot be cut in still gets the button: there it stops the running reply, and its hover says so. Not behind a card: that would dismiss the card.
+  // ticket 2065: an agent that cannot be cut in still gets the button: there it stops the running reply, and its hover says so. Not behind a card: that would dismiss the card.
   const stopsFirst = words.noNow !== undefined && kind !== undefined && !compacting && !waitingCard;
   const nowTitle = behindCard ? SENDING.blocked.skipQueuedDetail : stopsFirst ? SENDING.queuedNow.titleStops(words.name) : SENDING.queuedNow.title;
   const takeBack = () => {

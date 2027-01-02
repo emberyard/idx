@@ -1,9 +1,9 @@
 import { RestartSheet } from '../shell/RestartSheet';
 import { useWaitingChats } from '../store/useWaiting';
 import { TrafficInset } from '../lib/useTrafficInset';
-import { keysFor, RENDERER } from '#config';
-import { ArrowDownToLine, PictureInPicture2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { keysFor, PANEL_MENU, PANES, RENDERER } from '#config';
+import { ArrowDownToLine, PictureInPicture2, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import type { View } from '../host/rpc';
 import { productName } from '../lib/productName';
 import { markedWindowTitle } from '../lib/devMarker';
@@ -22,10 +22,37 @@ import { HomeMaster } from '../home/HomeMaster';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { myViews, viewWindowTitle } from '../store/selectors';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
-import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
+import { Button, EmptyState, IconButton, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { glyphFor } from '../sidebar/status';
 
+const LazyWorkTab = lazy(() => import('../info/WorkTab').then((m) => ({ default: m.WorkTab })));
+
+/**
+ * ticket 2067: a popped-out chat has no Details column, and the one line at the foot of its chat opens the Work list. It opens here, beside the
+ * chat: the same `WorkTab`, never a second list.
+ */
+function ViewWork({ sessionId, projectId }: { sessionId: string; projectId: string }) {
+  const actions = useActions();
+  const asked = useIdx((s) => s.rightPanel.open && s.rightPanel.tab === 'info');
+  if (!asked) return null;
+  const name = PANEL_MENU.tabLabel.info;
+  const close = () => { actions.closePanel(); actions.focusComposer(); };
+  return (
+    <aside aria-label={name} data-view-work style={{ width: PANES.detailsWidth }} className="flex min-h-0 max-w-[60%] shrink-0 flex-col border-l border-separator"
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); close(); } }}>
+      <div className="flex h-group-header shrink-0 items-center justify-between gap-2 pr-2 pl-4">
+        <h2 className="card-title min-w-0 truncate">{name}</h2>
+        <Tooltip label={PANES.copy.close(name)}>
+          <IconButton label={PANES.copy.close(name)} size="sm" variant="quiet" onClick={close}><X /></IconButton>
+        </Tooltip>
+      </div>
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-4">
+        <Suspense fallback={null}><LazyWorkTab sessionId={sessionId} projectId={projectId} /></Suspense>
+      </div>
+    </aside>
+  );
+}
 
 /**
  * ticket 1587: a CEO / Team Lead window is a view by ROLE (`ref.master`, no chat id), so it can open before the first message. Once the chat
@@ -133,6 +160,7 @@ export function ViewWindow() {
   // useShortcuts would run every chord twice.
   useGlobalShortcuts();
   const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[chatId]);
+  const chatProject = useIdx((s) => s.sessions[chatId]?.projectId ?? null);
   const showSettings = useIdx((s) => s.view === 'settings');
   const g = status ? glyphFor(status, true, lastError) : null;
   return (
@@ -155,17 +183,20 @@ export function ViewWindow() {
           </Button>
         </Tooltip>
       </header>
-      <main className="flex min-h-0 flex-1 flex-col">
-        {showSettings ? (
-          <LazySlot label="Loading settings"><LazySettingsView /></LazySlot>
-        ) : view ? (
-          <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
-        ) : (
-          <div className="flex flex-1 items-start justify-start p-6">
-            <EmptyState compact icon={PictureInPicture2} title="Opening…" />
-          </div>
-        )}
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {showSettings ? (
+            <LazySlot label="Loading settings"><LazySettingsView /></LazySlot>
+          ) : view ? (
+            <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
+          ) : (
+            <div className="flex flex-1 items-start justify-start p-6">
+              <EmptyState compact icon={PictureInPicture2} title="Opening…" />
+            </div>
+          )}
+        </main>
+        {chatLoaded && chatProject && !showSettings ? <ViewWork sessionId={chatId} projectId={chatProject} /> : null}
+      </div>
       <CommandPalette />
       <RestartSheet />
       <PendingAllowWatch />

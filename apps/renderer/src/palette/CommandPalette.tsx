@@ -1,3 +1,4 @@
+import { arrangeRows } from '../app/arrangeRows';
 import { cn } from '../lib/cn';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD, WORDS } from '#config';
@@ -284,6 +285,8 @@ export function CommandPalette() {
       // ticket 7: pop-out / dock back, from ⌘K too.
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
+      // Chats standing together: arrange them, move the one in front, fill the view with it.
+      ...Object.values(arrangeRows(st, actions, frontChat)).flat().map((r) => cmd(r.id, r.palette, r.run)),
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Usage', () => actions.openActivity()),

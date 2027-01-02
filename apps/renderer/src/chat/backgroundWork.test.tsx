@@ -151,16 +151,16 @@ describe('ticket 393: Background work', () => {
     const pending: Array<(v: { lines: string[] }) => void> = [];
     const client = createFakeHost();
     client.handlers['session.jobTail'] = () => new Promise<{ lines: string[] }>((resolve) => { pending.push(resolve); });
-    const view = renderWithIdx(<Both />, { state: state([task()]), client });
-    // The block is open while the job runs.
+    const view = renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { state: state([task()]), client });
+    // One list of rows, so one reader of the tail (ticket 2067: Overview and Work each list the job).
     await act(async () => { await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(1);
     await act(async () => { vi.advanceTimersByTime(BACKGROUND_JOBS.tailPollMs); await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(2);
     await act(async () => { pending[1]!({ lines: ['fresh tail'] }); await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByTestId('bgboth').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    expect(document.querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
     await act(async () => { pending[0]!({ lines: [] }); await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByTestId('bgboth').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    expect(document.querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
     view.unmount();
     vi.useRealTimers();
   });

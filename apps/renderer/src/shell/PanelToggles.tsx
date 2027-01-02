@@ -37,7 +37,10 @@ export function usePanelMenu(): { entries(): MenuEntry[] } {
   const hostLabel = useHostUi((s) => s.label);
   const setHostOpen = useHostUi((s) => s.setOpen);
   const entries = (): MenuEntry[] => {
-    const list: MenuEntry[] = [];
+    const list: MenuEntry[] = scope?.tuck ? TOP_BAR.panelToggles.map((t): MenuEntry => {
+      const lit = open && hasPane(panes.layout, t);
+      return { kind: 'item', id: `panel-${t}`, label: NAME[t], icon: ICON[t], keys: keysFor(KEY[t]), checked: lit, onSelect: () => (lit ? panes.close(t) : panes.open(t)) };
+    }) : [];
     if (master.master && !master.draft && width < MASTER_CHAT.master.panel.minWindow) {
       const lit = open && hasPane(panes.layout, 'work');
       list.push({ kind: 'item', id: 'more-work', label: PANEL_MENU.tabLabel.work, description: TOP_BAR.panelMore.what.work ?? '', icon: ClipboardList, checked: lit, onSelect: () => (lit ? panes.close('work') : panes.open('work')) });

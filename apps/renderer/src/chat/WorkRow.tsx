@@ -37,12 +37,13 @@ const thoughtLine = (text: string): string => replySummary(text.replace(/\*\*/g,
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
  * `foldId` (ticket 246) names the thinking row's fold: the work block's id plus the entry's place in it.
  */
-export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEntry; live?: boolean; now?: number; foldId?: string | undefined }) {
+export function Entry({ entry, live = false, now = 0, foldId, plain = false }: { entry: WorkEntry; live?: boolean; now?: number; foldId?: string | undefined; /** A thought that is all there is to open: its text, with no fold of its own. */ plain?: boolean }) {
   // Thinking: summarised text when the SDK sends it; an empty block has nothing to open.
   const empty = entry.kind !== 'thinking' || entry.text.trim() === '';
   const fold = useFold(foldId ?? null, useFoldDefault('thinking'), { disabled: empty });
   if (entry.kind === 'note') return <div data-work-note className="min-w-0 py-1 text-sm text-foreground"><Markdown text={entry.text} /></div>;
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
+  if (plain && !empty) return <div data-thought-text className="min-w-0 py-1 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div>;
   return (
     <div data-fold={foldId}>
       <div data-reveal-group="" className="group/step flex min-w-0 items-center rounded-md hover:bg-hover">
@@ -58,17 +59,19 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   );
 }
 
-/** Live steps stay in the transcript. A long run shows the newest ones; the rest are one "N earlier steps" row. */
-function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
+/** Live steps stay in the transcript. A long run shows the newest ones; the rest are one "N earlier steps" row. In an opened turn all show. */
+function LiveSteps({ item, now, level, thoughtOnly, inTurn, plain, panelProps }: {
   item: Extract<TimelineItem, { kind: 'work' }>;
   now: number;
   level: ReturnType<typeof useDetailLevelInForce>;
   thoughtOnly: boolean;
+  inTurn: boolean;
+  plain: boolean;
   panelProps: ReturnType<typeof useFold>['panelProps'];
 }) {
   const [all, setAll] = useState(false);
   const visible = item.entries.map((e, i) => ({ e, i })).filter(({ e }) => !(e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly));
-  const tail = item.live && !all && visible.length > WORK_ROW.liveTail ? visible.slice(visible.length - WORK_ROW.liveTail) : visible;
+  const tail = item.live && !inTurn && !all && visible.length > WORK_ROW.liveTail ? visible.slice(visible.length - WORK_ROW.liveTail) : visible;
   const hidden = visible.length - tail.length;
   return (
     <div {...panelProps} data-steps className={cn('mt-1 pb-2', STEP_GRID.indent)}>
@@ -78,7 +81,7 @@ function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
           <span className="type-ui">{WORK_ROW.earlierSteps(hidden)}</span>
         </Button>
       ) : null}
-      {tail.map(({ e, i }) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}
+      {tail.map(({ e, i }) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} plain={plain} />)}
     </div>
   );
 }
@@ -89,8 +92,10 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
-  // ticket 1895: in an opened turn the turn's own line is the only summary; this run lists its steps under it, with no fold of its own.
-  const inOpenTurn = useContext(OpenTurnContext) && !item.live && !empty;
+  // ticket 1895, 2068: in an opened turn the turn's own line is the only summary; this run lists its steps under it, with no fold of its
+  // own, while it runs too.
+  const openTurn = useContext(OpenTurnContext);
+  const inOpenTurn = openTurn !== null && !empty;
   const open = inOpenTurn || fold.open;
   const level = useDetailLevelInForce();
   // ticket 1718: a closed work group renders none of its steps; find counts their results (and the agent's notes) from the stored entries and opens the group for a match.
@@ -121,7 +126,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const lines = useMemo(() => (verbLine ? editedLines(item.entries) : null), [verbLine, item.entries]);
   if (empty && item.live && !exp) return null;
   // ticket 1643: a live run with no tool step yet (only a thought) has no label to show: a fold with a bare chevron says nothing. The live line says Thinking.
-  if (item.live && steps === 0 && files === 0 && !exp) return null;
+  if (item.live && steps === 0 && files === 0 && !exp && !inOpenTurn) return null;
   // ticket 1940, 2031: cost, model and what the agent expected are on hover; the line only says "over" when it ran well past that.
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   const usageTitle = [item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '', expectedTitle].filter(Boolean).join('\n');
@@ -192,7 +197,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       ) : null}
       </div>
       {/* A live run grows in the transcript (no inner scrollbar, nothing painted over the next row). A long run keeps the newest steps and folds the rest. */}
-      {open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} panelProps={fold.panelProps} /> : null}
+      {open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} inTurn={inOpenTurn} plain={thoughtOnly && !item.live && openTurn !== 'steps'} panelProps={fold.panelProps} /> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}

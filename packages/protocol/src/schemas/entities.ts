@@ -1156,7 +1156,7 @@ export const PanelLayout = z.looseObject({
   displayId: z.number().optional(),
   displayOriginX: z.number().optional(),
   displayOriginY: z.number().optional(),
-  /** IDX-217: a project's chat columns (`{ slots: (chatId | null)[], focus, weights? }`); the renderer validates the shape. */
+  /** IDX-217: a project's chat columns (`{ slots: (chatId | null)[], focus, weights?, place? }`); the renderer validates the shape. */
   chatColumns: z.record(z.string(), z.unknown()).optional(),
 });
 export type PanelLayout = z.infer<typeof PanelLayout>;

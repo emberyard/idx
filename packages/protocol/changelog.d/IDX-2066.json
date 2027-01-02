@@ -1,6 +1,8 @@
 {
-  "headline": "Command-click opens a chat beside the one you have open",
-  "added": [
-    "Hold Command and click a chat in the sidebar to open it next to the current one. It works for chats in the same project, when the window has room."
+  "headline": "Several chats of a project in one view, placed where you want them",
+  "new": [
+    "Hold Command and click a chat in the sidebar to open it next to the current one. It works for chats in the same project, when the window has room.",
+    "Drag a chat from the sidebar, or an open chat by its header, to any side of another chat to put it left, right, above or below. Drop it in the middle to swap the two. Drag the lines between chats to resize them.",
+    "Arrange chats in the chat menu and the command palette puts them side by side, stacked or in a grid, and moves a chat without the mouse. Double-click the empty part of a chat's header to fill the view, and again to go back."
   ]
 }

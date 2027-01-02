@@ -125,6 +125,17 @@ function startTurn(m) {
     end('done', body);
   } else if (prompt.startsWith('!long')) {
     longTool(t, end, 'sleep 6', 'long step', Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
+  } else if (prompt.startsWith('!steps')) { // IDX-2068: six thoughts and six commands with no words between; the last command runs `!steps:<ms>`
+    for (let k = 1; k <= 5; k++) {
+      const id = `toolu_${randomUUID()}`;
+      assistant([{ type: 'thinking', thinking: `Plan for part ${k}.\n\nDetail of part ${k}.`, signature: 'x' }, { type: 'tool_use', id, name: 'Bash', input: { command: `echo part-${k}` } }]);
+      toolResult(id, `part-${k}`);
+    }
+    assistant([{ type: 'thinking', thinking: 'Plan for part 6.\n\nDetail of part 6.', signature: 'x' }]);
+    longTool(t, end, 'echo part-6', 'last part', Number(/^!steps:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS), '');
+  } else if (prompt.startsWith('!thinkonly')) { // IDX-2068: a reply whose only work is one thought
+    assistant([{ type: 'thinking', thinking: 'Weighing the two options.\n\nThe second one is safer.', signature: 'x' }]);
+    t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'Use the second one.' }]); end('done', 'Use the second one.'); }, Number(/^!thinkonly:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS));
   } else if (prompt.startsWith('!silent')) {
     const id = `toolu_${randomUUID()}`;
     assistant([{ type: 'text', text: 'Looking first.' }, { type: 'tool_use', id, name: 'Bash', input: { command: 'ls', description: 'quick look' } }]);
@@ -218,7 +229,7 @@ function startTurn(m) {
 /** One long foreground shell command. When it ends: 'now' messages cut the turn there (nothing killed); 'next' ones are read in this turn. */
 function longTool(t, end, command, description, ms, say = 'Running the long step.') {
   t.phase = 'tool'; t.toolId = `toolu_${randomUUID()}`; t.dueAt = Date.now() + ms; t.description = description;
-  assistant([{ type: 'text', text: say }, { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command, description } }]);
+  assistant([...(say ? [{ type: 'text', text: say }] : []), { type: 'tool_use', id: t.toolId, name: 'Bash', input: { command, description } }]);
   t.timer = setTimeout(() => {
     toolResult(t.toolId, 'long step done'); log({ event: 'tool', how: 'finished' });
     const cut = inbox.findIndex((x) => x.priority === 'now');

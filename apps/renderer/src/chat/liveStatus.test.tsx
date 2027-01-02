@@ -302,7 +302,8 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     );
     // v5: the running line is the one place that names the step; the work row does not.
     expect(screen.getByTestId('live-status').textContent).toMatch(/^Working/);
-    expect(document.querySelectorAll('[data-command-name]')).toHaveLength(1);
+    // ticket 2067: the command is named on the line itself, no row under it.
+    expect(document.querySelectorAll('[data-live-command]')).toHaveLength(1);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
@@ -324,8 +325,8 @@ describe('the running step shows once', () => {
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
     expect(document.querySelector('[data-live-step]')).toBeNull();
-    // ticket 2031: the head says only the state word; the step is on its hover and in what is read out.
-    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')?.textContent).toBe('Working');
+    // ticket 2067: a command that takes long is named on the line itself.
+    expect(screen.getByTestId('live-status').querySelector('[data-live-text]')?.textContent).toBe(`Working\u00b7 ${SENTENCE}`);
     expect(screen.getByTestId('live-status').querySelector('[role=status]')).toHaveTextContent(SENTENCE);
     expect(screen.getByTestId('live-status').querySelector('[data-live-clock]')?.textContent).toMatch(/\d+s/);
   });
@@ -393,17 +394,17 @@ describe('ticket 1656: a running command is told apart from a silent agent', () 
   const msgs = [prompt, use('b1', 'Bash', { command: CMD }, T + 1000)];
   const state = { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' as SessionStatus, kind: 'opencode' }) }, messages: { s1: msgs } };
 
-  it('a command that takes a while has its own row under "Working" with the time in the head (ticket 2047), never "No activity", and drops the CLI quiet note', () => {
+  it('a command that takes a while stays one line, "Working" with the turn time (ticket 2067), never "No activity", and drops the CLI quiet note', () => {
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 1000);
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state });
     act(() => { store.setState((st) => applySessionEvent(st, { sessionId: 's1', type: 'activity', activity: { kind: 'note', text: 'OpenCode has not reported a step for a while; it may still be thinking.' } } as never)); });
     act(() => { vi.advanceTimersByTime(144_000); });
     const line = screen.getByTestId('live-status');
-    expect(line.querySelector('[data-live-text]')?.textContent).toBe('Working');
-    expect(document.querySelector('[data-running-command] [data-command-name]')).toHaveTextContent(CMD.slice(0, 20));
+    expect(line.querySelector('[data-live-text]')?.textContent).toMatch(/^Working/);
+    expect(line.querySelector('[data-live-command]')).toHaveTextContent(CMD.slice(0, 20)); // ticket 2067: named on the line
     expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 34s'); // the reply's clock
     expect(line).not.toHaveAttribute('data-stalled');
-    expect(line.textContent).not.toMatch(/No activity|has not reported|curl|Bash/);
+    expect(line.textContent).not.toMatch(/No activity|has not reported|Bash/); // the command's own words are the line's
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.keepWaiting })).toBeNull();
   });
   it('the silent-agent wording stays for a turn with no tool open', () => {
