@@ -150,7 +150,6 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
   const fit = splitTabs(tabs.map((t) => ({ id: t })), tab, tabsToShow(tabs.length, strip.room, INFO_TABS_LAYOUT.tabMinPx, strip.gap, tabs.length, moreShown.current));
   moreShown.current = fit.overflow.length > 0;
-  useEffect(() => { useInfoTab.getState().setDrawn(tab); return () => useInfoTab.getState().setDrawn(null); }, [tab]);
   if (!session) return null;
   const T = CHAT_INFO.tabs;
   const L = INFO_TABS_LAYOUT.copy;

@@ -137,6 +137,17 @@ describe('the view window (ticket 7)', () => {
     expect(getPreloadMock().views.dockThisWindow).toHaveBeenCalled();
   });
 
+  it('ticket 2067: asking for the Work list in a popped-out chat opens it beside the chat, and it closes again', async () => {
+    const store = createIdxStore('vw1', { ...base(), activeProjectId: null, windowProjectIds: [], windowKind: 'view', views: { v1: chatView() } });
+    const { user } = renderWithIdx(<ViewWindow />, { store });
+    await screen.findByRole('textbox', { name: /message/i });
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+    act(() => store.setState({ rightPanel: { open: true, tab: 'info' } }));
+    const panel = screen.getByRole('complementary', { name: 'Details' });
+    await user.click(within(panel).getByRole('button', { name: 'Close Details' }));
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+  });
+
   it('IDX-1587: a Team Lead window shows its chat by role; before the first message it is a draft titled by the role (no chat is made)', async () => {
     const role = chatView({ ref: { master: 'project' } });
     const lead = makeSession({ id: 'm1', projectId: 'p1', title: 'Team Lead \u00b7 idx', role: 'master' });

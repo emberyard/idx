@@ -10,7 +10,6 @@ import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { tailNotes } from './backgroundCount';
-import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
 import { itemsSig, LiveStatusLine, ReplyAgents } from './LiveStatusLine';
 import { ModelSubstitutedNote } from './ModelSubstitutedNote';
@@ -96,7 +95,6 @@ function rowHolding(rows: readonly CalmItem[], messages: readonly { id: string }
 }
 const OutgoingRowsMemo = memo(OutgoingRows);
 const StaleNotSentMemo = memo(StaleNotSent);
-const WorkflowRowsMemo = memo(WorkflowRows);
 const ScheduledWorkMemo = memo(ScheduledWork);
 const TranscriptStopErrorMemo = memo(TranscriptStopError);
 const LiveStatusLineMemo = memo(LiveStatusLine);
@@ -577,7 +575,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
-        <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         {moreBelow ? null : <TranscriptStopErrorMemo sessionId={sessionId} />}

@@ -1,0 +1,7 @@
+{
+  "headline": "One click shows a reply's steps and thoughts",
+  "fixed": [
+    "While a reply runs, one click on its steps line shows the steps and thoughts. It no longer opens a second closed line that has to be clicked too.",
+    "A reply whose only work was thinking shows the text with one click."
+  ]
+}

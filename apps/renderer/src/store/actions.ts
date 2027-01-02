@@ -8,7 +8,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { ACTION_COPY, COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
+import { ACTION_COPY, GROUPS, COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -73,7 +73,8 @@ import { type Reading, readingState } from './reading';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, projectOfChatInFront, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
-import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
+import { addChat, arrangeChats, type ArrangeMode, type Edge, moveChat, type Place, placeChatAt, plain, type Spot } from './placement';
+import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn, type ColumnsState } from './columns';
 import type { ArchivedRead, BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { engineBack, useEngine } from '../app/engine';
@@ -229,6 +230,18 @@ export interface Actions {
   setColumnWeights(weights: number[] | undefined): void;
   /** ticket 217: how many columns the area has room for (measured by the columns view). */
   setColumnFit(fit: number): void;
+  /** The chat area's size (measured by the columns view); null = chats cannot stand together here. */
+  setChatArea(area: { width: number; height: number } | null): void;
+  /** Put a chat of the front project (null = its new chat) at an edge of slot `at`, or in its middle (swap, or open there instead). False = refused, nothing changed. */
+  placeChat(chat: string | null, at: number, spot: Spot): boolean;
+  /** All open chats side by side, stacked or in a grid. */
+  arrangeChats(mode: ArrangeMode): void;
+  /** Move slot `index` (default: the focused one) one place to that side. */
+  moveChatTo(edge: Edge, index?: number): void;
+  /** Keep a layout whose dividers were dragged. */
+  setChatPlace(place: Place): void;
+  /** Slot `index` (default: the focused one) fills the view, or all open chats come back. */
+  toggleFillChat(index?: number): void;
   /** Appends `text` (e.g. `@src/a.ts`) to the composer and focuses it. */
   /** `command`: the text is a slash command, so it goes in front of what is already typed. */
   mentionInComposer(text: string, opts?: { command?: boolean }): void;
@@ -1639,6 +1652,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return true;
   };
 
+  /** The project's open chats as given, with the focused slot's chat in front; `caret` puts the caret in its message box. */
+  const putColumns = (pid: string, cols: ColumnsState, caret: boolean): void => {
+    const front = cols.slots[cols.focus] ?? null;
+    if (front && front !== get().activeSessionByProject[pid]) markChatSwitch(front);
+    if (front) openedDrafts.delete(pid);
+    set((st) => {
+      const { [pid]: _gone, ...rest } = st.columns;
+      return {
+        columns: cols.slots.length > 1 ? { ...rest, [pid]: cols } : rest,
+        activeSessionByProject: { ...st.activeSessionByProject, [pid]: front }, view: 'chat',
+        ...(caret ? { composerFocus: st.composerFocus + 1 } : {}),
+      };
+    });
+    if (front && !get().messagesLoad[front]) void loadMessages(client, store, front);
+  };
+
   const withSession = (fn: (id: string) => Promise<unknown>) => async () => {
     const id = selectActiveSessionId(get());
     if (id) await fn(id);
@@ -2423,7 +2452,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sess = s.sessions[sessionId];
       if (!pid || !sess || sess.projectId !== pid) return;
       if (s.columnFit < 2 || poppedSession(s, pid, sessionId)) { selectSession(pid, sessionId); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), sessionId, s.columnFit);
+      const was = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      const cols = was.place && s.chatArea ? addChat(was, s.chatArea, sessionId) : withChatInColumn(plain(was), sessionId, s.columnFit);
       if (sessionId !== s.activeSessionByProject[pid]) markChatSwitch(sessionId);
       openedDrafts.delete(pid);
       set((st) => ({ columns: { ...st.columns, [pid]: cols }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: sessionId }, view: 'chat', composerFocus: st.composerFocus + 1 }));
@@ -2445,7 +2475,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const pid = s.activeProjectId;
       if (!pid) { void newChat(); return; }
       if (s.columnFit < 2) { void newSession(); return; }
-      const cols = withChatInColumn(columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null), null, s.columnFit);
+      const was = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      const cols = was.place && s.chatArea ? addChat(was, s.chatArea, null) : withChatInColumn(plain(was), null, s.columnFit);
       set((st) => ({ columns: { ...st.columns, [pid]: cols } }));
       void newSession();
     },
@@ -2474,7 +2505,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (chat === undefined) return;
       if (index !== cols.focus) {
         if (chat) markChatSwitch(chat);
-        set((st) => ({ columns: { ...st.columns, [pid]: { ...cols, focus: index } }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: chat }, view: 'chat' }));
+        set((st) => ({ columns: { ...st.columns, [pid]: { ...plain(cols), focus: index } }, activeSessionByProject: { ...st.activeSessionByProject, [pid]: chat }, view: 'chat' }));
         if (chat && !get().messagesLoad[chat]) void loadMessages(client, store, chat);
       }
       if (opts?.composer) set((st) => ({ composerFocus: st.composerFocus + 1 }));
@@ -2545,6 +2576,53 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     setColumnFit(fit) {
       if (get().columnFit !== fit) set({ columnFit: fit });
+    },
+    setChatArea(area) {
+      const was = get().chatArea;
+      if (was?.width !== area?.width || was?.height !== area?.height) set({ chatArea: area });
+    },
+    placeChat(chat, at, spot) {
+      const s = get();
+      const pid = s.activeProjectId;
+      if (!pid || !s.chatArea) return false;
+      if (chat !== null) {
+        const sess = s.sessions[chat];
+        // Only this project's chats stand together. A chat in its own window is shown there.
+        if (!sess || sess.projectId !== pid) { toast({ title: GROUPS.copy.otherProject }); return false; }
+        if (poppedSession(s, pid, chat)) { selectSession(pid, chat); return false; }
+      }
+      const cols = columnsOf(s.columns, pid, s.activeSessionByProject[pid] ?? null);
+      if (chat === null && !cols.slots.includes(null)) return false;
+      const next = placeChatAt(cols, s.chatArea, chat, at, spot);
+      if (typeof next === 'string') return false;
+      putColumns(pid, next, true);
+      return true;
+    },
+    arrangeChats(mode) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const next = pid && s.chatArea && s.columns[pid] ? arrangeChats(s.columns[pid], s.chatArea, mode) : null;
+      if (pid && next) putColumns(pid, next, true);
+    },
+    moveChatTo(edge, index) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const cols = pid ? s.columns[pid] : undefined;
+      const next = cols && s.chatArea ? moveChat(cols, s.chatArea, index ?? cols.focus, edge) : null;
+      if (pid && next) putColumns(pid, next, true);
+    },
+    setChatPlace(place) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const cols = pid ? s.columns[pid] : undefined;
+      if (pid && cols) putColumns(pid, { slots: cols.slots, focus: cols.focus, place }, false);
+    },
+    toggleFillChat(index) {
+      const s = get();
+      const pid = s.activeProjectId;
+      const cols = pid ? s.columns[pid] : undefined;
+      if (!pid || !cols || cols.slots.length < 2) return;
+      putColumns(pid, cols.full ? plain(cols) : { ...cols, focus: index ?? cols.focus, full: true }, true);
     },
     async revealMessage({ projectId, sessionId, messageId, ts, term }) {
       // A hit on the chat's summary row is no message: the chat opens as it was, with no "too far back" warning.

@@ -61,16 +61,15 @@ describe('IDX-1259 background list', () => {
     renderWithIdx(<BackgroundBoth />, { state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' })]) });
     expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent(/^1 running/);
   });
-  it('still lists a running shell job beside an agent, under one count', async () => {
-    const { user } = renderWithIdx(<BackgroundBoth overview />, {
+  it('still lists a running shell job beside an agent, under one count', () => {
+    renderWithIdx(<BackgroundBoth overview />, {
       state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' }), task({ taskId: 'sh', toolUseId: 'toolu_S', taskType: 'local_bash', status: 'running', description: 'npm run watch' })]),
     });
     const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
-    // The line never holds rows; the shell job is in the Details list (the worker's jobs fold, closed until opened).
+    // The line never holds rows; the shell job names no parent, so it is in the Details list's own group, at once (ticket 2067).
     expect(strip.querySelector('[data-testid=background-work] [data-bg-job]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /1 job/ }));
-    expect(strip.querySelector('[data-bg-region] [data-bg-job="sh"]')).toBeTruthy();
+    expect(strip.querySelector('[data-bg-region] [data-work-tasks] [data-bg-job="sh"]')).toBeTruthy();
   });
 });
 

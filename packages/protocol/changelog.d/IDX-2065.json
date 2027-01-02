@@ -1,0 +1,6 @@
+{
+  "headline": "Send now on a waiting message, for every agent",
+  "fixed": [
+    "A message waiting in an OpenCode, Codex, Gemini, Grok, Cursor or Kimi chat has a Send now button. It stops what the agent is doing and sends your message next. Before, only Claude chats had it."
+  ]
+}

@@ -24,11 +24,9 @@ export const CALM_SCREEN = {
   maxNotDone: 2,
   /** px: the least room beside the message box for a toast to stand there. */
   toastBesideMinPx: 280,
-  /** ticket 2031: a background task's Stop button carries its name up to this many characters ("Stop tests"), else it says "Stop". */
-  stopNameMax: 20,
-  /** ticket 2047: a helper, or a command, that began this close to the turn has the turn's own clock: its row does not repeat the time. */
+  /** ticket 2047: a command that began this close to the turn has the turn's own clock: it is not said twice. */
   sameStartMs: 10_000,
-  /** ticket 2047: a command gets its own row in the working block once it has run this long, so quick ones do not make the thread jump. */
+  /** ticket 2047: once a command has run this long the head says "Working" and names it beside, so quick ones do not make the words jump. */
   commandRowAfterMs: 3_000,
   made: {
     /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
@@ -63,6 +61,8 @@ export const CALM_SCREEN = {
     moreMadeLabel: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'} in Details`,
     timeAndCost: 'Time and cost',
     startFresh: 'Start fresh with notes',
+    /** ticket 2067: the name of the one line that opens the Work list (it begins with the words on the line). */
+    openList: (words: string): string => `${words}. Open the list in Details`,
     /** The live line's words for what is alive behind a chat. */
     alive: (helpers: number, tasks: number): string => [helpers > 0 ? count(helpers, 'helper working', 'helpers working') : '', tasks > 0 ? count(tasks, 'background task', 'background tasks') : ''].filter(Boolean).join(' \u00b7 '),
   },

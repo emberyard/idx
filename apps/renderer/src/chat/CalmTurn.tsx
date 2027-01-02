@@ -81,7 +81,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
     if (scroller && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' });
   }, [fold.open]);
   const body = fold.open
-    ? <OpenTurnContext.Provider value><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
+    ? <OpenTurnContext.Provider value={item.thoughtOnly ? 'thoughts' : 'steps'}><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
     : (
       <>
         {item.inView.length > 0 ? <QuietFailuresContext.Provider value><div data-turn-in-view className="-mx-2 flex flex-col">{item.inView.map((e, i) => <Entry key={e.kind === 'tool' ? e.call.id : i} entry={e} />)}</div></QuietFailuresContext.Provider> : null}

@@ -72,7 +72,7 @@ describe('ticket 63: "Updated from terminal" marker', () => {
     expect(screen.queryByText(/Updated from terminal/)).toBeNull();
     expect(document.querySelectorAll('[data-bubble]')).toHaveLength(1);
   });
-  it('an empty thinking block leaves no row; a summary shows as a collapsed Thinking step', async () => {
+  it('an empty thinking block leaves no row; a reply that only thought shows its text with one click', async () => {
     const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: '' }, textPart('Hello.')], ts: 2 });
     const { unmount } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, reply], 'idle') });
     expect(screen.queryByText(/Worked|Thought/)).toBeNull();
@@ -80,7 +80,6 @@ describe('ticket 63: "Updated from terminal" marker', () => {
     const thought = { ...reply, parts: [{ type: 'thinking' as const, text: 'Checking the files first' }, textPart('Hello.')] };
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, thought], 'idle') });
     await user.click(screen.getAllByRole('button', { name: /^Thought/ })[0]!); // ticket 149: thinking only = "Thought"
-    await user.click(screen.getByRole('button', { name: /^Thought.*Checking the files first/ }));
     expect(screen.getByText('Checking the files first')).toBeInTheDocument();
   });
 });

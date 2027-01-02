@@ -84,7 +84,7 @@ export interface WorkItem {
 
 export interface WorkGroup { worker: WorkItem; jobs: WorkItem[]; running: number }
 export interface WorkModel {
-  /** Running workers, newest first, each with the running jobs started during its time (newest first). */
+  /** Running workers, newest first, each with the running jobs it started (newest first). */
   groups: WorkGroup[];
   /** Running jobs no running worker owns. */
   other: WorkItem[];
@@ -95,9 +95,8 @@ export interface WorkModel {
 const isAgentTask = (t: TaskPart): boolean => t.taskType === 'local_agent';
 
 /**
- * Splits the chat's work into workers first and the jobs under them. A task keeps its own `parentTaskId`; a program the chat started on its own has
- * no parent in the data, so it belongs to the newest running worker that had started by the time the program did (derived, and said so in the
- * report). Jobs with no such worker are "other". Ended items of every kind fold into one list.
+ * Splits the chat's work into workers first and the jobs under them. A job goes under a running worker only when its own `parentTaskId` names it;
+ * every other job (a program the chat started on its own never names one) is "other". Ended items of every kind fold into one list.
  */
 export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentProc[], titleOf: (t: TaskPart) => string, since: number): WorkModel {
   const items: WorkItem[] = [];
@@ -129,8 +128,8 @@ export function workModel(tasks: readonly TaskPart[], procs: readonly ChatAgentP
   const groups: WorkGroup[] = workers.map((worker) => ({ worker, jobs: [], running: 0 }));
   const other: WorkItem[] = [];
   for (const j of items.filter((i) => i.kind === 'job' && i.running).sort((a, b) => a.startedAt - b.startedAt)) {
-    const byParent = j.parentId ? groups.find((g) => g.worker.id === j.parentId) : undefined;
-    const owner = byParent ?? [...groups].reverse().find((g) => g.worker.startedAt <= j.startedAt);
+    // ticket 2067: only a parent the data names. A job whose owner is not known is never filed under a helper by its start time.
+    const owner = j.parentId ? groups.find((g) => g.worker.id === j.parentId) : undefined;
     if (owner) { owner.jobs.push(j); owner.running++; } else other.push(j);
   }
   // Newest first everywhere (the oldest-first order above is only for finding a job's worker).

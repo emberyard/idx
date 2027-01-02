@@ -28,8 +28,11 @@ export const hidesThinking = (level: DetailLevelId): boolean => level === 'summa
 export const DetailLevelContext = createContext<DetailLevelId>(DETAIL_LEVEL.default);
 /** ticket 1877: a failed step kept in view beside a closed turn is one line, not its whole output. */
 export const QuietFailuresContext = createContext(false);
-/** ticket 1895: inside an opened turn each run of steps lists its steps at once: one click on the turn shows them, never a second summary to open. */
-export const OpenTurnContext = createContext(false);
+/**
+ * ticket 1895, 2068: inside an opened turn each run of steps (the running one too) lists its steps at once: one click on the turn shows
+ * them, never a second summary to open. `thoughts` = the turn holds only thinking, so its text is shown, not folded; null = not in an opened turn.
+ */
+export const OpenTurnContext = createContext<'steps' | 'thoughts' | null>(null);
 /** The level in force for the transcript below. */
 export const useDetailLevelInForce = (): DetailLevelId => useContext(DetailLevelContext);
 /** A fold's default at the level in force. */

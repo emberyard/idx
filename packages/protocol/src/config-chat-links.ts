@@ -19,6 +19,8 @@ export const CHAT_LINK = {
   textMaxChars: 80,
   /** IDX-1884: how long a window keeps its one look at every chat (archived ones too) before a chip may ask again. */
   lookupCacheMs: 30_000,
+  /** How long the header's copy button shows its tick after a copy. */
+  copiedMs: 1_500,
   copy: {
     /** Link text when the title may not be shown (the "Chat titles and text" switch is off) or is empty. */
     fallbackText: 'Open chat',

@@ -5,16 +5,17 @@ import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
 import { useAppEntries } from '../shell/TopBar';
 import { useShell } from '../shell/AppShell';
-import { AGENT_CHOICE_LABEL, GLOSSARY, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, WORDS } from '#config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, GROUPS, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION, WORDS } from '#config';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, MessageSquare, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, MessageSquare, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, LayoutGrid, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Search, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { runShortcut, useShortcuts } from '../keys/shortcuts';
 import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
+import { CopyChatRef } from './CopyChatRef';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
 import type { Message, Session } from '../host/rpc';
@@ -82,6 +83,8 @@ import { chatCli, featureState, standardEntry } from './cliFeatures';
 import { buildChatMenu, buildFullChatMenu, type ChatMenuExtras } from './chatMenu';
 import { openChatPalette } from './paletteChat';
 import { usePanelMenu } from '../shell/PanelToggles';
+import { arrangeRows } from '../app/arrangeRows';
+import { headerGrip } from '../app/chatHeaderGrip';
 import { chatChecklist } from './checklist';
 import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
@@ -325,15 +328,24 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   }, [client, sessionId, measuredKey, metered, sync]);
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
   const shownTitle = useIdx((st) => headerChatTitle(session ?? { title: '', pinned: false }, sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  // Beside other chats the header is the chat's grip: drag it to place the chat, double-click its empty part to fill the view.
+  const grip = multi && scope && !embedded ? headerGrip(sessionId, shownTitle || GLOSSARY.newChat, () => actions.toggleFillChat(scope.column)) : null;
+  const arrangeEntries = (): MenuEntry[] => {
+    if (!multi) return [];
+    const { modes, moves, fill } = arrangeRows(store.getState(), actions, sessionId);
+    const item = (r: (typeof modes)[number]): MenuEntry => ({ kind: 'item', id: r.id, label: r.label, onSelect: r.run });
+    const rows = [modes, moves, fill].filter((g) => g.length > 0).flatMap((g, i): MenuEntry[] => [...(i > 0 ? [{ kind: 'separator' as const, id: `sep-arrange-${i}` }] : []), ...g.map(item)]);
+    return rows.length > 0 ? [{ kind: 'item', id: 'arrange-chats', label: GROUPS.copy.arrange, icon: LayoutGrid, submenu: rows, onSelect: () => undefined }] : [];
+  };
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column data-column-head className={cn('flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2', focused && 'bg-hover')}>
+      <header aria-label="Chat" data-draft-column data-column-head {...grip} className={cn('flex h-sheet-header shrink-0 items-center gap-2 border-b border-separator pl-4 pr-2', focused && 'bg-hover')}>
         <span className="min-w-0 flex-1 truncate chat-title text-foreground">{GLOSSARY.newChat}</span>
         {/* The window has no header row of its own here, so its menu rows are this column's (a new chat has no chat menu to hold them). */}
         {appHere ? (
           <span className="inline-flex shrink-0">
-            <DropdownMenu label="More" align="end" entries={menuOpen ? appEntries() : []} anchorRef={menuAnchor} open={menuOpen}
+            <DropdownMenu label="More" align="end" entries={menuOpen ? [...arrangeEntries(), ...appEntries()] : []} anchorRef={menuAnchor} open={menuOpen}
               onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
               trigger={(p) => <IconButton {...p} label={TOP_BAR.copy.moreMenu} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
           </span>
@@ -390,6 +402,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     const x: ChatMenuExtras = {
       inFront: true,
       surface: 'header',
+      arrange: arrangeEntries(),
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
       // ticket 2004: a way to search the chat that can be seen (also ⌘F). Not for a chat shown as its terminal, which has its own.
       find: !chatTerm && !agyChat && !nothingSaid ? [{ kind: 'item', id: 'find-in-chat', label: CHAT_MENU.find, icon: Search, keys: keysFor('transcript.find'), onSelect: () => { requestAnimationFrame(() => runShortcut('transcript.find')); } }] : [],
@@ -522,6 +535,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
           action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
+      {/* One click copies the chat's reference, to paste into another chat (also in the menus). Always here, at every width. */}
+      <CopyChatRef sessionId={sessionId} title={title} className={noDrag} />
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
           <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" iconOnly={narrow}
@@ -536,7 +551,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Head ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      data-chat-state={state} data-column-head={multi || undefined}
+      data-chat-state={state} data-column-head={multi || undefined} {...grip}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2'
         : cn('group/hdr relative layer-sticky flex min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2', multi ? cn('h-sheet-header border-b border-separator pl-4 pr-2', mark === 'needs' ? 'bg-attn-surface' : focused ? 'bg-hover' : '') : 'min-h-sheet-header bg-background pl-4 pr-2')}>
       {/* The thin bar in the pill's colour over this header (in the top bar: over the sheet's whole header, its positioned parent). */}
@@ -619,7 +634,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : (
         <div ref={rightRef} data-testid="header-right" className="ml-auto flex shrink-0 items-center gap-2">
           {trail}
-          {multi && scope ? <PanelToggles /> : null}
+          {multi && scope && !scope.tuck ? <PanelToggles /> : null}
           {moreSpan}
           {multi && scope ? <CloseColumn column={scope.column} /> : null}
         </div>

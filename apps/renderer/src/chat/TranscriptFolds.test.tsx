@@ -116,10 +116,67 @@ describe('transcript folds (ticket 246)', () => {
     expect(working).toHaveAttribute('aria-expanded', 'false'); // a running block starts folded
     await user.click(working); // open by hand, so the fold is remembered when the turn ends
     expect(working).toHaveAttribute('aria-expanded', 'true');
-    await user.click(document.querySelector<HTMLElement>('[data-work-head] button')!); // ticket 1895: a run still going keeps its own fold
     expect(screen.getByRole('button', { name: /(Ran|Running)[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, ...turn('s1').slice(3)] }, sessions: { s1: { ...s.sessions.s1!, status: 'idle' } } })));
     expect(workLine()).toHaveAttribute('aria-expanded', 'true'); // same fold, now finished
     expect(screen.getByRole('button', { name: /(Ran|Running)[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+// ticket 2068: one click on the turn's line shows the steps and thoughts, running or finished; never a fold holding only a closed fold.
+describe('one click on the summary shows the steps', () => {
+  const think = (n: number) => ({ type: 'thinking' as const, text: `Plan ${n}.\n\nDetail ${n}.` });
+  const bash = (id: string) => toolUse(id, 'Bash', { command: `echo ${id}` });
+  /** `steps` commands, each after a thought when `thoughts`; the last command has no result while the turn runs. */
+  const reply = (steps: number, thoughts: number, running: boolean) => {
+    const ids = Array.from({ length: steps }, (_, i) => `tu${i}`);
+    const parts = Array.from({ length: Math.max(steps, thoughts) }, (_, i) => [...(i < thoughts ? [think(i)] : []), ...(i < steps ? [bash(ids[i]!)] : [])]).flat();
+    return [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts, ts: 2 }),
+      ...ids.slice(0, running ? -1 : undefined).map((id) => makeMessage({ id: `tool:${id}`, sessionId: 's1', role: 'tool', parts: [toolResult(id, 'ok')], ts: 3 })),
+      ...(running ? [] : [
+        makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Done.')], ts: 4 }),
+        makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 4000, toolCount: steps }], ts: 5 }),
+      ]),
+    ];
+  };
+  const rows = () => document.querySelectorAll('[data-tool-step]').length;
+  const noInnerFold = () => expect(document.querySelector('[data-work-head] button')).toBeNull();
+
+  it.each([
+    ['running, steps only', 3, 0, true],
+    ['running, steps and thoughts', 8, 8, true],
+    ['finished, steps only', 3, 0, false],
+    ['finished, steps and thoughts', 8, 8, false],
+  ])('%s: one click shows every row, one click closes', async (_name, steps, thoughts, running) => {
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', reply(steps, thoughts, running), running ? 'working' : 'idle') });
+    expect(rows()).toBe(0);
+    await user.click(workLine());
+    expect(rows()).toBe(steps);
+    expect(document.querySelectorAll('[data-thought-line]')).toHaveLength(thoughts);
+    expect(document.querySelector('[data-earlier-steps]')).toBeNull();
+    noInnerFold();
+    await user.click(workLine());
+    expect(rows()).toBe(0);
+  });
+  it('thoughts only, finished: one click shows the text itself', async () => {
+    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', reply(0, 1, false)) });
+    await user.click(workLine());
+    expect(document.querySelector('[data-thought-text]')).toHaveTextContent('Detail 0.');
+    noInnerFold();
+    await user.click(workLine());
+    expect(document.querySelector('[data-thought-text]')).toBeNull();
+  });
+  it('the person\'s choice stays while more steps arrive', async () => {
+    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', reply(2, 2, true), 'working') });
+    await user.click(workLine());
+    act(() => store.setState({ messages: { s1: reply(4, 4, true) } }));
+    expect(workLine()).toHaveAttribute('aria-expanded', 'true');
+    expect(rows()).toBe(4);
+    await user.click(workLine());
+    act(() => store.setState({ messages: { s1: reply(5, 5, true) } }));
+    expect(workLine()).toHaveAttribute('aria-expanded', 'false');
+    expect(rows()).toBe(0);
   });
 });

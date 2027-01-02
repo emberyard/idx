@@ -613,10 +613,13 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 /* ticket 1908: the Quick entry window is clear around its panel. */
 html[data-quick-entry], html[data-quick-entry] body { background: transparent; }
 html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
-/* Ticket 2029: with chats in columns the window is dragged by the empty part of the focused column's header, top row only, so a click on any other
-   header focuses its column. Everything in the header (title field, state pill, facts, buttons) keeps the mouse. */
-html:not([data-file-drag]) [data-chat-column][data-top-row][data-focused] [data-column-head] { -webkit-app-region: drag; }
-[data-column-head] > * { -webkit-app-region: no-drag; }
+/* With chats in columns a chat's header is the grip that moves the chat, so it is no window drag region (one would swallow the press and the
+   double-click); the window is dragged by the sidebar's top strip, or the window's own header row when the sidebar is away. */
+[data-column-head] { -webkit-app-region: no-drag; }
+/* A request card is capped by the window's height; in a low chat of a placed layout its own height is the limit, so the answer buttons and the message
+   box stay inside the chat (and the foot scrolls should they still not fit). */
+[data-chat-column][data-short] [data-request-card] [data-card-body] { max-height: max(calc(var(--idx-size-spacing) * 12), calc(var(--placed-h) - var(--idx-size-spacing) * 62)); }
+[data-chat-column][data-short] [data-testid="composer-slot"]:has([data-slot-item]:not([hidden]) [data-request-card]) { flex-shrink: 1; min-height: 0; overflow-y: auto; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */
 @utility transcript-card {
   border-radius: var(--idx-radius-xl);

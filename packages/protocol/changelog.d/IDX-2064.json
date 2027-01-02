@@ -1,0 +1,9 @@
+{
+  "headline": "Copy a chat's reference with one click",
+  "new": [
+    "The chat header has a link button that copies the chat's reference. Paste it into another chat and that chat knows which one you mean."
+  ],
+  "fixed": [
+    "The Projects heading has its one-click Collapse all / Expand all button and its New scratch folder button again. Both had moved into the list menu."
+  ]
+}

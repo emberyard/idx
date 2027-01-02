@@ -128,6 +128,8 @@ export interface IdxState {
   columns: Record<string, ColumnsState>;
   /** ticket 217: how many chat columns the front project's area has room for now (1 = columns off or too narrow). Measured, never persisted. */
   columnFit: number;
+  /** The chat area's size now, px (null = chats cannot stand together here). Measured, never persisted. */
+  chatArea: { width: number; height: number } | null;
   messages: Record<string, Message[]>;
   messagesLoad: Record<string, Load>;
   history: Record<string, History>;
@@ -333,6 +335,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     activeSessionByProject: {},
     columns: {},
     columnFit: 1,
+    chatArea: null,
     messages: {},
     messagesLoad: {},
     history: {},

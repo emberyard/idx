@@ -56,11 +56,8 @@ describe('Follow mode logic (IDX-400)', () => {
 });
 
 describe('Follow mode in the transcript (IDX-400)', () => {
-  // ticket 1877: the turn's one line opens the turn; a run still going keeps its own fold inside it (ticket 1895).
-  const openBlock = () => {
-    fireEvent.click(document.querySelector<HTMLElement>('[data-turn-fold]')!);
-    fireEvent.click(document.querySelector<HTMLElement>('[data-work-head] button')!);
-  };
+  // ticket 1877, 2068: one click on the turn's line opens the turn, the running run's steps with it.
+  const openBlock = () => { fireEvent.click(document.querySelector<HTMLElement>('[data-turn-fold]')!); };
   it('a running turn stays folded by default (its one sign is the running line); opening it follows the newest step, even when a snapshot says Off', () => {
     setLab('off');
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });

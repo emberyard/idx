@@ -353,6 +353,9 @@ export class AcpHarnessDriver implements SessionDriver {
     return { messageId }
   }
 
+  /** IDX-2065 (see `SessionDriver.reclaimQueued`). A steer still on its way finds its row gone and sends nothing more. */
+  reclaimQueued(messageId: string): boolean { return this.#steered.reclaim(messageId) }
+
   async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn || !this.#cfg.capabilities.interrupt) return

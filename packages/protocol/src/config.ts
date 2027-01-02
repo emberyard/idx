@@ -442,22 +442,16 @@ export const WORDS = {
   /** The working block of a reply. */
   work: {
     helpers: (n: number, working: number): string => `${wordCount(n, 'helper', 'helpers')}${working > 0 ? `, ${working} working` : ''}`,
-    inBackground: 'In the background',
     showCommand: 'Show command',
     hideCommand: 'Hide command',
     /** The line above the message box while only a background task runs. */
     running: (what: string): string => `Running: ${what}`,
-    /** The task's own name when it is short enough ("Stop tests"). */
-    stopTask: (what: string): string => `Stop ${what}`,
     stopTaskHelp: 'Stops this background task only',
     stopHelpers: 'Stop helpers',
     stopHelpersHelp: 'The chat keeps working',
     openHelper: (step: string): string => `Open this helper: ${step}`,
     show: 'Show',
     showHelp: 'Scroll to the working block',
-    /** What the open column shows, the thread folds to one line. */
-    inDetails: (what: string): string => `${what} · shown in Details`,
-    taskInBackground: (name: string): string => `${name} in the background`,
     queued: 'Queued: read at the next pause',
     sendsNext: 'Sends next',
     sendNow: 'Send now',
@@ -1559,6 +1553,8 @@ export const SENDING = {
   queuedNow: {
     label: 'Send now',
     title: 'Send this now: the running step moves to the background and keeps running. Nothing is stopped.',
+    /** IDX-2065: an agent that cannot be cut in (every one but Claude): the button stops the running step, and says so. */
+    titleStops: (name: string): string => `Stops what ${name} is doing now, including a running command, and sends this next.`,
     read: 'The agent already read it.',
     failed: "Couldn't send it now",
   },
@@ -3494,6 +3490,15 @@ export const PANES = {
  */
 export const GROUPS = {
   chatMin: 480,
+  /** Placed chats: none goes under this width and height (px): its header, a few lines and the message box. */
+  placedMinWidth: 430,
+  chatMinHeight: 260,
+  /** A placed chat lower than this (px) keeps its request cards within its own height. */
+  shortBelow: 520,
+  /** A placed chat narrower than this (px) keeps its panel buttons in the ... menu. */
+  tuckPanelsBelow: 620,
+  /** A drop within this share of a chat's edge places the chat at that edge; further in is the middle. */
+  dropEdgeShare: 0.3,
   paneMin: 360,
   /** Beside tool panes a chat aims for this much and gives the rest to its panes (Details alone leaves the chat the rest). */
   chatIdeal: 620,
@@ -3508,8 +3513,21 @@ export const GROUPS = {
     elsewhereHint: 'It shows in one chat at a time, so the pages and shells are not run twice.',
     showHere: 'Show here',
     resize: (a: number, b: number): string => `Resize chats ${a} and ${b}`,
-    dropBeside: { left: 'Open on the left', right: 'Open on the right' } as Readonly<Record<'left' | 'right', string>>,
+    dropBeside: { left: 'Open on the left', right: 'Open on the right', top: 'Open above', bottom: 'Open below', middle: 'Open in its place' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom' | 'middle', string>>,
+    /** The same places for a chat that is already on screen. */
+    dropMove: { left: 'Move to the left', right: 'Move to the right', top: 'Move above', bottom: 'Move below', middle: 'Swap the two chats' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom' | 'middle', string>>,
     alreadyOpen: 'Already on screen',
+    noRoom: 'Not enough room here',
+    tooMany: (n: number): string => `${n} chats is the most one window shows`,
+    otherProject: 'This chat is in another project',
+    resizeStacked: (a: number, b: number): string => `Resize chats ${a} and ${b}, one above the other`,
+    /** The Arrange group of the chat menu; the same rows are in the command palette. */
+    arrange: 'Arrange chats',
+    arrangeModes: { row: 'Side by side', col: 'Stacked', grid: 'Grid' } as Readonly<Record<'row' | 'col' | 'grid', string>>,
+    moveChat: { left: 'Move this chat left', right: 'Move this chat right', top: 'Move this chat up', bottom: 'Move this chat down' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom', string>>,
+    fill: 'Fill the view with this chat',
+    unfill: 'Show all open chats',
+    paletteArrange: (mode: string): string => `Arrange chats: ${mode}`,
     scrollLeft: 'More chats on the left',
     scrollRight: 'More chats on the right',
   },

@@ -320,6 +320,25 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(ev.failures).toHaveLength(0)
   })
 
+  it('IDX-2065: a steered message taken back and sent as a redirect cuts the turn and runs once, with nothing returned', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1' })
+    const { d, ev } = s.make()
+    const returned: string[] = []
+    d.events.on('messageReturned', (r) => returned.push(r.text))
+    await start(d)
+    await d.send({ text: '!slow 20000' })
+    await until('working', () => d.status === 'working')
+    const q = await d.send({ text: 'do this now' })
+    await until('steered', () => s.log().some((l) => l.event === 'steer'))
+    expect(d.reclaimQueued(q.messageId)).toBe(true)
+    expect(d.reclaimQueued(q.messageId)).toBe(false)
+    await d.send({ text: 'do this now', redirect: true })
+    await until('done', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow 20000', 'do this now'])
+    expect(returned).toEqual([])
+    expect(ev.failures).toHaveLength(0)
+  })
+
   it('ticket 1869: the answer to a steered message is a new row below it, not text added to the row above', async () => {
     const s = setup({ FAKE_OPENCODE_STEERING: '1' })
     const { d, ev } = s.make()
